@@ -12,7 +12,9 @@
     "check:matches": "node tools/check-matches.mjs"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/rajdhani": "^5.3.0",
+    "@fontsource/saira-semi-condensed": "^5.3.0",
     "peerjs": "^1.5.5",
     "three": "0.186.0"
   },

@@ -1,8 +1,12 @@
 // Perihelion: interface, input, the game loop and multiplayer glue.
 // Every player order goes through act(): applied directly in a solo game or on
 // the host, sent to the host from a guest. The local player is `me`.
-import '@fontsource/rajdhani/latin-500.css';
-import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/saira-semi-condensed/latin-400.css';
+import '@fontsource/saira-semi-condensed/latin-500.css';
+import '@fontsource/saira-semi-condensed/latin-600.css';
+import '@fontsource/saira-semi-condensed/latin-700.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
 import './style.css';
 import { icon, glyph } from './icons.js';
 import * as S from './sim.js';
@@ -580,7 +584,7 @@ function stripHTML() {
   }
   return '';
 }
-const DIMC = '#6d685c';
+const DIMC = '#7f8688';
 const RANKS = ['', 'Seasoned', 'Veteran', 'Elite'];
 /** A freighter, in a few words: whose, where from, where to, what she carries, when she's due. */
 function freighterHTML(T) {
@@ -796,7 +800,7 @@ function drainEvents() {
     const toPoint = e.x !== undefined ? () => { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
     const mineC = ui.colors[me];
     switch (e.type) {
-      case 'contact': if (e.owner === me && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Contact', toShip); sfx('contact'); } break;
+      case 'contact': if (e.owner === me && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Ship sighted', toShip); sfx('contact'); } break;
       case 'salvo': if (e.owner !== me && e.to === me && s && game.time - lastAlarm > 6) { lastAlarm = game.time; notice('torp', HOSTILE, 'Torpedoes', toShip); sfx('alarm'); } break;
       case 'system': if (e.owner === me && s) { notice('bolt', HOSTILE, `${s.name}: ${e.sys} out`, toShip); sfx('system'); } break;
       case 'repaired': if (e.owner === me) sfx('repaired'); break;
@@ -869,6 +873,9 @@ function refreshUI() {
   }
   $('strip').hidden = !sh || !$('sheet').hidden;
   setHTML($('strip'), sh);
+  // The word on the panel's tab.
+  $('strip').dataset.code = ui.sel.size > 1 ? 'Fleet' : ui.sel.size ? 'Ship' : ui.selBody != null ? 'World' : 'Target';
+  $('sheet').dataset.code = ui.sheet === 'income' ? 'Income' : 'Research';
   if (!$('sheet').hidden) setHTML($('sheet'), sheetHTML());
   if (scn) setHTML($('brief'), briefHTML());
   syncTutorial();
@@ -940,14 +947,14 @@ const seg = (a, list, cur, lab = (x) => x) => `<div class="seg">${list.map((x) =
 
 function titleNav() {
   const day = S.dailySeed().key.slice(5);
-  $('nav').innerHTML = `<button data-a="setup">Engage</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
+  $('nav').innerHTML = `<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 function setupPanel(daily = false) {
-  showPanel(`${head(daily ? 'Daily system' : 'Engage')}<p class="lbl">Side</p>${factionOpts(prefs.faction)}`
+  showPanel(`${head(daily ? 'Daily system' : 'New game')}<p class="lbl">Side</p>${factionOpts(prefs.faction)}`
     + `<p class="lbl">Rivals</p>${seg('rivals', [1, 2], prefs.rivals)}<p class="lbl">AI</p>${seg('level', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}`
     + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}`)
-    + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Launch</button>`);
+    + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Start</button>`);
   panel.dataset.screen = daily ? 'daily' : 'setup';
 }
 function launch(seed, daily = false) {
@@ -991,9 +998,9 @@ function reportImage() {
   const W = 1080, H = 1560, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d'), N = game.players, cols = Array.from({ length: N }, (_, o) => o);
-  const font = (w, px) => `${w} ${px}px Rajdhani, system-ui, sans-serif`;
+  const font = (w, px) => `${w} ${px}px 'Saira Semi Condensed', system-ui, sans-serif`;
   g.fillStyle = '#050506'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(232,226,210,0.25)'; g.lineWidth = 2; g.strokeRect(28, 28, W - 56, H - 56);
+  g.strokeStyle = 'rgba(236,240,240,0.25)'; g.lineWidth = 2; g.strokeRect(28, 28, W - 56, H - 56);
   g.textAlign = 'left';
   g.fillStyle = DIMC; g.font = font(500, 34); g.fillText('Perihelion', 80, 110);
   g.fillStyle = endWon ? AMBER : HOSTILE; g.font = font(600, 104); g.fillText(endWon ? 'Victory' : 'Defeat', 80, 220);
@@ -1005,7 +1012,7 @@ function reportImage() {
   cols.forEach((o, i) => { g.fillStyle = ui.colors[o]; g.fillText(String(game.names[o]).slice(0, 12), x1 - colW * (N - 1 - i), y, colW - 20); });
   for (const [label, k] of END_ROWS) {
     y += 56;
-    g.strokeStyle = 'rgba(232,226,210,0.14)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y - 38); g.lineTo(x1, y - 38); g.stroke();
+    g.strokeStyle = 'rgba(236,240,240,0.14)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y - 38); g.lineTo(x1, y - 38); g.stroke();
     g.textAlign = 'left'; g.fillStyle = DIMC; g.font = font(500, 30); g.fillText(label, x0, y);
     g.textAlign = 'right'; g.font = font(500, 32);
     cols.forEach((o, i) => { g.fillStyle = ui.colors[o]; g.fillText(String(Math.round(game.stats[o][k] || 0)), x1 - colW * (N - 1 - i), y); });
@@ -1017,7 +1024,7 @@ function reportImage() {
       const cx = 80 + i * (cw + 30), top = cy + 24, bot = top + ch;
       const max = Math.max(1, ...ser.map((p) => Math.max(...p[k])));
       g.textAlign = 'left'; g.fillStyle = INK; g.font = font(500, 30); g.fillText(title, cx, cy);
-      g.strokeStyle = 'rgba(232,226,210,0.14)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(236,240,240,0.14)'; g.lineWidth = 1;
       for (const f of [0, 1]) { g.beginPath(); g.moveTo(cx, bot - f * ch); g.lineTo(cx + cw, bot - f * ch); g.stroke(); }
       for (const o of cols) {
         g.strokeStyle = ui.colors[o]; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
@@ -1032,7 +1039,7 @@ function reportImage() {
 }
 async function shareReport() {
   if (!game) return;
-  try { await document.fonts.load('600 30px Rajdhani'); await document.fonts.load('500 30px Rajdhani'); } catch { /* draw with the fallback */ }
+  try { await document.fonts.load("600 30px 'Saira Semi Condensed'"); await document.fonts.load("500 30px 'Saira Semi Condensed'"); } catch { /* draw with the fallback */ }
   const blob = await new Promise((r) => reportImage().toBlob(r, 'image/png'));
   if (!blob) return;
   const file = new File([blob], 'perihelion.png', { type: 'image/png' });
@@ -1063,7 +1070,7 @@ function endPanel(won, why) {
     const t1 = ser[ser.length - 1].t || 1, top = Math.max(1, ...ser.map((p) => Math.max(...p[k])));
     const x = (t) => Lm + (t / t1) * (W - Lm - Rm), y = (v) => T + (1 - v / top) * (H - T - B);
     const lines = cols.map((o) => `<polyline fill="none" stroke="${ui.colors[o]}" stroke-width="2" stroke-linejoin="round" points="${ser.map((p) => `${x(p.t).toFixed(1)},${y(p[k][o]).toFixed(1)}`).join(' ')}"/>`).join('');
-    const grid = [0, 0.5, 1].map((f) => `<line x1="${Lm}" x2="${W - Rm}" y1="${y(top * f)}" y2="${y(top * f)}" stroke="rgba(232,226,210,0.12)"/><text x="${Lm - 4}" y="${y(top * f) + 3}" font-size="9" fill="${DIMC}" text-anchor="end">${fmtV(top * f)}</text>`).join('');
+    const grid = [0, 0.5, 1].map((f) => `<line x1="${Lm}" x2="${W - Rm}" y1="${y(top * f)}" y2="${y(top * f)}" stroke="rgba(236,240,240,0.12)"/><text x="${Lm - 4}" y="${y(top * f) + 3}" font-size="9" fill="${DIMC}" text-anchor="end">${fmtV(top * f)}</text>`).join('');
     const axis = `<text x="${Lm}" y="${H - 4}" font-size="9" fill="${DIMC}">0</text><text x="${W - Rm}" y="${H - 4}" font-size="9" fill="${DIMC}" text-anchor="end">${mmss(t1)}</text>`;
     return `<div class="chart" data-key="${k}"><span>${label}</span><svg viewBox="0 0 ${W} ${H}" data-l="${Lm}" data-r="${W - Rm}" data-w="${W}">${grid}${axis}${lines}<line class="cross" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-opacity="0.5" visibility="hidden"/></svg><div class="readout">&nbsp;</div></div>`;
   };
@@ -1089,7 +1096,7 @@ function endPanel(won, why) {
 function pauseMenu() {
   if (!live()) return;
   if (mode === 'solo') paused = true;
-  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${mode === 'solo' ? 'Abandon' : 'Leave'}</button>`);
+  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
   panel.dataset.screen = 'pause';
   refreshUI();
 }

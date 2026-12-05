@@ -14,10 +14,10 @@ import { asteroidMesh, createBelt } from './gfx/rocks.js';
 import { createFx } from './gfx/fx.js';
 import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights } from './gfx/planets.js';
 
-export const INK = '#e9e4d6'; // the plot's white
-export const AMBER = '#e0a13a';
-export const DIM = '#7d7666';
-export const HOSTILE = '#ff5a43';
+export const INK = '#eceff0'; // the plot's white
+export const AMBER = '#ff7a2e';
+export const DIM = '#868d8f';
+export const HOSTILE = '#ff4a3d';
 export const NEUTRAL_COLOR = '#8b8776';
 export const FACTION_COLORS = { concord: '#7fb6ff', boreal: '#ff8757', holds: '#d8d36a' };
 const ALT_COLORS = ['#9be0c8', '#d59bff', '#ffd1a1'];
@@ -391,7 +391,7 @@ export function createView(canvas, plot, opts = {}) {
     ctx.restore();
   }
   function label(text, x, y, color, alpha = 1, size = 10, align = 'center') {
-    ctx.font = `600 ${size}px Rajdhani, system-ui, sans-serif`;
+    ctx.font = `600 ${size}px 'Saira Semi Condensed', system-ui, sans-serif`;
     try { ctx.letterSpacing = '1.5px'; } catch { /* older browsers */ }
     ctx.textAlign = align; ctx.textBaseline = 'middle';
     ctx.globalAlpha = alpha; ctx.fillStyle = color;
@@ -630,7 +630,16 @@ export function createView(canvas, plot, opts = {}) {
       ctx.beginPath(); ctx.arc(v.sx, v.sy, R, 0, Math.PI * 2); ctx.stroke();
       if (b.home) { ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 3, 0, Math.PI * 2); ctx.stroke(); }
       if (ui.tutWorld === b.id) { ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = AMBER; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 13, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-      if (aimed) { ctx.setLineDash([2, 4]); ctx.strokeStyle = AMBER; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+      if (picked || aimed) {
+        // Corner brackets round the world that is picked (white) or named as the target (orange).
+        const q = R + (aimed && picked ? 16 : 10), k = Math.max(5, q * 0.32);
+        ctx.globalAlpha = 1; ctx.lineWidth = 1.6; ctx.strokeStyle = aimed ? AMBER : INK;
+        ctx.beginPath();
+        for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          ctx.moveTo(v.sx + dx * q, v.sy + dy * (q - k)); ctx.lineTo(v.sx + dx * q, v.sy + dy * q); ctx.lineTo(v.sx + dx * (q - k), v.sy + dy * q);
+        }
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
       const bm = batteryMax(b);
       if (bm > 0 && !far) {
