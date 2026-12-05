@@ -98,11 +98,19 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - `src/render.js`: the 3D scene plus a 2D "plot table" canvas over it for all
   linework and names. `src/main.js`: UI; **all orders go through `act()`**;
   the local player is `me`.
-- The look is a naval plot table: black, thin amber and bone-white lines.
-  **Every button has a plain word under its icon** (the owner found icon-only
-  buttons unreadable). Keep copy short and literal: no taglines, no flavour
-  sentences, no tracked-out capitals, no accent bars, nothing that pulses
-  (the owner reads those as the "AI look").
+- The look (December 2026, the owner chose it from mock-ups after finding the
+  old one "obviously designed by an AI": outlined boxes, amber borders) is a
+  ship's console, not friendly: black glass, white hairlines lit from above,
+  **white fill for what is picked, orange only for the button that commits**
+  (`.bok`, `.cta`). Buttons are raised with a white corner mark (`--raised`),
+  names sit in a recessed plate (`.head`), panels have a lit tab with one word
+  (`data-code`). Small labels are capitals (`.lbl`, `.st i`); names are not.
+  Saira Semi Condensed for words, IBM Plex Mono for numbers. On the map a
+  picked world gets white corner brackets, a target orange ones. All of it is
+  in `style.css`; keep class names. **Every button has a plain word under its
+  icon** (the owner found icon-only buttons unreadable). Keep copy short and
+  literal: no taglines, no flavour sentences, no accent bars, nothing that
+  pulses.
 - **Scale matters to the owner**: space must feel vast and travel slow. Worlds
   are spread by `SPREAD` in `sim.js`; don't shrink it to shorten games.
 - Touch and mouse handling in `main.js` is a port of the first game's; keep
