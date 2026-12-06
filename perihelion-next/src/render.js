@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, posAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA } from './sim.js';
+import { NEUTRAL, RULES, DT, parkedAt, posAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -403,6 +403,7 @@ export function createView(canvas, plot, opts = {}) {
   let tNow = 0, sysR = 500, far = false;
   const report = { battle: 0, burn: 0, zoom: 0 };
 
+  const smooth = new Map(); // ship id -> its last step and the offset being blended out
   function render(game, ui, dt, t) {
     const realDt = Math.min(0.1, Math.max(0, t - tNow));
     tNow = t;
@@ -422,7 +423,40 @@ export function createView(canvas, plot, opts = {}) {
 
     // ---- Camera ----
     const sees = (s) => ui.dev || s.owner === me || s.seen[me] > 0;
-    const livePos = (s, out) => out.set(s.x + s.vx * lead, s.y + s.vy * lead, s.z + s.vz * lead);
+    // Ships move in steps of DT; draw them between steps on the curve they are on. Parked ships follow their orbit
+    // exactly; flying ones follow their last acceleration. Whatever is left over at a step (a change of thrust, a
+    // snapshot from the host, making orbit) is blended out over a few frames instead of jumping.
+    const shipPos = new Map(), fade = Math.exp(-realDt * 9);
+    const predict = (m, t) => {
+      const l = t - m.t0, c = l * (DT / 2 + l / 2);
+      return [m.x + m.vx * l + m.ax * c, m.y + m.vy * l + m.ay * c, m.z + m.vz * l + m.az * c];
+    };
+    for (const s of game.ships) {
+      let m = smooth.get(s.id);
+      const fresh = !m || m.sx !== s.x || m.sy !== s.y || m.sz !== s.z;
+      let tx, ty, tz;
+      if (s.at !== null) ({ x: tx, y: ty, z: tz } = parkedAt(game, s, now));
+      else if (fresh && m && !m.parked && game.time > m.t0) {
+        const k = 1 / (game.time - m.t0);
+        m.ax = (s.vx - m.vx) * k; m.ay = (s.vy - m.vy) * k; m.az = (s.vz - m.vz) * k;
+      }
+      if (fresh) {
+        // Where the old curve would have put it now, against where the new one does: keep the difference as an offset.
+        const old = m ? (m.parked ? [m.rx, m.ry, m.rz] : predict(m, now)) : null;
+        if (!m) { m = { ox: 0, oy: 0, oz: 0, ax: 0, ay: 0, az: 0 }; smooth.set(s.id, m); }
+        if (s.at !== null && !m.parked) m.ax = m.ay = m.az = 0;
+        m.sx = s.x; m.sy = s.y; m.sz = s.z; m.vx = s.vx; m.vy = s.vy; m.vz = s.vz; m.x = s.x; m.y = s.y; m.z = s.z; m.t0 = game.time;
+        const wasParked = m.parked; m.parked = s.at !== null;
+        if (s.at === null) [tx, ty, tz] = predict(m, now);
+        if (old && !(wasParked && m.parked)) { m.ox = old[0] + m.ox - tx; m.oy = old[1] + m.oy - ty; m.oz = old[2] + m.oz - tz; }
+        if (Math.hypot(m.ox, m.oy, m.oz) > 40) m.ox = m.oy = m.oz = 0; // (a jump, not a wobble)
+      } else if (s.at === null) [tx, ty, tz] = predict(m, now);
+      m.ox *= fade; m.oy *= fade; m.oz *= fade;
+      m.rx = tx + m.ox; m.ry = ty + m.oy; m.rz = tz + m.oz;
+      shipPos.set(s.id, m);
+    }
+    for (const id of smooth.keys()) if (!shipPos.has(id)) smooth.delete(id);
+    const livePos = (s, out) => { const m = shipPos.get(s.id); return m ? out.set(m.rx, m.ry, m.rz) : out.set(s.x, s.y, s.z); };
     if (orbit.ship != null) {
       const s = game.ships.find((x) => x.id === orbit.ship);
       if (!s || !sees(s)) orbit.ship = null;
@@ -831,7 +865,7 @@ export function createView(canvas, plot, opts = {}) {
     if (sel.size && sel.size <= 4 && !zoomedOut) {
       for (const s of game.ships) {
         if (!sel.has(s.id) || s.st.civil) continue;
-        const x = s.x + s.vx * lead, y = s.y + s.vy * lead, z = s.z + s.vz * lead;
+        const { x, y, z } = livePos(s, tmp);
         if (s.st.rails.length) ringOn(x, y, z, s.st.railRange, INK, 0.35, null);
         if (s.st.tubes) ringOn(x, y, z, RULES.torpRange, AMBER, 0.3, [6, 6]);
         ringOn(x, y, z, s.st.cold, INK, 0.2, [1, 5]);
@@ -992,5 +1026,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
+  return { _debug: { scene, renderer, camera, smooth }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
 }
