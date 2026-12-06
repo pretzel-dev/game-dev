@@ -225,6 +225,13 @@ export function createView(canvas, plot, opts = {}) {
   const ppuAt = (p) => window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(1e-3, camera.position.distanceTo(p)));
 
   let sizedW = 0, sizedH = 0;
+  // The plot is drawn in CSS pixels; lines and text are snapped to whole device pixels so they stay sharp on
+  // ordinary (1x) screens, where anything between two pixels smears into a soft grey band.
+  let dpr = 1;
+  const snap = (v) => Math.round(v * dpr) / dpr;
+  const lw = (w) => Math.max(1, Math.round(w * dpr)) / dpr;
+  /** Where to put an axis-aligned line of width w near v so that it covers whole device pixels. */
+  const crisp = (v, w) => { const n = Math.max(1, Math.round(w * dpr)); return (Math.round(v * dpr - n / 2) + n / 2) / dpr; };
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     sizedW = w; sizedH = h;
@@ -233,7 +240,7 @@ export function createView(canvas, plot, opts = {}) {
     canvas.style.height = h + 'px';
     post.setSize(w, h, pixelRatio);
     screenRes.value.set(w, h);
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
     plot.width = Math.round(w * dpr); plot.height = Math.round(h * dpr);
     plot.style.width = w + 'px'; plot.style.height = h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -372,21 +379,24 @@ export function createView(canvas, plot, opts = {}) {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   /** Square corner brackets round a point, q from the centre to a side, arms k long. */
-  function brackets(x, y, q, k, color, width = 1.6) {
-    ctx.globalAlpha = 1; ctx.lineWidth = width; ctx.strokeStyle = color;
+  function brackets(x, y, q, k, color, width = 1.5) {
+    ctx.globalAlpha = 1; ctx.lineWidth = lw(width); ctx.strokeStyle = color; ctx.lineCap = 'square';
     ctx.beginPath();
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      ctx.moveTo(x + dx * q, y + dy * (q - k)); ctx.lineTo(x + dx * q, y + dy * q); ctx.lineTo(x + dx * (q - k), y + dy * q);
+      const cx = crisp(x + dx * q, width), cy = crisp(y + dy * q, width), ex = crisp(x + dx * (q - k), width), ey = crisp(y + dy * (q - k), width);
+      ctx.moveTo(cx, ey); ctx.lineTo(cx, cy); ctx.lineTo(ex, cy);
     }
-    ctx.stroke();
+    ctx.stroke(); ctx.lineCap = 'butt';
   }
   /** A small filled tag with dark text, as on the course and the callouts. */
   function tag(text, x, y, bg) {
     ctx.font = "500 10px 'IBM Plex Mono', monospace";
     try { ctx.letterSpacing = '0.5px'; } catch { /* older browsers */ }
-    const w = ctx.measureText(text).width + 10;
+    const w = Math.round(ctx.measureText(text).width + 10);
+    x = snap(x); y = snap(y);
     ctx.globalAlpha = 1; ctx.fillStyle = bg; ctx.fillRect(x, y - 8, w, 16);
-    ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 5, y + 0.5);
+    ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(text, x + 5, y + 4);
+    try { ctx.letterSpacing = '0px'; } catch { /* older browsers */ }
     return w;
   }
   /** A ship's mark on the plot: a shape per class, pointing where the ship points. */
@@ -411,9 +421,9 @@ export function createView(canvas, plot, opts = {}) {
   function label(text, x, y, color, alpha = 1, size = 10, align = 'center') {
     ctx.font = `600 ${size}px 'Saira Semi Condensed', system-ui, sans-serif`;
     try { ctx.letterSpacing = '1.5px'; } catch { /* older browsers */ }
-    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = alpha; ctx.fillStyle = color;
-    ctx.fillText(text.toUpperCase(), x, y);
+    ctx.fillText(text.toUpperCase(), snap(x), snap(y + size * 0.36));
     ctx.globalAlpha = 1;
   }
   const hexA = (hex, a) => { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; };
@@ -699,7 +709,12 @@ export function createView(canvas, plot, opts = {}) {
             if (!card && i % 2) continue;
             const r0 = card ? q - 4 : q - 3, r1 = card ? q + 6 : q - 0.5;
             ctx.globalAlpha = card ? 0.9 : 0.35;
-            ctx.beginPath(); ctx.moveTo(v.sx + Math.cos(a) * r0, v.sy + Math.sin(a) * r0); ctx.lineTo(v.sx + Math.cos(a) * r1, v.sy + Math.sin(a) * r1); ctx.stroke();
+            ctx.lineWidth = card ? lw(1) : 1;
+            const ca = Math.round(Math.cos(a)), sa = Math.round(Math.sin(a));
+            ctx.beginPath();
+            if (card) { const lx = ca ? null : crisp(v.sx, 1), ly = sa ? null : crisp(v.sy, 1); ctx.moveTo(lx ?? snap(v.sx + ca * r0), ly ?? snap(v.sy + sa * r0)); ctx.lineTo(lx ?? snap(v.sx + ca * r1), ly ?? snap(v.sy + sa * r1)); }
+            else { ctx.moveTo(v.sx + Math.cos(a) * r0, v.sy + Math.sin(a) * r0); ctx.lineTo(v.sx + Math.cos(a) * r1, v.sy + Math.sin(a) * r1); }
+            ctx.stroke();
           }
           ctx.globalAlpha = 1;
         }
@@ -1006,26 +1021,28 @@ export function createView(canvas, plot, opts = {}) {
         y = hit.y + hit.h + 8 > bottom - h ? hit.y - h - 8 : hit.y + hit.h + 8;
       }
       if (y < top - 1) continue;
+      x = snap(x); y = snap(y);
       placed.push({ x, y, w, h });
       // Behind the rows, a little dark so they read over a bright world.
       ctx.globalAlpha = 0.55; ctx.fillStyle = '#000'; ctx.fillRect(x - 4, y + 20, w + 8, h - 18); ctx.globalAlpha = 1;
       // Header: tag, name, and the hairline the leader line comes in on.
       const tw = tag(c.tag.toUpperCase(), x, y + 9, accent);
       ctx.font = "600 13px 'Saira Semi Condensed', system-ui, sans-serif";
-      ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(c.name, x + tw + 6, y + 9);
-      ctx.strokeStyle = accent; ctx.lineWidth = 1; ctx.globalAlpha = 0.8;
-      ctx.beginPath(); ctx.moveTo(x, y + 18.5); ctx.lineTo(x + w, y + 18.5); ctx.stroke();
+      ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(c.name, x + tw + 6, y + 13);
+      const hy = crisp(y + 18.5, 1);
+      ctx.strokeStyle = accent; ctx.lineWidth = lw(1); ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.moveTo(x, hy); ctx.lineTo(x + w, hy); ctx.stroke();
       // Leader: from the edge of the mark to the near end of the hairline.
-      const ex = right ? x : x + w, ey = y + 18.5;
+      const ex = right ? x : x + w, ey = hy;
       const dx = ex - ax, dy = ey - ay, d = Math.hypot(dx, dy) || 1;
       if (!off && d > ar + 4) {
         ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(ax + (dx / d) * ar, ay + (dy / d) * ar); ctx.lineTo(ex, ey); ctx.stroke();
-        ctx.globalAlpha = 1; ctx.fillStyle = accent; ctx.fillRect(ax + (dx / d) * ar - 1.5, ay + (dy / d) * ar - 1.5, 3, 3);
+        ctx.globalAlpha = 1; ctx.fillStyle = accent; ctx.fillRect(snap(ax + (dx / d) * ar - 1.5), snap(ay + (dy / d) * ar - 1.5), 3, 3);
       }
       ctx.globalAlpha = 1;
       c.rows.forEach(([l, val], i) => {
-        const ry = y + 30 + i * 16;
-        ctx.font = "500 11px 'Saira Semi Condensed', system-ui, sans-serif"; ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(l, x, ry);
+        const ry = y + 34 + i * 16;
+        ctx.font = "500 11px 'Saira Semi Condensed', system-ui, sans-serif"; ctx.fillStyle = '#a2a9ab'; ctx.textAlign = 'left'; ctx.fillText(l, x, ry);
         ctx.font = "400 11px 'IBM Plex Mono', monospace"; ctx.fillStyle = INK; ctx.textAlign = 'right'; ctx.fillText(val, x + w, ry);
       });
     }
