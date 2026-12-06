@@ -85,11 +85,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     linear-gradient(rgba(31, 35, 37, 0.95), rgba(0, 0, 0, 0.97) 60%) 0 var(--tabh) / 100% calc(100% - var(--tabh)) no-repeat;
 }
 #strip::before, #sheet::before { content: attr(data-code); position: absolute; top: 2px; left: 0.7rem; height: calc(var(--tabh) - 2px); display: flex; align-items: center; font-size: 0.6rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
-#strip { padding: calc(var(--tabh) + 0.6rem) 0.7rem calc(var(--safe-b) + 0.7rem); gap: 0.5rem; }
+/* Low to the bottom: the home bar area is only half kept clear (nothing there is a small target). */
+#strip { padding: calc(var(--tabh) + 0.5rem) 0.7rem calc(var(--safe-b) * 0.5 + 0.45rem); gap: 0.4rem; }
 #sheet { padding: calc(var(--tabh) + 0.7rem) 0.8rem calc(var(--safe-b) + 0.9rem); gap: 0.6rem; max-height: 78vh; overflow-y: auto; touch-action: pan-y; }
 
 /* The name plate: set into the panel. */
-.head { display: flex; align-items: center; gap: 0.9rem; padding: 0.45rem 0.3rem 0.5rem 0.7rem; background: rgba(0, 0, 0, 0.45); box-shadow: var(--well); }
+.head { display: flex; align-items: center; gap: 0.9rem; padding: 0.35rem 0.3rem 0.4rem 0.7rem; background: rgba(0, 0, 0, 0.45); box-shadow: var(--well); }
 .head .nm { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; flex: 1; }
 .head .nm b { font-weight: 600; font-size: 1.35rem; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .head .nm small { color: var(--ink); opacity: 0.8; font-size: 0.6rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
@@ -107,14 +108,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* Tabs on your world: slanted on the right, the open one white. */
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); }
-.tabs button { flex: 1; height: 2.1rem; padding: 0 0.9rem 0 0.6rem; text-align: left; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; background: linear-gradient(rgba(236, 240, 240, 0.08), rgba(236, 240, 240, 0.01)); clip-path: polygon(0 0, calc(100% - 0.6rem) 0, 100% 100%, 0 100%); }
+.tabs button { flex: 1; height: 1.95rem; padding: 0 0.9rem 0 0.6rem; text-align: left; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; background: linear-gradient(rgba(236, 240, 240, 0.08), rgba(236, 240, 240, 0.01)); clip-path: polygon(0 0, calc(100% - 0.6rem) 0, 100% 100%, 0 100%); }
 .tabs button.on { background: var(--picked); color: #000; }
 
 /* Rows of buttons: as many columns as fit, the word beside the icon and the number under it. */
 .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr)); gap: 0.3rem; }
 .row.g4 { grid-template-columns: repeat(4, 1fr); }
 .row.ships.many { grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); }
-.tile { min-width: 0; height: 3.1rem; padding: 0.3rem 0.5rem 0.3rem 0.55rem; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; column-gap: 0.4rem; align-items: center; justify-items: start; text-align: left; position: relative; color: var(--ink); background: var(--raised); box-shadow: var(--raised-edge); }
+.tile { min-width: 0; height: 2.85rem; padding: 0.3rem 0.5rem 0.3rem 0.55rem; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; column-gap: 0.4rem; align-items: center; justify-items: start; text-align: left; position: relative; color: var(--ink); background: var(--raised); box-shadow: var(--raised-edge); }
 .tile > .ic, .tile > .gl { grid-row: 1; }
 .tile em { font-style: normal; font-size: 0.8rem; font-weight: 600; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .tile small { grid-column: 1 / -1; font-family: var(--mono); font-size: 0.66rem; color: var(--dim); white-space: nowrap; }
@@ -141,7 +142,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tile .fuel i.over { background: var(--hostile); }
 
 /* A ship in the selection. */
-.chip { height: 3.1rem; min-width: 0; padding: 0.3rem 0.5rem 0.35rem 0.55rem; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 0.4rem; align-items: center; justify-items: start; text-align: left; position: relative; background: rgba(0, 0, 0, 0.4); box-shadow: inset 0 0 0 1px var(--faint); opacity: 0.6; }
+.chip { height: 2.85rem; min-width: 0; padding: 0.3rem 0.5rem 0.35rem 0.55rem; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 0.4rem; align-items: center; justify-items: start; text-align: left; position: relative; background: rgba(0, 0, 0, 0.4); box-shadow: inset 0 0 0 1px var(--faint); opacity: 0.6; }
 .chip.on { opacity: 1; background: var(--raised); box-shadow: var(--raised-edge); }
 .chip em { font-style: normal; font-size: 0.8rem; font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .chip small { grid-column: 1 / -1; font-size: 0.6rem; color: var(--dim); line-height: 1.2; }
@@ -172,9 +173,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .seg button.on { color: #000; background: var(--picked); box-shadow: var(--picked-edge); }
 
 /* The bar under the panel: numbers, or what the picked button does. */
-.bar { display: flex; flex-direction: column; gap: 0.35rem; height: 4.8rem; border-top: 1px solid var(--faint); padding-top: 0.5rem; overflow: hidden; }
-.b1 { display: flex; align-items: center; gap: 0.5rem; min-height: 1.2rem; }
-.b1 p { flex: 1; margin: 0; font-size: 0.9rem; font-weight: 600; line-height: 1.15; color: var(--ink); }
+/* The bar: one row. The selection's numbers, or what the picked button does with cancel and the big button. */
+.bar { display: flex; align-items: center; height: 3.1rem; border-top: 1px solid var(--faint); padding-top: 0.4rem; overflow: hidden; }
+.bar > .sts { max-height: 2.4rem; overflow: hidden; }
+.b1 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
+.b1 p { flex: 1; min-width: 0; margin: 0; font-size: 0.86rem; font-weight: 600; line-height: 1.15; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The picked button's numbers: a card over the map, just above the panel. */
+.card { position: absolute; left: 0.7rem; right: 0.7rem; bottom: calc(100% + 0.4rem); padding: 0.45rem 0.6rem; background: rgba(0, 0, 0, 0.86); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px var(--faint); pointer-events: none; }
 .sts { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: baseline; }
 .sts.pad { padding-top: 0.5rem; }
 .st { white-space: nowrap; font-family: var(--mono); font-size: 0.72rem; color: var(--ink); display: inline-flex; align-items: baseline; gap: 0.45em; }

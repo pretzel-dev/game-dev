@@ -172,9 +172,11 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   the rules). Follow the first game's world panel (chips, cells) for economy
   of space; nothing that looks like a button may do nothing. Check new panels
   with phone-sized screenshots before sending them.
-- The strip ends in a fixed bar (`.bar`): numbers for the selection, or what
-  the picked button does, with OK and cancel for `TWO_STEP` actions. Keep it
-  a fixed height so the panel does not jump.
+- The strip ends in a fixed bar (`.bar`), one row: numbers for the selection,
+  or what the picked button does, with cancel and the big button for
+  `TWO_STEP` actions. The picked button's numbers float in a card above the
+  panel (`.card`), so the bar stays one fixed, low row and the panel does not
+  jump (the owner wants the panel low to keep more of the map).
 - Ships ordered together fly in formation (`type: 'form'` orders keep station
   on a leader); `loose` turns it off. `form` is also how one ship joins another.
   The shape is kept on the ships (`s.shape`, set with `setStance`), so each
