@@ -879,7 +879,8 @@ function hudCallouts() {
   const out = [];
   const ships = selShips();
   const shown = !$('strip').hidden;
-  ui.panelTop = shown ? $('strip').getBoundingClientRect().top : window.innerHeight;
+  const card = shown && $('strip').querySelector('.card');
+  ui.panelTop = shown ? (card || $('strip')).getBoundingClientRect().top : window.innerHeight;
   // The course drawn as chosen: the one picked, else the one sent, else cruise.
   const rs = (ui.routes || []).filter((r) => r.ok);
   const armedGo = ui.armed && ui.armed.startsWith('go:') ? ui.armed.slice(3) : null;
@@ -957,7 +958,8 @@ function refreshUI() {
     const info = ui.armed ? infoOf(aa, ar.join(':')) : null;
     // Picked button: its words beside OK and cancel, its numbers underneath across the full width.
     sh += !info ? `<div class="bar">${selStats()}</div>`
-      : `<div class="bar" ${ask ? '' : 'data-a="disarm"'}><div class="b1"><p>${esc(info.text)}</p>${ask ? `<button class="bx" data-a="disarm">${icon('close')}</button><button class="bok" data-a="confirm">${esc(ui.armedLabel)}</button>` : ''}</div>${statsHTML(info.stats)}</div>`;
+      // (Its numbers float in a card just above the panel, so the panel keeps its height.)
+      : `<div class="bar" ${ask ? '' : 'data-a="disarm"'}>${info.stats.length ? `<div class="card">${statsHTML(info.stats)}</div>` : ''}<div class="b1"><p>${esc(info.text)}</p>${ask ? `<button class="bx" data-a="disarm">${icon('close')}</button><button class="bok" data-a="confirm">${esc(ui.armedLabel)}</button>` : ''}</div></div>`;
   }
   $('strip').hidden = !sh || !$('sheet').hidden;
   setHTML($('strip'), sh);
