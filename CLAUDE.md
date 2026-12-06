@@ -110,7 +110,10 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   Map HUD (from the owner's chosen mock-up): callouts on leader lines beside the
   selection and the target (`hudCallouts` in `main.js` says what they read,
   `drawCallouts` in `render.js` places them clear of each other and the panel),
-  and the chosen course in orange with its time. The name plate (`plate`,
+  and the chosen course in orange with its time. The readouts carry the live
+  and travel facts (speed, thrust, delta-v, where to, arrival, range), so the
+  panel does not repeat them; a readout whose mark is off screen sticks to the
+  edge. The name plate (`plate`,
   `gauge`) carries the two key gauges; your world's panel has tabs (Buildings,
   Shipyard, In orbit: `ui.wtab`; the tutorial points at a tab first). Ship
   telemetry is in real units (`kms`, `gee`: the calendar makes a living

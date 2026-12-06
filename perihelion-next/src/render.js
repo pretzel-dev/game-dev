@@ -646,13 +646,14 @@ export function createView(canvas, plot, opts = {}) {
     far = orbit.dist > sysR * 0.45;
 
     // Routes on offer for the chosen destination.
+    courseBox = null;
     if (ui.routes) {
       for (const r of ui.routes) {
         const on = r.key === ui.routeKey;
         pathOn(r.path, r.ok ? (on ? AMBER : INK) : HOSTILE, on ? 0.95 : 0.25, on ? [7, 5] : [3, 5], on ? 1.7 : 1);
         if (on && ui.courseTag && r.path.length > 2) {
           const m = r.path[Math.floor(r.path.length * 0.45)], q = proj(m.x, m.y, m.z);
-          if (q.ok) tag(ui.courseTag.toUpperCase(), q.x + 8, q.y, AMBER);
+          if (q.ok) { const w = tag(ui.courseTag.toUpperCase(), q.x + 8, q.y, AMBER); courseBox = { x: q.x + 8, y: q.y - 8, w, h: 16 }; }
         }
       }
     }
@@ -963,9 +964,11 @@ export function createView(canvas, plot, opts = {}) {
    * value rows. Each sits to the open side of what it reads, kept between the top bar and the panel and off the others.
    */
   const placed = [];
+  let courseBox = null; // the course's time tag, which readouts keep clear of
   function drawCallouts(ui) {
     const list = ui.callouts || [];
     placed.length = 0;
+    if (courseBox) placed.push(courseBox);
     const top = 92, bottom = Math.min(H, ui.panelTop || H) - 10;
     const anchors = list.map((c) => {
       if (c.body != null) { const v = views[c.body]; return v && v.on && v.show >= 0.5 ? { x: v.sx, y: v.sy, r: Math.max(v.sr * 1.25 + 4, 9) + 12 } : null; }
@@ -974,8 +977,9 @@ export function createView(canvas, plot, opts = {}) {
     for (const [ci, c] of list.entries()) {
       const an = anchors[ci];
       if (!an) continue;
-      const ax = an.x, ay = an.y, ar = an.r;
-      if (ax < -50 || ax > W + 50 || ay < -50 || ay > H + 50 || ay > bottom) continue;
+      // Off screen (or under the panel): the readout stays, pinned to the nearest edge, with no leader line.
+      const off = an.x < 0 || an.x > W || an.y < top || an.y > bottom;
+      const ax = Math.max(20, Math.min(W - 20, an.x)), ay = Math.max(top, Math.min(bottom, an.y)), ar = off ? 0 : an.r;
       const accent = c.accent ? AMBER : INK;
       ctx.font = "600 13px 'Saira Semi Condensed', system-ui, sans-serif";
       try { ctx.letterSpacing = '0px'; } catch { /* older browsers */ }
@@ -1014,7 +1018,7 @@ export function createView(canvas, plot, opts = {}) {
       // Leader: from the edge of the mark to the near end of the hairline.
       const ex = right ? x : x + w, ey = y + 18.5;
       const dx = ex - ax, dy = ey - ay, d = Math.hypot(dx, dy) || 1;
-      if (d > ar + 4) {
+      if (!off && d > ar + 4) {
         ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(ax + (dx / d) * ar, ay + (dy / d) * ar); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.globalAlpha = 1; ctx.fillStyle = accent; ctx.fillRect(ax + (dx / d) * ar - 1.5, ay + (dy / d) * ar - 1.5, 3, 3);
       }
