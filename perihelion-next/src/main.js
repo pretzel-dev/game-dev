@@ -1512,3 +1512,10 @@ function frame(nowMs) {
 titleNav();
 demo();
 requestAnimationFrame(frame);
+// ?px: a small readout of the screen numbers, to check why something looks soft on a given phone.
+if (new URLSearchParams(location.search).has('px')) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9;font:11px/1.3 monospace;color:#fff;background:#000c;padding:4px 6px;pointer-events:none;white-space:pre';
+  document.body.appendChild(el);
+  setInterval(() => { const p = view._debug.px(); el.textContent = Object.entries(p).map(([k, v]) => `${k} ${typeof v === 'number' ? +v.toFixed(3) : v}`).join('\n'); }, 500);
+}
