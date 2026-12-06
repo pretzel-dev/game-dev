@@ -83,10 +83,29 @@ function orbitLine(b) {
   return mesh;
 }
 
+/**
+ * Device pixels per CSS pixel. Safari (WebKit) leaves devicePixelRatio alone under its page zoom (the aA menu) and
+ * under pinch zoom, so a canvas sized by it alone is stretched and soft. On iPhone and iPad the zoom shows as the page
+ * being narrower or wider than the screen; a pinch shows in visualViewport.scale.
+ */
+export function deviceScale() {
+  let d = window.devicePixelRatio || 1;
+  const ua = navigator.userAgent || '';
+  const ios = /iP(hone|ad|od)/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+  if (ios && screen.width && window.innerWidth) {
+    const portrait = window.innerHeight >= window.innerWidth;
+    const sw = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    const z = sw / window.innerWidth;
+    if ((z > 1.02 || z < 0.98) && z > 0.5 && z < 3) d *= z;
+  }
+  const vs = window.visualViewport ? window.visualViewport.scale : 1;
+  if (vs > 1.01) d *= Math.min(vs, 3);
+  return Math.min(d, 4);
+}
 export function createView(canvas, plot, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   let quality = opts.quality || 'high';
-  const maxPR = () => Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2.5 : 1.5);
+  const maxPR = () => Math.min(deviceScale(), quality === 'high' ? 2.5 : 1.5);
   let pixelRatio = maxPR();
   renderer.setPixelRatio(1);
   const scene = new THREE.Scene();
@@ -224,7 +243,7 @@ export function createView(canvas, plot, opts = {}) {
   const bodyPos = [];
   const ppuAt = (p) => window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(1e-3, camera.position.distanceTo(p)));
 
-  let sizedW = 0, sizedH = 0;
+  let sizedW = 0, sizedH = 0, sizedScale = 0;
   // The plot is drawn in CSS pixels; lines and text are snapped to whole device pixels so they stay sharp on
   // ordinary (1x) screens, where anything between two pixels smears into a soft grey band.
   let dpr = 1;
@@ -240,7 +259,8 @@ export function createView(canvas, plot, opts = {}) {
     canvas.style.height = h + 'px';
     post.setSize(w, h, pixelRatio);
     screenRes.value.set(w, h);
-    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    dpr = deviceScale();
+    sizedScale = dpr;
     plot.width = Math.round(w * dpr); plot.height = Math.round(h * dpr);
     plot.style.width = w + 'px'; plot.style.height = h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -436,7 +456,7 @@ export function createView(canvas, plot, opts = {}) {
     const realDt = Math.min(0.1, Math.max(0, t - tNow));
     tNow = t;
     W = window.innerWidth; H = window.innerHeight;
-    if (W !== sizedW || H !== sizedH) resize(); // phone browsers change the page height without always saying so
+    if (W !== sizedW || H !== sizedH || Math.abs(deviceScale() - sizedScale) > 0.01) resize(); // phone browsers change the page height without always saying so
     colors = ui.colors || playerColors(game);
     const me = ui.me;
     const now = game.time + (game.acc || 0);
@@ -1156,5 +1176,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
+  return { _debug: { scene, renderer, camera, smooth, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
 }
