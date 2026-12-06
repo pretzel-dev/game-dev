@@ -75,6 +75,9 @@ await page.tap('[data-a="slot"]');
 await page.tap('[data-a="build"][data-v="lab"]');
 await page.waitForTimeout(500);
 // (A synthetic click can land on a button the panel has just redrawn: try again if nothing was ordered.)
+// Ships are ordered on the world's Shipyard tab.
+await page.tap('[data-a="wtab"][data-v="yard"]');
+await page.waitForTimeout(300);
 for (let i = 0; i < 4; i++) {
   await page.tap('[data-a="ship"][data-v="corvette"]');
   await page.waitForTimeout(400);

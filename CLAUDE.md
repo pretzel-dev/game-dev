@@ -106,7 +106,16 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   names sit in a recessed plate (`.head`), panels have a lit tab with one word
   (`data-code`). Small labels are capitals (`.lbl`, `.st i`); names are not.
   Saira Semi Condensed for words, IBM Plex Mono for numbers. On the map a
-  picked world gets white corner brackets, a target orange ones. All of it is
+  picked world gets white corner brackets and a tick ring, a target orange ones.
+  Map HUD (from the owner's chosen mock-up): callouts on leader lines beside the
+  selection and the target (`hudCallouts` in `main.js` says what they read,
+  `drawCallouts` in `render.js` places them clear of each other and the panel),
+  and the chosen course in orange with its time. The name plate (`plate`,
+  `gauge`) carries the two key gauges; your world's panel has tabs (Buildings,
+  Shipyard, In orbit: `ui.wtab`; the tutorial points at a tab first). Ship
+  telemetry is in real units (`kms`, `gee`: the calendar makes a living
+  world's orbit about 1 AU, a game second 3 hours), so drives read about
+  0.01-0.03 g. All of it is
   in `style.css`; keep class names. **Every button has a plain word under its
   icon** (the owner found icon-only buttons unreadable). Keep copy short and
   literal: no taglines, no flavour sentences, no accent bars, nothing that
