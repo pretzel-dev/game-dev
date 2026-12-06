@@ -371,6 +371,24 @@ export function createView(canvas, plot, opts = {}) {
     ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
+  /** Square corner brackets round a point, q from the centre to a side, arms k long. */
+  function brackets(x, y, q, k, color, width = 1.6) {
+    ctx.globalAlpha = 1; ctx.lineWidth = width; ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.moveTo(x + dx * q, y + dy * (q - k)); ctx.lineTo(x + dx * q, y + dy * q); ctx.lineTo(x + dx * (q - k), y + dy * q);
+    }
+    ctx.stroke();
+  }
+  /** A small filled tag with dark text, as on the course and the callouts. */
+  function tag(text, x, y, bg) {
+    ctx.font = "500 10px 'IBM Plex Mono', monospace";
+    try { ctx.letterSpacing = '0.5px'; } catch { /* older browsers */ }
+    const w = ctx.measureText(text).width + 10;
+    ctx.globalAlpha = 1; ctx.fillStyle = bg; ctx.fillRect(x, y - 8, w, 16);
+    ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 5, y + 0.5);
+    return w;
+  }
   /** A ship's mark on the plot: a shape per class, pointing where the ship points. */
   function glyph(cls, x, y, ang, size, color, hollow, alpha = 1) {
     ctx.save();
@@ -631,7 +649,11 @@ export function createView(canvas, plot, opts = {}) {
     if (ui.routes) {
       for (const r of ui.routes) {
         const on = r.key === ui.routeKey;
-        pathOn(r.path, r.ok ? (on ? INK : AMBER) : HOSTILE, on ? 0.95 : 0.35, on ? [] : [3, 5], on ? 1.6 : 1);
+        pathOn(r.path, r.ok ? (on ? AMBER : INK) : HOSTILE, on ? 0.95 : 0.25, on ? [7, 5] : [3, 5], on ? 1.7 : 1);
+        if (on && ui.courseTag && r.path.length > 2) {
+          const m = r.path[Math.floor(r.path.length * 0.45)], q = proj(m.x, m.y, m.z);
+          if (q.ok) tag(ui.courseTag.toUpperCase(), q.x + 8, q.y, AMBER);
+        }
       }
     }
     // Courses of selected ships.
@@ -666,13 +688,20 @@ export function createView(canvas, plot, opts = {}) {
       if (ui.tutWorld === b.id) { ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = AMBER; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 13, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
       if (picked || aimed) {
         // Corner brackets round the world that is picked (white) or named as the target (orange).
-        const q = R + (aimed && picked ? 16 : 10), k = Math.max(5, q * 0.32);
-        ctx.globalAlpha = 1; ctx.lineWidth = 1.6; ctx.strokeStyle = aimed ? AMBER : INK;
-        ctx.beginPath();
-        for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-          ctx.moveTo(v.sx + dx * q, v.sy + dy * (q - k)); ctx.lineTo(v.sx + dx * q, v.sy + dy * q); ctx.lineTo(v.sx + dx * (q - k), v.sy + dy * q);
+        const q = R + (aimed && picked ? 16 : 10) + (b.home ? 3 : 0);
+        brackets(v.sx, v.sy, q, Math.max(5, q * 0.32), aimed ? AMBER : INK);
+        if (picked && !big) {
+          // A reticle: fine ticks round the world and four longer ones through the gaps in the brackets.
+          ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          for (let i = 0; i < 48; i++) {
+            const a = (i / 48) * Math.PI * 2, card = i % 12 === 0;
+            if (!card && i % 2) continue;
+            const r0 = card ? q - 4 : q - 3, r1 = card ? q + 6 : q - 0.5;
+            ctx.globalAlpha = card ? 0.9 : 0.35;
+            ctx.beginPath(); ctx.moveTo(v.sx + Math.cos(a) * r0, v.sy + Math.sin(a) * r0); ctx.lineTo(v.sx + Math.cos(a) * r1, v.sy + Math.sin(a) * r1); ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
         }
-        ctx.stroke();
       }
       ctx.globalAlpha = 1;
       const bm = batteryMax(b);
@@ -718,6 +747,7 @@ export function createView(canvas, plot, opts = {}) {
     // ---- Ships ----
     shipR.begin(t, pixelRatio);
     shipScreen.clear();
+    const names = []; // ship names, drawn after the marks and only where they do not overlap
     let burnSum = 0, drawn = 0;
     const live = new Set();
     // Ships sitting in a small orbit are listed in a row over their world instead of piled on it.
@@ -796,8 +826,8 @@ export function createView(canvas, plot, opts = {}) {
       if (picked || aimed) {
         ctx.strokeStyle = aimed && !mine ? HOSTILE : INK; ctx.lineWidth = 1.2;
         const r = Math.max(11, hullPx * 0.7);
-        // Corner brackets rather than a full ring.
-        for (let k = 0; k < 4; k++) { const a0 = k * Math.PI / 2 + Math.PI / 4; ctx.beginPath(); ctx.arc(sx, sy, r, a0 - 0.35, a0 + 0.35); ctx.stroke(); }
+        // Corner brackets, as on worlds.
+        brackets(sx, sy, r, Math.max(4, r * 0.4), aimed && !mine ? HOSTILE : aimed ? AMBER : INK, 1.2);
       }
       if (mine && cls !== 'freighter') {
         // Fuel (amber) and hull (white) as two short bars; a cross if she's adrift.
@@ -812,7 +842,7 @@ export function createView(canvas, plot, opts = {}) {
         if (crippled(s)) { ctx.strokeStyle = HOSTILE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 9, sy - 9); ctx.lineTo(sx - 4, sy - 4); ctx.moveTo(sx - 4, sy - 9); ctx.lineTo(sx - 9, sy - 4); ctx.stroke(); }
       }
       if (s.board > 0) { ctx.strokeStyle = colorOf(s.boardBy); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 14, -Math.PI / 2, -Math.PI / 2 + Math.min(1, s.board / (s.st.civil ? RULES.board.freighter : RULES.board.warship)) * Math.PI * 2); ctx.stroke(); }
-      if ((picked || aimed) && known && cls !== 'freighter') label(s.name || '', sx, sy - (docked ? 22 : Math.max(16, hullPx * 0.7) + 8), aimed && !mine ? HOSTILE : INK, 0.95, 10);
+      if ((picked || aimed) && known && cls !== 'freighter') names.push([s.name || '', sx, sy - (docked ? 22 : Math.max(16, hullPx * 0.7) + 8), aimed && !mine ? HOSTILE : INK]);
     }
     report.burn = Math.min(1, burnSum / 2);
 
@@ -840,6 +870,15 @@ export function createView(canvas, plot, opts = {}) {
       ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.moveTo(q.x, q.y - 6); ctx.lineTo(q.x + 6, q.y); ctx.lineTo(q.x, q.y + 6); ctx.lineTo(q.x - 6, q.y); ctx.closePath(); ctx.stroke();
       label(megaName(game, k.owner, 'strike'), q.x, q.y - 12, c, 0.9, 9);
+    }
+    {
+      const used = [];
+      for (const [text, x, y, color] of names) {
+        const w = text.length * 7 + 8;
+        if (used.some((u) => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 13)) continue;
+        used.push({ x, y, w });
+        label(text, x, y, color, 0.95, 10);
+      }
     }
     // Torpedoes: a hot point with a short wake.
     const liveT = new Set();
@@ -905,6 +944,7 @@ export function createView(canvas, plot, opts = {}) {
       }
     }
 
+    drawCallouts(ui);
     updateFlare(realDt);
     shipLib.hullPx.value = (H * pixelRatio) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     dustMat.uniforms.uBox.value = orbit.dist * 0.9;
@@ -918,6 +958,75 @@ export function createView(canvas, plot, opts = {}) {
     return report;
   }
 
+  /**
+   * Readouts on leader lines (ui.callouts, filled in by main.js): a tag and a name over a hairline, then label and
+   * value rows. Each sits to the open side of what it reads, kept between the top bar and the panel and off the others.
+   */
+  const placed = [];
+  function drawCallouts(ui) {
+    const list = ui.callouts || [];
+    placed.length = 0;
+    const top = 92, bottom = Math.min(H, ui.panelTop || H) - 10;
+    const anchors = list.map((c) => {
+      if (c.body != null) { const v = views[c.body]; return v && v.on && v.show >= 0.5 ? { x: v.sx, y: v.sy, r: Math.max(v.sr * 1.25 + 4, 9) + 12 } : null; }
+      const q = shipScreen.get(c.ship); return q ? { x: q.x, y: q.y, r: Math.max(12, q.r * 0.7) } : null;
+    });
+    for (const [ci, c] of list.entries()) {
+      const an = anchors[ci];
+      if (!an) continue;
+      const ax = an.x, ay = an.y, ar = an.r;
+      if (ax < -50 || ax > W + 50 || ay < -50 || ay > H + 50 || ay > bottom) continue;
+      const accent = c.accent ? AMBER : INK;
+      ctx.font = "600 13px 'Saira Semi Condensed', system-ui, sans-serif";
+      try { ctx.letterSpacing = '0px'; } catch { /* older browsers */ }
+      const nameW = ctx.measureText(c.name).width;
+      ctx.font = "500 10px 'IBM Plex Mono', monospace";
+      const tagW = ctx.measureText(c.tag.toUpperCase()).width + 10;
+      let rowsW = 0;
+      for (const [l, val] of c.rows) {
+        ctx.font = "500 11px 'Saira Semi Condensed', system-ui, sans-serif"; const lw = ctx.measureText(l).width;
+        ctx.font = "400 11px 'IBM Plex Mono', monospace"; rowsW = Math.max(rowsW, lw + ctx.measureText(val).width + 18);
+      }
+      const w = Math.max(tagW + 6 + nameW + 4, rowsW, 120), h = 22 + c.rows.length * 16 + 4;
+      // Prefer the side with more room, a little above.
+      // The side away from the other readouts' marks, else the side with more room.
+      const others = anchors.filter((a, k) => a && k !== ci && Math.abs(a.x - ax) > 4);
+      const right = others.length ? ax >= others.reduce((n, a) => n + a.x, 0) / others.length : ax < W / 2;
+      let x = right ? ax + ar + 40 : ax - ar - 40 - w;
+      let y = ay - ar - h - 14;
+      x = Math.max(8, Math.min(W - 8 - w, x));
+      y = Math.max(top, Math.min(bottom - h, y));
+      for (let pass = 0; pass < 4; pass++) {
+        const hit = placed.find((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && y < p.y + p.h + 6 && y + h + 6 > p.y);
+        if (!hit) break;
+        y = hit.y + hit.h + 8 > bottom - h ? hit.y - h - 8 : hit.y + hit.h + 8;
+      }
+      if (y < top - 1) continue;
+      placed.push({ x, y, w, h });
+      // Behind the rows, a little dark so they read over a bright world.
+      ctx.globalAlpha = 0.55; ctx.fillStyle = '#000'; ctx.fillRect(x - 4, y + 20, w + 8, h - 18); ctx.globalAlpha = 1;
+      // Header: tag, name, and the hairline the leader line comes in on.
+      const tw = tag(c.tag.toUpperCase(), x, y + 9, accent);
+      ctx.font = "600 13px 'Saira Semi Condensed', system-ui, sans-serif";
+      ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(c.name, x + tw + 6, y + 9);
+      ctx.strokeStyle = accent; ctx.lineWidth = 1; ctx.globalAlpha = 0.8;
+      ctx.beginPath(); ctx.moveTo(x, y + 18.5); ctx.lineTo(x + w, y + 18.5); ctx.stroke();
+      // Leader: from the edge of the mark to the near end of the hairline.
+      const ex = right ? x : x + w, ey = y + 18.5;
+      const dx = ex - ax, dy = ey - ay, d = Math.hypot(dx, dy) || 1;
+      if (d > ar + 4) {
+        ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(ax + (dx / d) * ar, ay + (dy / d) * ar); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = accent; ctx.fillRect(ax + (dx / d) * ar - 1.5, ay + (dy / d) * ar - 1.5, 3, 3);
+      }
+      ctx.globalAlpha = 1;
+      c.rows.forEach(([l, val], i) => {
+        const ry = y + 30 + i * 16;
+        ctx.font = "500 11px 'Saira Semi Condensed', system-ui, sans-serif"; ctx.fillStyle = DIM; ctx.textAlign = 'left'; ctx.fillText(l, x, ry);
+        ctx.font = "400 11px 'IBM Plex Mono', monospace"; ctx.fillStyle = INK; ctx.textAlign = 'right'; ctx.fillText(val, x + w, ry);
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
   /** What is under the finger: a ship (if one is close), else a world. */
   function pick(x, y, shipsFirst = true) {
     let best = null, bestD = Infinity;

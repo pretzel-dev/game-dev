@@ -26,8 +26,8 @@ export const STEPS = [
   { title: 'Send them', text: (c) => `${c.ui.sel.size ? '' : 'Select your ships. '}${c.touch ? `Tap <em>${c.target.name}</em> and pick a course.` : `Right-click <em>${c.target.name}</em> and pick a course.`}`, world: (c) => c.target.id, point: '[data-a="go"]', on: 'order' },
   { title: 'Time', text: () => 'Travel takes days. This button makes time run faster.', point: '#warp', done: (c) => c.warp > 1 },
   { title: 'Take the world', text: (c) => `<em>${c.target.name}</em> yields when your ships hold its orbit.`, world: (c) => c.target.id, done: (c) => c.gained > 0 },
-  { title: 'Build', text: (c) => `Select <em>${c.home.name}</em>. ${c.touch ? 'Tap' : 'Click'} Build and pick a structure.`, world: (c) => (c.ui.selBody === c.home.id ? null : c.home.id), point: (c) => (c.ui.build ? '[data-a="build"]:not(.no)' : '[data-a="slot"]'), on: 'build' },
-  { title: 'Build a ship', text: (c) => `Select <em>${c.home.name}</em> and pick a ship.`, world: (c) => (c.ui.selBody === c.home.id ? null : c.home.id), point: '[data-a="ship"]:not(.no)', on: 'ship' },
+  { title: 'Build', text: (c) => `Select <em>${c.home.name}</em>. ${c.touch ? 'Tap' : 'Click'} Build and pick a structure.`, world: (c) => (c.ui.selBody === c.home.id ? null : c.home.id), point: (c) => (c.ui.wtab && c.ui.wtab !== 'base' ? '[data-a="wtab"][data-v="base"]' : c.ui.build ? '[data-a="build"]:not(.no)' : '[data-a="slot"]'), on: 'build' },
+  { title: 'Build a ship', text: (c) => `Select <em>${c.home.name}</em> and pick a ship.`, world: (c) => (c.ui.selBody === c.home.id ? null : c.home.id), point: (c) => (c.ui.wtab === 'yard' ? '[data-a="ship"]:not(.no)' : '[data-a="wtab"][data-v="yard"]'), on: 'ship' },
   { title: 'Research', text: () => 'Open research (the flask) and pick a box.', point: (c) => (c.sheet ? '[data-a="research"]' : '#rnd'), on: 'research' },
   { title: 'Winning', text: () => 'Take the enemy capital (double ring). It needs 3 of your ships in its orbit.', last: true },
 ];
