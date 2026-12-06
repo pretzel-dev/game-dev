@@ -719,6 +719,14 @@ function parkOf(s) {
   return { k, ux: Math.cos(node), uz: Math.sin(node), vx: -Math.sin(node) * Math.cos(tilt), vy: Math.sin(tilt), vz: Math.cos(node) * Math.cos(tilt) };
 }
 /** A ship in orbit rides its world's rails. */
+/** Where a parked ship is at time t (for drawing between steps; changes nothing). */
+export function parkedAt(game, s, t) {
+  const b = game.bodies[s.at];
+  const { k, ux, uz, vx, vy, vz } = parkOf(s);
+  const p = posAt(game, b, t), R = parkRadius(b) * k, ph = s.ph + parkRate(b) * (t - game.time);
+  const c = Math.cos(ph), sn = Math.sin(ph);
+  return { x: p.x + (c * ux + sn * vx) * R, y: p.y + sn * vy * R, z: p.z + (c * uz + sn * vz) * R };
+}
 function ride(game, s, t) {
   const b = game.bodies[s.at];
   // Each ship keeps its own orbit (a little higher or lower, tilted its own way), so ships over a world are spread round it.
