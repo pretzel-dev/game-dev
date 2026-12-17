@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!-- Deskbot: 6-joint desk robot with an LED face, built from Feetech STS3215 servos.
+     URDF for ROS 2 / Gazebo / Isaac Sim / PyBullet / Foxglove. Metres, kilograms, radians.
+     Z up, X forward. Same numbers as deskbot.xml and the SPEC in index.html.
+     Shapes are simple stand-ins; swap in the printed shells' STL files once they are drawn. -->
+<robot name="deskbot">
+  <material name="red"><color rgba="0.86 0.16 0.12 1"/></material>
+  <material name="dark"><color rgba="0.15 0.15 0.16 1"/></material>
+
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0.025"/><mass value="1.6"/>
+      <inertia ixx="0.0014" iyy="0.0014" izz="0.0024" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.045"/><geometry><cylinder radius="0.055" length="0.090"/></geometry><material name="red"/></visual>
+    <collision><origin xyz="0 0 0.045"/><geometry><cylinder radius="0.055" length="0.090"/></geometry></collision>
+  </link>
+
+  <link name="turret">
+    <inertial><origin xyz="0 0 0.020"/><mass value="0.10"/>
+      <inertia ixx="5e-5" iyy="5e-5" izz="8e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.015"/><geometry><cylinder radius="0.045" length="0.030"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0 0 0.030" rpy="1.5708 0 0"/><geometry><cylinder radius="0.024" length="0.064"/></geometry><material name="red"/></visual>
+  </link>
+
+  <link name="upper_arm">
+    <inertial><origin xyz="0 0 0.080"/><mass value="0.115"/>
+      <inertia ixx="4e-4" iyy="4e-4" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.060"/><geometry><cylinder radius="0.016" length="0.120"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0 0 0.120" rpy="1.5708 0 0"/><geometry><cylinder radius="0.022" length="0.056"/></geometry><material name="red"/></visual>
+    <collision><origin xyz="0 0 0.060"/><geometry><cylinder radius="0.016" length="0.120"/></geometry></collision>
+  </link>
+
+  <link name="forearm">
+    <inertial><origin xyz="0 0 0.070"/><mass value="0.105"/>
+      <inertia ixx="3e-4" iyy="3e-4" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.055"/><geometry><cylinder radius="0.014" length="0.110"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0 0 0.110" rpy="1.5708 0 0"/><geometry><cylinder radius="0.021" length="0.052"/></geometry><material name="red"/></visual>
+    <collision><origin xyz="0 0 0.055"/><geometry><cylinder radius="0.014" length="0.110"/></geometry></collision>
+  </link>
+
+  <link name="wrist1">
+    <inertial><origin xyz="0 0 0.025"/><mass value="0.085"/>
+      <inertia ixx="4e-5" iyy="4e-5" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.020"/><geometry><cylinder radius="0.019" length="0.040"/></geometry><material name="red"/></visual>
+  </link>
+
+  <link name="wrist2">
+    <inertial><origin xyz="0 0 0.030"/><mass value="0.080"/>
+      <inertia ixx="4e-5" iyy="4e-5" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.0225"/><geometry><cylinder radius="0.019" length="0.045"/></geometry><material name="red"/></visual>
+  </link>
+
+  <link name="head">
+    <inertial><origin xyz="0.030 0 0"/><mass value="0.17"/>
+      <inertia ixx="2.5e-4" iyy="1.3e-4" izz="1.3e-4" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.012 0 0" rpy="0 1.5708 0"/><geometry><cylinder radius="0.018" length="0.024"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0.030 0 0"/><geometry><box size="0.020 0.090 0.090"/></geometry><material name="red"/></visual>
+    <collision><origin xyz="0.030 0 0"/><geometry><box size="0.020 0.090 0.090"/></geometry></collision>
+  </link>
+
+  <link name="face_center"/>
+
+  <!-- Torque/speed limits: STS3215 12 V, stall about 2.9 N·m, no-load about 0.222 s/60° = 4.7 rad/s -->
+  <joint name="j1" type="revolute"><parent link="base_link"/><child link="turret"/>
+    <origin xyz="0 0 0.090"/><axis xyz="0 0 1"/><limit lower="-2.967" upper="2.967" effort="2.9" velocity="4.7"/></joint>
+  <joint name="j2" type="revolute"><parent link="turret"/><child link="upper_arm"/>
+    <origin xyz="0 0 0.030"/><axis xyz="0 1 0"/><limit lower="-1.745" upper="1.745" effort="2.9" velocity="4.7"/></joint>
+  <joint name="j3" type="revolute"><parent link="upper_arm"/><child link="forearm"/>
+    <origin xyz="0 0 0.120"/><axis xyz="0 1 0"/><limit lower="-2.356" upper="2.356" effort="2.9" velocity="4.7"/></joint>
+  <joint name="j4" type="revolute"><parent link="forearm"/><child link="wrist1"/>
+    <origin xyz="0 0 0.110"/><axis xyz="0 1 0"/><limit lower="-1.920" upper="1.920" effort="2.9" velocity="4.7"/></joint>
+  <joint name="j5" type="revolute"><parent link="wrist1"/><child link="wrist2"/>
+    <origin xyz="0 0 0.040"/><axis xyz="0 0 1"/><limit lower="-2.967" upper="2.967" effort="2.9" velocity="4.7"/></joint>
+  <joint name="j6" type="revolute"><parent link="wrist2"/><child link="head"/>
+    <origin xyz="0 0 0.045"/><axis xyz="1 0 0"/><limit lower="-1.571" upper="1.571" effort="2.9" velocity="4.7"/></joint>
+  <joint name="face_fixed" type="fixed"><parent link="head"/><child link="face_center"/>
+    <origin xyz="0.041 0 0"/></joint>
+</robot>

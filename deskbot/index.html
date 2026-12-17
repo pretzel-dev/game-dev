@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskbot build planner</title>
+<meta name="claude:search" content="An interactive 3D model of a red six-joint desk robot with an LED dot face, rebuilt from off-the-shelf servos and electronics. Turn it, explode it, see through the shells, click parts to find them in the parts list, and program it with a small motion script in a built-in simulator. Includes a parts list with prices, build steps, wiring, and URDF and MuJoCo models.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efedea,#151517);--panel:light-dark(#ffffff,#1e1e21);--ink:light-dark(#1b1b1d,#ecebe8);--mute:light-dark(#6b6a67,#a09f9b);--line:light-dark(#dedbd6,#333337);--red:#d8261c;--red2:light-dark(#b81e15,#ff5a4c);--warn:#e08a00;--ok:light-dark(#2d7a46,#5fc47f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+h2{font-size:20px;margin:20px 0 8px;line-height:1.2}
+h3{font-size:16px;margin:16px 0 6px}
+p{margin:6px 0}
+code,pre,textarea,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+pre,.scroll{overflow-x:auto}
+button,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);height:100vh}
+.stage{position:relative;overflow:hidden}
+#gl{position:absolute;inset:0;touch-action:none;cursor:grab}
+.top{position:absolute;left:16px;top:14px;right:16px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top .sub{color:var(--mute);font-size:15px;margin-top:4px}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px}
+.chip input[type=range]{width:110px;accent-color:var(--red)}
+button.chip{cursor:pointer}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.read{position:absolute;right:12px;top:14px;font-size:13px;color:var(--mute);text-align:right;pointer-events:none}
+.card{position:absolute;left:12px;bottom:68px;max-width:min(360px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:none;box-shadow:0 6px 24px #0002}
+.card b{display:block;font-size:16px}
+.card small{color:var(--mute)}
+.side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;height:100vh}
+.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;min-height:48px;cursor:pointer;font-weight:500;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+.pane{padding:4px 18px 24px;overflow-y:auto;flex:1}
+.pane[hidden]{display:none}
+textarea{width:100%;min-height:300px;resize:vertical;font-size:14px;line-height:1.55;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;tab-size:2}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+.btn.go{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red2);outline-offset:2px}
+.status{font-size:14px;color:var(--mute);min-height:22px}
+.status.err{color:var(--red2)}
+.status.warn{color:var(--warn)}
+.ref{font-size:14px;color:var(--mute)}
+.ref code{color:var(--ink)}
+.ref td{padding:3px 10px 3px 0;vertical-align:top}
+.joint{display:grid;grid-template-columns:2.6em minmax(0,1fr) 3.4em;gap:10px;align-items:center;margin:6px 0}
+.joint input{width:100%;accent-color:var(--red);height:32px}
+.joint span{font-size:14px;text-align:right}
+.joint b{font-weight:500}
+.bars .b{display:grid;grid-template-columns:2.6em minmax(0,1fr) 5.8em;white-space:nowrap;gap:10px;align-items:center;font-size:14px;margin:4px 0}
+.track{height:10px;background:var(--bg);border-radius:5px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ok);border-radius:5px}
+.big{font-size:28px;font-weight:700;line-height:1.1}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--line);padding:8px 8px 8px 0;vertical-align:top}
+td small{color:var(--mute);display:block}
+tr.part{cursor:pointer}
+tr.part:hover td{background:color-mix(in srgb,var(--red) 6%,transparent)}
+tr.sel td{background:color-mix(in srgb,var(--red) 13%,transparent)}
+td.n{text-align:right;white-space:nowrap}
+.grp td{font-weight:700;padding-top:16px;border-bottom:2px solid var(--ink)}
+ol{padding-left:22px}ol li{margin:8px 0}
+.file{border:1px solid var(--line);border-radius:10px;margin:10px 0}
+.file header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-bottom:1px solid var(--line)}
+.file pre{margin:0;max-height:220px;padding:10px 12px;font-size:12.5px;line-height:1.5}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr);height:auto}
+  .stage{height:62vh;min-height:380px}
+  .side{height:auto;border-left:0;border-top:1px solid var(--line)}
+  .pane{overflow:visible}
+  .read{display:none}
+  .chip input[type=range]{width:64px}
+  .tools{gap:6px;left:8px;right:8px;bottom:8px}
+  .card{bottom:60px}
+}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}.stack tr.grp{padding-block:0}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{content:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="stage" aria-label="3D model">
+    <canvas id="gl"></canvas>
+    <div class="top">
+      <div>
+        <h1>Deskbot</h1>
+        <div class="sub">Six joints and an LED face, from parts you can buy</div>
+      </div>
+    </div>
+    <div class="read mono" id="readout"></div>
+    <div class="card" id="card" role="status"></div>
+    <div class="tools">
+      <label class="chip">Explode <input type="range" id="explode" min="0" max="1" step="0.01" value="0"></label>
+      <button class="chip" id="xray" aria-pressed="false">See inside</button>
+      <button class="chip" id="recam">Reset view</button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="prog">Program</button>
+      <button role="tab" aria-selected="false" data-tab="joints">Joints</button>
+      <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
+      <button role="tab" aria-selected="false" data-tab="build">Build</button>
+      <button role="tab" aria-selected="false" data-tab="files">Files</button>
+    </nav>
+
+    <div class="pane" id="prog">
+      <div class="row">
+        <button class="btn go" id="run">Run</button>
+        <button class="btn" id="stop" disabled>Stop</button>
+        <select class="btn" id="example" aria-label="Example scripts"></select>
+      </div>
+      <textarea id="code" spellcheck="false" aria-label="Motion script"></textarea>
+      <div class="status" id="status">Click the desk to make it look there.</div>
+      <h3>Commands</h3>
+      <table class="ref">
+        <tr><td><code>home [t]</code></td><td>Straight up</td></tr>
+        <tr><td><code>rest [t]</code></td><td>Folded</td></tr>
+        <tr><td><code>move j2=30 j3=-20 t=800</code></td><td>Named joints, degrees</td></tr>
+        <tr><td><code>look x y z [t]</code></td><td>Face a desk point, mm</td></tr>
+        <tr><td><code>face happy</code></td><td id="facelist"></td></tr>
+        <tr><td><code>nod [n]</code> <code>shake [n]</code></td><td>Yes and no</td></tr>
+        <tr><td><code>wait ms</code></td><td>Pause</td></tr>
+        <tr><td><code>repeat n</code> … <code>end</code></td><td>Loop</td></tr>
+      </table>
+      <p class="note">Times are in ms. Moves too fast for the real servo (4.7 rad/s) are slowed down and flagged. The same script runs in MuJoCo and on the real robot with <code>deskbot.py</code>.</p>
+    </div>
+
+    <div class="pane" id="joints" hidden>
+      <div class="row" id="presets"></div>
+      <div id="sliders"></div>
+      <h2>Holding torque</h2>
+      <div class="bars" id="bars"></div>
+      <p class="note">Gravity load on each servo in this pose. STS3215 stalls at 2.9 N·m; keep under 1 N·m to hold quietly and stay cool.</p>
+      <h2>Tipping</h2>
+      <div class="big" id="tip"></div>
+      <p class="note" id="tipnote"></p>
+    </div>
+
+    <div class="pane" id="parts" hidden>
+      <div class="row"><div><div class="big" id="total"></div><div class="note">Approximate, December 2026 prices. Tap a row to find it in the model.</div></div></div>
+      <table class="stack" id="bom"><thead><tr><th>Part</th><th>Qty</th><th>Each</th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="pane" id="build" hidden>
+      <h2>What the photos show</h2>
+      <ul>
+        <li>Six joints: base turn, three bends, wrist turn, face roll.</li>
+        <li>A square speaker grille as the face, with white LEDs behind some holes for eyes.</li>
+        <li>A heavy round base and a coiled power cord.</li>
+        <li>Variants with a camera or a screen in place of the face.</li>
+        <li>Custom brushless joints with planetary gears (the cutaway photo). Quiet, but not sold as parts.</li>
+      </ul>
+      <h2>What this version changes</h2>
+      <ul>
+        <li>Joints are Feetech STS3215 bus servos: geared, with a position sensor, one cable daisy-chained through the arm. The same servo and adapter as the SO-101 arm, so LeRobot tools work.</li>
+        <li>Louder than the original. For a quiet build, swap in gimbal motors with SimpleFOC boards later; the geometry stays.</li>
+        <li>The face is an 8×8 LED panel behind a 24×24 hole grille: each LED lights a 3×3 patch of holes.</li>
+        <li>A 1.2 kg steel disc in the base stops it tipping.</li>
+      </ul>
+      <h2>Steps</h2>
+      <ol>
+        <li>Set servo IDs 1 to 6 and centre each one before fitting horns (Feetech FD software, or the LeRobot motor setup script).</li>
+        <li>Draw the shells around the servo pockets using this model's sizes, then print them (PETG or ASA), sand, prime and paint red.</li>
+        <li>Base: feet, steel disc, DC jack, regulator, ESP32, bus adapter. Fit servo 1 upright with the bearing above it.</li>
+        <li>Turret on the bearing, servo 2 across it.</li>
+        <li>Upper arm, forearm, wrist: each link holds the next servo at its far end. Run the servo cable and a thin 10-core cable along the arm, with a loop at each joint.</li>
+        <li>Head: LED panel behind the grille, speaker, microphone.</li>
+        <li>Flash the ESP32, test each joint at low torque, then run the Hello script.</li>
+      </ol>
+      <h2>Wiring</h2>
+      <table class="stack">
+        <thead><tr><th>From</th><th>To</th></tr></thead>
+        <tbody>
+          <tr><td>12 V jack</td><td>Bus adapter power in, regulator in</td></tr>
+          <tr><td>Regulator 5 V</td><td>ESP32 5V, LED panel, amplifier</td></tr>
+          <tr><td>ESP32 GPIO 17 / 18</td><td>Bus adapter RX / TX (UART, 1 Mbit/s)</td></tr>
+          <tr><td>Bus adapter</td><td>Servo 1 → 2 → … → 6 (daisy chain)</td></tr>
+          <tr><td>ESP32 GPIO 4</td><td>74AHCT125 → LED panel DIN</td></tr>
+          <tr><td>ESP32 GPIO 5 / 6 / 7</td><td>Amplifier BCLK / LRC / DIN</td></tr>
+          <tr><td>ESP32 GPIO 12 / 13 / 14</td><td>Microphone SCK / WS / SD</td></tr>
+          <tr><td>All grounds</td><td>Common ground</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pane" id="files" hidden>
+      <p>The same robot in the formats simulators read. All sizes match this page.</p>
+      <div id="filelist"></div>
+      <h3>Run in MuJoCo</h3>
+<pre class="mono" style="font-size:13px;background:var(--bg);padding:10px 12px;border-radius:10px">pip install mujoco numpy
+python deskbot.py examples/hello.bot --view
+python deskbot.py examples/hello.bot --port /dev/ttyUSB0</pre>
+      <p class="note">The last line drives real servos (needs <code>pip install feetech-servo-sdk</code>). Check each joint's direction first. The URDF loads in ROS 2, Gazebo, Isaac Sim, PyBullet and Foxglove.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// ------------------------------------------------------------------ robot spec (matches deskbot.urdf)
+const D = Math.PI / 180;
+const J = ['j1','j2','j3','j4','j5','j6'];
+const LIM = {j1:170,j2:100,j3:135,j4:110,j5:170,j6:90};
+const REST = {j1:0,j2:-30,j3:135,j4:-105,j5:0,j6:0};
+const CHAIN = [[[0,0,.090],[0,0,1]],[[0,0,.030],[0,1,0]],[[0,0,.120],[0,1,0]],[[0,0,.110],[0,1,0]],[[0,0,.040],[0,0,1]],[[0,0,.045],[1,0,0]]];
+const FACEPT = [.041,0,0];
+// mass (kg) and centre of mass of the link each joint moves
+const MASS = [[.10,[0,0,.02]],[.115,[0,0,.08]],[.105,[0,0,.07]],[.085,[0,0,.025]],[.08,[0,0,.03]],[.17,[.03,0,0]]];
+const BASE_M = 1.6, BASE_R = .055, STALL = 2.9, VMAX = 4.7;
+
+// ------------------------------------------------------------------ parts list
+const PARTS = [
+  ['Motion'],
+  ['servo','Feetech STS3215 bus servo, 12 V, 30 kg·cm',7,18,'Six joints and a spare. Reports position, load and temperature.'],
+  ['adapter','Waveshare Bus Servo Adapter (A)',1,8,'Connects the ESP32 or a computer to the servo bus.'],
+  ['bearing','6807-2RS bearing, 35 × 47 × 7 mm',1,4,'Carries the arm so the base servo only turns it.'],
+  ['Electronics'],
+  ['esp32','ESP32-S3-DevKitC-1 (N16R8)',1,15,'Runs servos, face and sound. USB and Wi-Fi.'],
+  ['buck','Pololu D24V22F5, 5 V 2.5 A regulator',1,10,'12 V to 5 V for the board and LEDs.'],
+  ['shifter','74AHCT125 level shifter',1,2,'3.3 V LED data up to 5 V.'],
+  ['Face'],
+  ['leds','WS2812B 8 × 8 flexible LED panel, 80 × 80 mm',1,8,'The eyes, lit through the grille.'],
+  ['amp','MAX98357A I²S amplifier (Adafruit 3006)',1,6,'Drives the speaker.'],
+  ['speaker','40 mm speaker, 4 Ω 3 W',1,3,'Behind the grille.'],
+  ['mic','INMP441 I²S microphone',1,3,'Hears you.'],
+  ['Power'],
+  ['psu','12 V 5 A power supply, 5.5 × 2.1 mm plug',1,12,''],
+  ['cord','Coiled DC extension cable, 5.5 × 2.1 mm',1,6,'The curly red cord.'],
+  ['jack','Panel-mount DC jack, 5.5 × 2.1 mm',1,1,''],
+  ['Body'],
+  ['shell','3D-printed shells, PETG or ASA, about 300 g',1,8,'Or SLS nylon dyed red from a print service, about $80.'],
+  ['steel','Steel disc, 100 × 20 mm (1.2 kg)',1,10,'Ballast. Laser-cut or a bar offcut.'],
+  ['paint','Primer and satin red spray paint',1,12,''],
+  ['screws','M2 and M3 screws, M3 heat-set inserts',1,12,''],
+  ['feet','Silicone feet',4,.5,''],
+  ['cable','Servo cables 300 mm and 10-core silicone wire',1,8,''],
+  ['Optional'],
+  ['cam','Seeed XIAO ESP32S3 Sense',1,14,'Camera head variant: camera, mic and Wi-Fi in 21 × 17 mm.'],
+];
+const PART = {};
+PARTS.forEach(p => { if (p.length > 1) PART[p[0]] = {id:p[0],name:p[1],qty:p[2],each:p[3],note:p[4]}; });
+
+// ------------------------------------------------------------------ faces: 8 x 8 LED bitmaps
+const FACES = {
+  neutral:  ['........','........','.##..##.','.##..##.','........','........','........','........'],
+  happy:    ['........','........','.#....#.','#.#..#.#','........','........','........','........'],
+  sad:      ['........','........','#.#..#.#','.#....#.','........','........','........','........'],
+  blink:    ['........','........','........','###..###','........','........','........','........'],
+  heart:    ['........','.##..##.','########','########','.######.','..####..','...##...','........'],
+  cross:    ['........','.#....#.','###..###','.#....#.','........','........','........','........'],
+  surprised:['........','###..###','#.#..#.#','###..###','........','........','........','........'],
+  sleep:    ['........','........','........','........','###..###','........','........','........'],
+  off:      Array(8).fill('........'),
+};
+
+// ------------------------------------------------------------------ kinematics
+function rot(ax, a) {
+  const [x,y,z] = ax, c = Math.cos(a), s = Math.sin(a), C = 1 - c;
+  return [[c+x*x*C, x*y*C-z*s, x*z*C+y*s],[y*x*C+z*s, c+y*y*C, y*z*C-x*s],[z*x*C-y*s, z*y*C+x*s, c+z*z*C]];
+}
+const mm = (A,B) => A.map(r => B[0].map((_,j) => r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const mv = (A,v) => A.map(r => r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
+const add = (a,b) => [a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sub = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+
+// joint positions, axes and link centres of mass, all in world frame
+function fk(q) {
+  let R = [[1,0,0],[0,1,0],[0,0,1]], p = [0,0,0];
+  const out = [];
+  CHAIN.forEach(([o, ax], i) => {
+    p = add(p, mv(R, o));
+    const axis = mv(R, ax);
+    R = mm(R, rot(ax, q[J[i]] * D));
+    out.push({p, axis, com: add(p, mv(R, MASS[i][1])), m: MASS[i][0]});
+  });
+  return {joints: out, face: add(p, mv(R, FACEPT)), n: mv(R, [1,0,0])};
+}
+const clamp = q => { const r = {}; for (const j of J) r[j] = Math.max(-LIM[j], Math.min(LIM[j], q[j])); return r; };
+function lookAt(q, t) {
+  q = {...q, j5: 0, j6: 0};
+  q.j1 = Math.atan2(t[1], t[0]) / D;
+  for (let k = 0; k < 4; k++) {
+    const f = fk(q).face, d = sub(t, f);
+    q.j4 = Math.atan2(-d[2], Math.hypot(d[0], d[1])) / D - q.j2 - q.j3;
+    q = clamp(q);
+  }
+  return q;
+}
+function loads(q) {
+  const {joints} = fk(q), g = [0,0,-9.81];
+  const tau = joints.map((jt, i) => {
+    let t = [0,0,0];
+    for (let k = i; k < 6; k++) t = add(t, cross(sub(joints[k].com, jt.p), g.map(x => x * joints[k].m)));
+    return Math.abs(dot(t, jt.axis));
+  });
+  let m = BASE_M, cx = 0, cy = 0;
+  joints.forEach(jt => { m += jt.m; cx += jt.m * jt.com[0]; cy += jt.m * jt.com[1]; });
+  return {tau, com: Math.hypot(cx, cy) / m};
+}
+
+// ------------------------------------------------------------------ scene
+const $ = id => document.getElementById(id);
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, .01, 20);
+const world = new THREE.Group();
+world.rotation.x = -Math.PI / 2;          // robot is modelled Z-up like the URDF
+scene.add(world);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8580, .75));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+sun.position.set(.6, 1.1, .5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, {left:-.5, right:.5, top:.5, bottom:-.5, near:.1, far:3});
+sun.shadow.bias = -.0005;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, .35);
+fill.position.set(-.8, .4, -.6);
+scene.add(fill);
+
+const desk = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.ShadowMaterial({opacity: .16}));
+desk.receiveShadow = true;
+world.add(desk);
+
+const M = {
+  red: new THREE.MeshStandardMaterial({color: 0xd8261c, roughness: .55}),
+  dark: new THREE.MeshStandardMaterial({color: 0x26272b, roughness: .5}),
+  metal: new THREE.MeshStandardMaterial({color: 0xb8bcc2, metalness: .85, roughness: .35}),
+  steel: new THREE.MeshStandardMaterial({color: 0x6d7177, metalness: .7, roughness: .5}),
+  pcb: new THREE.MeshStandardMaterial({color: 0x1c1d22, roughness: .6}),
+  blue: new THREE.MeshStandardMaterial({color: 0x1f4fa8, roughness: .6}),
+  green: new THREE.MeshStandardMaterial({color: 0x1d6a3e, roughness: .6}),
+  purple: new THREE.MeshStandardMaterial({color: 0x4a2a7a, roughness: .6}),
+  white: new THREE.MeshStandardMaterial({color: 0xe8e6e2, roughness: .6}),
+  rubber: new THREE.MeshStandardMaterial({color: 0x111113, roughness: .95}),
+  cord: new THREE.MeshStandardMaterial({color: 0xc41f17, roughness: .45}),
+};
+for (const m of Object.values(M)) m.color.convertSRGBToLinear();
+const pickable = [];
+function part(geo, mat, id, pos, ex, parent) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos);
+  m.castShadow = m.receiveShadow = true;
+  m.userData = {part: id, p0: new THREE.Vector3(...pos), ex: new THREE.Vector3(...(ex || [0,0,0]))};
+  parent.add(m);
+  pickable.push(m);
+  return m;
+}
+const cylZ = (r, h, s = 40) => new THREE.CylinderGeometry(r, r, h, s).rotateX(Math.PI / 2);
+const cylY = (r, h, s = 40) => new THREE.CylinderGeometry(r, r, h, s);
+const cylX = (r, h, s = 40) => new THREE.CylinderGeometry(r, r, h, s).rotateZ(Math.PI / 2);
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+
+// An STS3215: 45.2 x 24.7 x 35 mm body, output shaft near one end. `dir` is the shaft axis.
+// `spin` turns the body round its shaft first, so it can lie along a link.
+function servo(parent, pos, dir, ex, spin = 0) {
+  const g = new THREE.Group();
+  g.position.set(...pos);
+  const e = new THREE.Euler(dir === 'y' ? -Math.PI / 2 : 0, dir === 'x' ? Math.PI / 2 : 0, 0);
+  g.quaternion.setFromEuler(e).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), spin));
+  parent.add(g);
+  part(box(.0452, .0247, .035), M.dark, 'servo', [-.0115, 0, -.0175 - .004], ex, g);
+  part(cylZ(.0105, .004), M.metal, 'servo', [0, 0, -.002], ex, g);
+  return g;
+}
+// screw caps on the side of a joint housing (the black dots in the photos)
+function caps(parent, pos, len, r) {
+  for (const s of [-1, 1]) {
+    const c = part(cylY(r * .62, .002), M.dark, 'shell', [pos[0], pos[1] + s * (len / 2 + .001), pos[2]], [0, s * .05, 0], parent);
+    for (const a of [0, 2.1, 4.2]) part(cylY(.0018, .0025, 10), M.metal, 'screws', [pos[0] + Math.cos(a) * r * .42, pos[1] + s * (len / 2 + .0016), pos[2] + Math.sin(a) * r * .42], [0, s * .05, 0], parent);
+  }
+}
+
+// ---- base (fixed)
+const base = new THREE.Group();
+world.add(base);
+part(cylZ(BASE_R, .086, 64), M.red, 'shell', [0, 0, .047], [0, -.16, 0], base);
+part(cylZ(.0485, .0005, 48), M.dark, 'shell', [0, 0, .0903], [0, -.16, 0], base);
+for (const a of [45, 135, 225, 315]) part(cylZ(.007, .004, 16), M.rubber, 'feet', [Math.cos(a * D) * .04, Math.sin(a * D) * .04, .002], [0, 0, 0], base);
+part(cylZ(.05, .02, 48), M.steel, 'steel', [0, 0, .016], [.0, .12, 0], base);
+part(box(.069, .026, .003), M.pcb, 'esp32', [.008, -.022, .035], [.14, 0, .03], base);
+part(box(.018, .025, .0035), M.metal, 'esp32', [.034, -.022, .0385], [.14, 0, .03], base);
+part(box(.045, .03, .012), M.blue, 'adapter', [-.006, .026, .034], [.1, .1, .03], base);
+part(box(.018, .013, .004), M.green, 'buck', [-.035, -.01, .032], [-.1, -.05, .04], base);
+part(box(.008, .02, .002), M.green, 'shifter', [.038, .01, .032], [.13, .06, .06], base);
+part(box(.018, .018, .003), M.purple, 'amp', [.03, .03, .045], [.12, .08, .06], base);
+part(cylX(.006, .012, 20), M.metal, 'jack', [-.052, 0, .02], [-.05, 0, 0], base);
+const sv1 = servo(base, [0, 0, .088], 'z', [0, 0, 0]);
+part(new THREE.TorusGeometry(.0205, .0035, 10, 48), M.metal, 'bearing', [0, 0, .0865], [0, 0, .03], base);
+
+// coiled cord from the jack across the desk
+class Coil extends THREE.Curve {
+  getPoint(t, v = new THREE.Vector3()) {
+    const p0 = new THREE.Vector3(-.058, 0, .02), p1 = new THREE.Vector3(-.16, .02, .003), p2 = new THREE.Vector3(-.42, .2, .003);
+    const a = p0.clone().multiplyScalar((1 - t) ** 2).add(p1.clone().multiplyScalar(2 * t * (1 - t))).add(p2.clone().multiplyScalar(t * t));
+    const tan = p1.clone().sub(p0).multiplyScalar(2 * (1 - t)).add(p2.clone().sub(p1).multiplyScalar(2 * t)).normalize();
+    const side = new THREE.Vector3(-tan.y, tan.x, 0).normalize(), up = new THREE.Vector3(0, 0, 1);
+    const k = t > .05 && t < .7 ? 1 : 0, ang = t * 2 * Math.PI * 70, r = .0045 * k;
+    return v.copy(a).addScaledVector(side, Math.cos(ang) * r).addScaledVector(up, Math.sin(ang) * r + r);
+  }
+}
+part(new THREE.TubeGeometry(new Coil(), 1400, .0012, 6), M.cord, 'cord', [0, 0, 0], [-.06, 0, 0], base);
+
+// ---- joint pivots
+const piv = [], origin = [];
+let parent = base;
+CHAIN.forEach(([o]) => {
+  const g = new THREE.Group();
+  g.position.set(...o);
+  parent.add(g);
+  piv.push(g); origin.push(new THREE.Vector3(...o));
+  parent = g;
+});
+const [P1, P2, P3, P4, P5, P6] = piv;
+
+// A pitch joint at the far end of a link: round housing, screw caps, and a pod
+// below it, because the servo body (25 x 35 mm) is wider than the link tube.
+function elbow(P, z, ex) {
+  part(cylY(.027, .046), M.red, 'shell', [0, 0, z], [0, ex, 0], P);
+  caps(P, [0, 0, z], .046, .027);
+  part(box(.031, .04, .04), M.red, 'shell', [0, 0, z - .025], [0, ex, 0], P);
+  servo(P, [0, .02, z], 'y', [0, 0, 0], -Math.PI / 2);
+}
+
+// turret: servo 2 lies across it, body pointing back
+part(cylZ(.045, .03, 56), M.red, 'shell', [0, 0, .015], [0, 0, 0], P1);
+part(cylY(.027, .046), M.red, 'shell', [0, 0, .03], [0, .05, 0], P1);
+part(box(.04, .04, .03), M.red, 'shell', [-.018, 0, .03], [-.05, 0, 0], P1);
+caps(P1, [0, 0, .03], .046, .027);
+servo(P1, [0, .02, .03], 'y', [0, 0, 0]);
+
+// upper arm and forearm, each carrying the next servo at its end
+part(cylZ(.016, .1, 32), M.red, 'shell', [0, 0, .05], [-.03, 0, 0], P2);
+elbow(P2, .12, .05);
+part(cylZ(.014, .09, 32), M.red, 'shell', [0, 0, .045], [-.03, 0, 0], P3);
+elbow(P3, .11, .05);
+
+// wrist 1 holds servo 5 upright
+part(box(.054, .032, .042), M.red, 'shell', [-.0115, 0, .019], [-.05, 0, 0], P4);
+servo(P4, [0, 0, .038], 'z', [0, 0, 0]);
+
+// wrist 2 holds servo 6, shaft forward, body down
+part(cylZ(.02, .012, 40), M.red, 'shell', [0, 0, .006], [0, .05, 0], P5);
+part(box(.038, .03, .058), M.red, 'shell', [-.004, 0, .036], [0, .05, 0], P5);
+servo(P5, [.016, 0, .045], 'x', [0, 0, 0], Math.PI);
+
+// head: grille, LED panel, speaker, mic
+part(cylX(.017, .022, 40), M.red, 'shell', [.012, 0, 0], [0, 0, 0], P6);
+part(box(.004, .09, .09), M.red, 'shell', [.0225, 0, 0], [-.01, 0, 0], P6);
+part(box(.003, .082, .082), M.white, 'leds', [.027, 0, 0], [.02, 0, 0], P6);
+part(cylX(.02, .008, 40), M.dark, 'speaker', [.031, 0, -.018], [.035, 0, 0], P6);
+part(box(.002, .014, .01), M.blue, 'mic', [.036, .03, .033], [.05, 0, 0], P6);
+const rim = [[0, .044, 0, .016, .002, .09], [0, -.044, 0, .016, .002, .09], [0, 0, .044, .016, .09, .002], [0, 0, -.044, .016, .09, .002]];
+rim.forEach(([x, y, z, sx, sy, sz]) => part(box(sx, sy, sz), M.red, 'shell', [.032, y, z], [.06, 0, 0], P6));
+
+// the grille is a canvas texture: 24 x 24 holes, each LED lights 3 x 3 of them
+const fc = document.createElement('canvas');
+fc.width = fc.height = 384;
+const fctx = fc.getContext('2d');
+const ftex = new THREE.CanvasTexture(fc);
+ftex.encoding = THREE.sRGBEncoding;
+ftex.anisotropy = 4;
+const faceMat = new THREE.MeshStandardMaterial({map: ftex, emissiveMap: ftex, emissive: 0xffffff, emissiveIntensity: 0, roughness: .55});
+const glowTex = new THREE.CanvasTexture(document.createElement('canvas'));
+const front = part(new THREE.PlaneGeometry(.09, .09), faceMat, 'shell', [.0405, 0, 0], [.08, 0, 0], P6);
+front.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+front.userData.r0 = front.rotation.clone();
+let faceName = 'neutral';
+function drawFace(name) {
+  faceName = name;
+  const bm = FACES[name], s = 384 / 24;
+  fctx.fillStyle = '#d8261c';
+  fctx.fillRect(0, 0, 384, 384);
+  for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) {
+    const lit = bm[r / 3 | 0][c / 3 | 0] === '#';
+    fctx.beginPath();
+    fctx.arc(c * s + s / 2, r * s + s / 2, s * .3, 0, 7);
+    fctx.fillStyle = lit ? '#fff' : '#4a0b07';
+    fctx.fill();
+  }
+  ftex.needsUpdate = true;
+}
+// a second canvas, black except the lit holes, so only the LEDs glow
+function drawGlow() {
+  const bm = FACES[faceName], s = 384 / 24;
+  const g = glowTex.image;
+  g.width = g.height = 384;
+  const x = g.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 384, 384);
+  x.fillStyle = '#fff';
+  for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) if (bm[r / 3 | 0][c / 3 | 0] === '#') { x.beginPath(); x.arc(c * s + s / 2, r * s + s / 2, s * .32, 0, 7); x.fill(); }
+  glowTex.needsUpdate = true;
+  faceMat.emissiveMap = glowTex;
+  faceMat.emissiveIntensity = 1.4;
+  faceMat.needsUpdate = true;
+}
+function setFace(name) { drawFace(name); drawGlow(); }
+setFace('neutral');
+
+// target marker for look
+const marker = new THREE.Mesh(new THREE.RingGeometry(.008, .012, 32), new THREE.MeshBasicMaterial({color: 0xd8261c, side: THREE.DoubleSide}));
+marker.visible = false;
+world.add(marker);
+
+// ------------------------------------------------------------------ pose, explode, x-ray
+let q = {...REST};
+let explode = 0;
+function applyPose() {
+  piv.forEach((g, i) => {
+    g.position.copy(origin[i]).add(new THREE.Vector3(0, 0, explode * .045));
+    g.rotation.set(0, 0, 0);
+    const a = q[J[i]] * D, ax = CHAIN[i][1];
+    if (ax[2]) g.rotation.z = a; else if (ax[1]) g.rotation.y = a; else g.rotation.x = a;
+  });
+  sv1.position.z = .088 + explode * .02;
+  for (const m of pickable) m.position.copy(m.userData.p0).addScaledVector(m.userData.ex, explode);
+  updateReadout();
+}
+let xray = false;
+function setXray(on) {
+  xray = on;
+  for (const m of [M.red, faceMat]) { m.transparent = on; m.opacity = on ? .16 : 1; m.depthWrite = !on; m.needsUpdate = true; }
+  for (const m of pickable) m.castShadow = !(on && (m.material === M.red));
+  $('xray').setAttribute('aria-pressed', on);
+}
+
+// ------------------------------------------------------------------ camera: drag to turn, wheel or pinch to zoom
+const cam = {th: .75, ph: 1.22, r: 1.1, tgt: new THREE.Vector3(0, .21, 0)};
+const CAM0 = {...cam, tgt: cam.tgt.clone()};
+function placeCam() {
+  cam.ph = Math.max(.15, Math.min(1.52, cam.ph));
+  cam.r = Math.max(.25, Math.min(2.5, cam.r));
+  camera.position.set(cam.tgt.x + cam.r * Math.sin(cam.ph) * Math.sin(cam.th), cam.tgt.y + cam.r * Math.cos(cam.ph), cam.tgt.z + cam.r * Math.sin(cam.ph) * Math.cos(cam.th));
+  camera.lookAt(cam.tgt);
+}
+const ptrs = new Map();
+let down = null, pinch = 0;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  down = ptrs.size === 1 ? {x: e.clientX, y: e.clientY, moved: false} : null;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const prev = ptrs.get(e.pointerId);
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 1) {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+    if (down && down.moved) {
+      cam.th -= (e.clientX - prev[0]) * .008;
+      cam.ph -= (e.clientY - prev[1]) * .006;
+      placeCam();
+    }
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch) { cam.r *= pinch / d; placeCam(); }
+    pinch = d;
+  }
+});
+const lift = e => {
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) pinch = 0;
+  if (e.type === 'pointerup' && down && !down.moved && ptrs.size === 0) pick(e);
+  if (ptrs.size === 0) down = null;
+};
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.r *= Math.exp(e.deltaY * .001); placeCam(); }, {passive: false});
+$('recam').onclick = () => { Object.assign(cam, CAM0, {tgt: CAM0.tgt.clone()}); placeCam(); };
+
+// ------------------------------------------------------------------ picking
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let selected = null;
+function pick(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(xray ? pickable.filter(m => m.material !== M.red && m.material !== faceMat) : pickable)[0];
+  if (hit) { select(hit.object.userData.part); return; }
+  const dh = ray.intersectObject(desk)[0];
+  if (dh) {
+    const p = world.worldToLocal(dh.point.clone());
+    if (Math.hypot(p.x, p.y) < .07) return;
+    select(null);
+    marker.position.set(p.x, p.y, .0008);
+    marker.visible = true;
+    lookTo([p.x * 1000, p.y * 1000, 0]);
+  }
+}
+const glowMat = new Map();
+function select(id) {
+  selected = id;
+  for (const m of pickable) {
+    if (!m.userData.mat0) m.userData.mat0 = m.material;
+    if (m.userData.part === id && m.material !== faceMat) {
+      if (!glowMat.has(m.userData.mat0)) { const c = m.userData.mat0.clone(); c.emissive = new THREE.Color(0xff8a3d); c.emissiveIntensity = .55; c.transparent = false; c.opacity = 1; c.depthWrite = true; glowMat.set(m.userData.mat0, c); }
+      m.material = glowMat.get(m.userData.mat0);
+    } else m.material = m.userData.mat0;
+  }
+  document.querySelectorAll('tr.part').forEach(tr => tr.classList.toggle('sel', tr.dataset.id === id));
+  const card = $('card');
+  if (!id) { card.style.display = 'none'; return; }
+  if (!['shell', 'cord', 'feet', 'screws', 'paint', 'psu', 'jack'].includes(id) && !xray) setXray(true);
+  const p = PART[id];
+  card.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = p.name;
+  const s = document.createElement('small'); s.textContent = `${p.qty} × $${p.each}${p.note ? ' · ' + p.note : ''}`;
+  card.append(b, s);
+  card.style.display = 'block';
+}
+
+// ------------------------------------------------------------------ motion
+let anim = null, stopped = false;
+function goto(target, ms) {
+  target = clamp(target);
+  const start = {...q};
+  // minimum-jerk peak speed is 1.875 x distance / time: stretch moves the servo cannot make
+  let need = 0, worst = '';
+  for (const j of J) { const v = 1.875 * Math.abs(target[j] - start[j]) * D / (ms / 1000); if (v > need) { need = v; worst = j; } }
+  if (need > VMAX) { warn(`${worst} needed ${need.toFixed(1)} rad/s; slowed to the servo's ${VMAX}`); ms *= need / VMAX; }
+  return new Promise((res, rej) => {
+    const t0 = performance.now();
+    anim = now => {
+      if (stopped) { anim = null; rej(new Error('stopped')); return; }
+      const s = Math.min(1, (now - t0) / Math.max(ms, 1)), e = s ** 3 * (10 - 15 * s + 6 * s * s);
+      for (const j of J) q[j] = start[j] + (target[j] - start[j]) * e;
+      applyPose(); syncSliders();
+      if (s >= 1) { anim = null; res(); }
+    };
+  });
+}
+const sleep = ms => new Promise((res, rej) => { const t0 = performance.now(); anim = now => { if (stopped) { anim = null; rej(new Error('stopped')); } else if (now - t0 >= ms) { anim = null; res(); } }; });
+let busy = false;
+async function lookTo(t) {
+  if (busy) return;
+  busy = true; stopped = false;
+  try { await goto(lookAt(q, t), 700); } catch (_) {}
+  busy = false;
+}
+
+// ------------------------------------------------------------------ script
+const FNAMES = Object.keys(FACES);
+$('facelist').textContent = FNAMES.join(', ');
+function parse(text) {
+  const lines = [];
+  text.split('\n').forEach((raw, i) => { const s = raw.split('#')[0].trim(); if (s) lines.push([i + 1, s.split(/\s+/)]); });
+  const num = (w, k, n, d) => {
+    if (w.length <= k) { if (d === undefined) throw `Line ${n}: ${w[0]} needs a number`; return d; }
+    const v = Number(w[k]); if (!isFinite(v)) throw `Line ${n}: ${w[k]} is not a number`; return v;
+  };
+  function block(i, depth) {
+    const out = [];
+    while (i < lines.length) {
+      const [n, w] = lines[i], c = w[0].toLowerCase();
+      if (c === 'end') { if (!depth) throw `Line ${n}: end without repeat`; return [out, i + 1]; }
+      if (c === 'repeat') {
+        const times = num(w, 1, n, 2);
+        const [body, ni] = block(i + 1, depth + 1);
+        for (let k = 0; k < times; k++) out.push(...body);
+        i = ni; continue;
+      }
+      let st;
+      if (c === 'home') st = ['move', Object.fromEntries(J.map(j => [j, 0])), num(w, 1, n, 900)];
+      else if (c === 'rest') st = ['move', {...REST}, num(w, 1, n, 900)];
+      else if (c === 'move') {
+        const t = {}; let ms = 600;
+        for (const kv of w.slice(1)) {
+          const [k, v] = kv.toLowerCase().split('=');
+          if (v === undefined) throw `Line ${n}: write joints as j1=30`;
+          const x = Number(v); if (!isFinite(x)) throw `Line ${n}: ${v} is not a number`;
+          if (k === 't') ms = x; else if (J.includes(k)) t[k] = x; else throw `Line ${n}: no joint called ${k}`;
+        }
+        st = ['move', t, ms];
+      }
+      else if (c === 'look') st = ['look', [num(w, 1, n), num(w, 2, n), num(w, 3, n)], num(w, 4, n, 600)];
+      else if (c === 'face') { const f = (w[1] || '').toLowerCase(); if (!FACES[f]) throw `Line ${n}: faces are ${FNAMES.join(', ')}`; st = ['face', f]; }
+      else if (c === 'wait') st = ['wait', num(w, 1, n)];
+      else if (c === 'nod' || c === 'shake') st = [c, num(w, 1, n, 2)];
+      else throw `Line ${n}: unknown command ${c}`;
+      st.line = n; st.src = lines[i][1].join(' ');
+      out.push(st); i++;
+    }
+    if (depth) throw 'repeat is missing its end';
+    return [out, i];
+  }
+  return block(0, 0)[0];
+}
+let warned = '';
+function warn(m) { warned = m; }
+function say(m, cls) { const s = $('status'); s.textContent = m; s.className = 'status' + (cls ? ' ' + cls : ''); }
+async function runScript() {
+  let steps;
+  try { steps = parse($('code').value); } catch (e) { say(e, 'err'); return; }
+  busy = true; stopped = false; warned = '';
+  $('run').disabled = true; $('stop').disabled = false;
+  marker.visible = false;
+  try {
+    for (const st of steps) {
+      say(`Line ${st.line}: ${st.src}`);
+      const [k, a, b] = st;
+      if (k === 'move') await goto({...q, ...a}, b);
+      else if (k === 'look') { marker.position.set(a[0] / 1000, a[1] / 1000, .0008); marker.visible = true; await goto(lookAt(q, a), b); }
+      else if (k === 'face') setFace(a);
+      else if (k === 'wait') await sleep(a);
+      else {
+        const [j, amp] = k === 'nod' ? ['j4', 12] : ['j5', 15], q0 = {...q};
+        for (let r = 0; r < a; r++) for (const d of [amp, -amp]) await goto({...q0, [j]: q0[j] + d}, 300);
+        await goto(q0, 300);
+      }
+    }
+    say(warned ? `Done. Slowed down: ${warned}.` : 'Done.', warned ? 'warn' : '');
+  } catch (e) { say('Stopped.'); }
+  busy = false;
+  $('run').disabled = false; $('stop').disabled = true;
+}
+$('run').onclick = runScript;
+$('stop').onclick = () => { stopped = true; };
+
+const EXAMPLES = {
+  'Hello': `# Wake up, look around, say hello, go back to sleep.
+face sleep
+wait 500
+face blink
+home 1200
+face happy
+look 250 120 40 700     # a cup on the left
+wait 400
+look 250 -150 40 900    # a phone on the right
+face surprised
+wait 400
+look 400 0 300 800      # you
+face heart
+nod 2
+repeat 2
+  move j6=15 t=300
+  move j6=-15 t=300
+end
+move j6=0 t=300
+shake 1
+face blink
+rest 1400
+face sleep`,
+  'Watch the desk': `# Scan the desk left to right, then check on you.
+face neutral
+home 900
+repeat 2
+  look 220 200 0 900
+  wait 300
+  look 300 0 0 900
+  wait 300
+  look 220 -200 0 900
+  wait 300
+end
+face cross
+look 450 0 320 900
+nod 1
+face neutral`,
+  'Dance': `# A little dance. Try making t smaller to see the speed limit.
+face happy
+home 700
+repeat 4
+  move j2=20 j3=-30 j4=10 j5=25 t=450
+  move j2=-20 j3=30 j4=-10 j5=-25 t=450
+end
+move j1=90 t=600
+move j1=-90 t=900
+face heart
+home 700
+rest 1200`,
+};
+const ex = $('example');
+Object.keys(EXAMPLES).forEach(k => ex.add(new Option(k, k)));
+ex.onchange = () => { $('code').value = EXAMPLES[ex.value]; say(''); };
+$('code').value = EXAMPLES.Hello;
+
+// ------------------------------------------------------------------ joints tab
+const PRESETS = {
+  Home: {j1:0,j2:0,j3:0,j4:0,j5:0,j6:0},
+  Rest: REST,
+  Curious: {j1:25,j2:20,j3:35,j4:-30,j5:0,j6:18},
+  Shy: {j1:-40,j2:-30,j3:130,j4:-75,j5:0,j6:-15},
+  'Reach out': {j1:0,j2:75,j3:15,j4:0,j5:0,j6:0},
+};
+Object.entries(PRESETS).forEach(([k, p]) => {
+  const b = document.createElement('button');
+  b.className = 'btn'; b.textContent = k;
+  b.onclick = async () => { if (busy) return; busy = true; stopped = false; try { await goto(p, 900); } catch (_) {} busy = false; };
+  $('presets').append(b);
+});
+const NAMES = {j1:'Base turn',j2:'Shoulder',j3:'Elbow',j4:'Wrist bend',j5:'Wrist turn',j6:'Face roll'};
+$('sliders').innerHTML = J.map(j => `<label class="joint"><b>${j}</b><input type="range" id="s-${j}" min="${-LIM[j]}" max="${LIM[j]}" step="1" aria-label="${NAMES[j]}" title="${NAMES[j]}"><span class="mono" id="v-${j}"></span></label>`).join('');
+J.forEach(j => $('s-' + j).addEventListener('input', e => { if (busy) return; q[j] = +e.target.value; applyPose(); syncSliders(); marker.visible = false; }));
+$('bars').innerHTML = J.map(j => `<div class="b"><span>${j}</span><div class="track"><i id="t-${j}"></i></div><span class="mono" id="tv-${j}"></span></div>`).join('');
+function syncSliders() {
+  for (const j of J) { $('s-' + j).value = Math.round(q[j]); $('v-' + j).textContent = Math.round(q[j]) + '°'; }
+  const {tau, com} = loads(q);
+  J.forEach((j, i) => {
+    const f = tau[i] / STALL, bar = $('t-' + j);
+    bar.style.width = Math.min(100, f * 100) + '%';
+    bar.style.background = tau[i] < 1 ? 'var(--ok)' : tau[i] < 1.8 ? 'var(--warn)' : 'var(--red)';
+    $('tv-' + j).textContent = tau[i].toFixed(2) + ' N·m';
+  });
+  const pct = com / BASE_R;
+  $('tip').textContent = `${Math.round(com * 1000)} of ${BASE_R * 1000} mm`;
+  $('tip').style.color = pct < .6 ? 'var(--ok)' : pct < .9 ? 'var(--warn)' : 'var(--red)';
+  $('tipnote').textContent = `How far the whole robot's centre of mass sits from the middle of the base. Past the ${BASE_R * 1000} mm edge it falls over.`;
+}
+function updateReadout() {
+  const f = fk(q).face;
+  $('readout').textContent = `face x ${Math.round(f[0] * 1000)}  y ${Math.round(f[1] * 1000)}  z ${Math.round(f[2] * 1000)} mm`;
+}
+
+// ------------------------------------------------------------------ parts tab
+let total = 0;
+$('bom').querySelector('tbody').innerHTML = PARTS.map(p => {
+  if (p.length === 1) return `<tr class="grp"><td colspan="3">${p[0]}</td></tr>`;
+  const [id, name, qty, each, note] = p;
+  if (id !== 'cam') total += qty * each;
+  return `<tr class="part" data-id="${id}" tabindex="0"><td>${name}${note ? `<small>${note}</small>` : ''}</td><td class="n">${qty}</td><td class="n">$${each}</td></tr>`;
+}).join('');
+$('total').textContent = `About $${Math.round(total)} in parts`;
+document.querySelectorAll('tr.part').forEach(tr => {
+  const go = () => select(selected === tr.dataset.id ? null : tr.dataset.id);
+  tr.onclick = go;
+  tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+});
+
+// ------------------------------------------------------------------ files tab (loaded from beside this page)
+const FILES = [['deskbot.urdf', 'URDF: ROS 2, Gazebo, Isaac Sim, PyBullet'], ['deskbot.xml', 'MuJoCo model'], ['deskbot.py', 'Script runner: MuJoCo or real servos'], ['examples/hello.bot', 'Example script']];
+$('filelist').innerHTML = FILES.map(([f, d], i) => `<div class="file"><header><span><b class="mono">${f}</b><br><small class="note">${d}</small></span><button class="btn" data-copy="${i}">Copy</button></header><pre class="mono" id="f-${i}">Loading…</pre></div>`).join('');
+FILES.forEach(([f], i) => fetch(f).then(r => r.ok ? r.text() : Promise.reject()).then(t => { $('f-' + i).textContent = t; }).catch(() => { $('f-' + i).textContent = `Not found next to this page. It is in the deskbot folder of the repository.`; }));
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  navigator.clipboard.writeText($('f-' + b.dataset.copy).textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, () => { b.textContent = 'Select and copy'; });
+});
+
+// ------------------------------------------------------------------ tabs, theme, controls
+document.querySelectorAll('[role=tab]').forEach(t => t.onclick = () => {
+  document.querySelectorAll('[role=tab]').forEach(o => { o.setAttribute('aria-selected', o === t); $(o.dataset.tab).hidden = o !== t; });
+  if (location.hash.slice(1) !== t.dataset.tab) history.replaceState(null, '', '#' + t.dataset.tab);
+});
+const fromHash = () => { const t = document.querySelector(`[data-tab="${location.hash.slice(1)}"]`); if (t) t.click(); };
+addEventListener('hashchange', fromHash); fromHash();
+$('explode').oninput = e => { explode = +e.target.value; applyPose(); };
+$('xray').onclick = () => setXray(!xray);
+function theme() {
+  const bg = getComputedStyle(document.body).backgroundColor;
+  scene.background = new THREE.Color(bg);
+}
+new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+theme();
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize);
+ro.observe(canvas.parentElement);
+resize(); placeCam(); applyPose(); syncSliders();
+renderer.setAnimationLoop(now => { if (anim) anim(now); renderer.render(scene, camera); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Wake up, look around, say hello, go back to sleep.
+face sleep
+wait 500
+face blink
+home 1200
+face happy
+look 250 120 40 700     # a cup on the left
+wait 400
+look 250 -150 40 900    # a phone on the right
+face surprised
+wait 400
+look 400 0 300 800      # you
+face heart
+nod 2
+repeat 2
+  move j6=15 t=300
+  move j6=-15 t=300
+end
+move j6=0 t=300
+shake 1
+face blink
+rest 1400
+face sleep
