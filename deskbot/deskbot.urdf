@@ -24,17 +24,17 @@
   <link name="upper_arm">
     <inertial><origin xyz="0 0 0.080"/><mass value="0.115"/>
       <inertia ixx="4e-4" iyy="4e-4" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
-    <visual><origin xyz="0 0 0.060"/><geometry><cylinder radius="0.016" length="0.120"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0 0.03 0.060"/><geometry><cylinder radius="0.016" length="0.100"/></geometry><material name="red"/></visual>
     <visual><origin xyz="0 0 0.120" rpy="1.5708 0 0"/><geometry><cylinder radius="0.022" length="0.056"/></geometry><material name="red"/></visual>
-    <collision><origin xyz="0 0 0.060"/><geometry><cylinder radius="0.016" length="0.120"/></geometry></collision>
+    <collision><origin xyz="0 0.03 0.060"/><geometry><cylinder radius="0.016" length="0.100"/></geometry></collision>
   </link>
 
   <link name="forearm">
     <inertial><origin xyz="0 0 0.070"/><mass value="0.105"/>
       <inertia ixx="3e-4" iyy="3e-4" izz="2e-5" ixy="0" ixz="0" iyz="0"/></inertial>
-    <visual><origin xyz="0 0 0.055"/><geometry><cylinder radius="0.014" length="0.110"/></geometry><material name="red"/></visual>
+    <visual><origin xyz="0 -0.03 0.055"/><geometry><cylinder radius="0.014" length="0.090"/></geometry><material name="red"/></visual>
     <visual><origin xyz="0 0 0.110" rpy="1.5708 0 0"/><geometry><cylinder radius="0.021" length="0.052"/></geometry><material name="red"/></visual>
-    <collision><origin xyz="0 0 0.055"/><geometry><cylinder radius="0.014" length="0.110"/></geometry></collision>
+    <collision><origin xyz="0 -0.03 0.055"/><geometry><cylinder radius="0.014" length="0.090"/></geometry></collision>
   </link>
 
   <link name="wrist1">

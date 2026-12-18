@@ -4,7 +4,8 @@ wait 500
 face blink
 home 1200
 face happy
-look 250 120 40 700     # a cup on the left
+look 250 120 40 700     # a cup on the left: the head turns, the base stays
+tilt 18                 # head on one side
 wait 400
 look 250 -150 40 900    # a phone on the right
 face surprised
@@ -13,10 +14,11 @@ look 400 0 300 800      # you
 face heart
 nod 2
 repeat 2
-  move j6=15 t=300
-  move j6=-15 t=300
+  tilt 18 300
+  tilt -18 300
 end
-move j6=0 t=300
+tilt 0 300
+look 0 350 150 1200     # far to the side: now the base turns too
 shake 1
 face blink
 rest 1400

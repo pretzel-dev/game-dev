@@ -130,6 +130,8 @@ ol{padding-left:22px}ol li{margin:8px 0}
         <tr><td><code>rest [t]</code></td><td>Folded</td></tr>
         <tr><td><code>move j2=30 j3=-20 t=800</code></td><td>Named joints, degrees</td></tr>
         <tr><td><code>look x y z [t]</code></td><td>Face a desk point, mm</td></tr>
+        <tr><td><code>turn 40 [t]</code></td><td>Head left (+) or right</td></tr>
+        <tr><td><code>tilt 20 [t]</code></td><td>Head roll</td></tr>
         <tr><td><code>face happy</code></td><td id="facelist"></td></tr>
         <tr><td><code>nod [n]</code> <code>shake [n]</code></td><td>Yes and no</td></tr>
         <tr><td><code>wait ms</code></td><td>Pause</td></tr>
@@ -157,7 +159,8 @@ ol{padding-left:22px}ol li{margin:8px 0}
     <div class="pane" id="build" hidden>
       <h2>What the photos show</h2>
       <ul>
-        <li>Six joints: base turn, three bends, wrist turn, face roll.</li>
+        <li>Six joints: base turn, three bends, wrist turn, face roll. The head can turn and tilt on its own, without the base.</li>
+        <li>Each arm tube is fixed to the side of the next joint, not its middle, so the links sit side by side.</li>
         <li>A square speaker grille as the face, with white LEDs behind some holes for eyes.</li>
         <li>A heavy round base and a coiled power cord.</li>
         <li>Variants with a camera or a screen in place of the face.</li>
@@ -214,7 +217,7 @@ python deskbot.py examples/hello.bot --port /dev/ttyUSB0</pre>
 // ------------------------------------------------------------------ robot spec (matches deskbot.urdf)
 const D = Math.PI / 180;
 const J = ['j1','j2','j3','j4','j5','j6'];
-const LIM = {j1:170,j2:100,j3:135,j4:110,j5:170,j6:90};
+const LIM = {j1:170,j2:100,j3:135,j4:110,j5:170,j6:90};  // matches deskbot.urdf
 const REST = {j1:0,j2:-30,j3:135,j4:-105,j5:0,j6:0};
 const CHAIN = [[[0,0,.090],[0,0,1]],[[0,0,.030],[0,1,0]],[[0,0,.120],[0,1,0]],[[0,0,.110],[0,1,0]],[[0,0,.040],[0,0,1]],[[0,0,.045],[1,0,0]]];
 const FACEPT = [.041,0,0];
@@ -289,18 +292,40 @@ function fk(q) {
     R = mm(R, rot(ax, q[J[i]] * D));
     out.push({p, axis, com: add(p, mv(R, MASS[i][1])), m: MASS[i][0]});
   });
-  return {joints: out, face: add(p, mv(R, FACEPT)), n: mv(R, [1,0,0])};
+  return {joints: out, face: add(p, mv(R, FACEPT)), n: mv(R, [1,0,0]), R};
 }
 const clamp = q => { const r = {}; for (const j of J) r[j] = Math.max(-LIM[j], Math.min(LIM[j], q[j])); return r; };
-function lookAt(q, t) {
-  q = {...q, j5: 0, j6: 0};
-  q.j1 = Math.atan2(t[1], t[0]) / D;
-  for (let k = 0; k < 4; k++) {
-    const f = fk(q).face, d = sub(t, f);
-    q.j4 = Math.atan2(-d[2], Math.hypot(d[0], d[1])) / D - q.j2 - q.j3;
+// Point the face at a desk point (mm). The head does the work: wrist bend and
+// wrist turn aim it, face roll keeps it level (plus any tilt), and the base only
+// turns for targets more than HEAD degrees to the side. Same solver as deskbot.py.
+const HEAD = 45;
+function solve3(A, b) {
+  const det = m => m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) - m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) + m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+  const d = det(A);
+  return [0, 1, 2].map(k => det(A.map((r, i) => r.map((v, j) => j === k ? b[i] : v))) / d);
+}
+function lookAt(q, tmm, tilt = 0) {
+  const t = tmm.map(v => v / 1000);
+  q = {...q};
+  const psi = Math.atan2(t[1], t[0]) / D, need = ((psi - q.j1 + 540) % 360) - 180;
+  const j1p = q.j1 + need - Math.max(-HEAD, Math.min(HEAD, need));
+  const V = ['j1', 'j4', 'j5'];
+  const err = q => {
+    const f = fk(q), d = sub(t, f.face), l = Math.hypot(...d);
+    return [f.n[0] - d[0] / l, f.n[1] - d[1] / l, f.n[2] - d[2] / l, .03 * (q.j1 - j1p), .004 * q.j5];
+  };
+  for (let it = 0; it < 30; it++) {
+    const e = err(q);
+    const Jm = V.map(v => { const e2 = err({...q, [v]: q[v] + .5}); return e2.map((x, i) => (x - e[i]) / .5); });
+    const A = Jm.map(a => Jm.map(b => a.reduce((s, x, i) => s + x * b[i], 0)));
+    A.forEach((r, i) => r[i] += 1e-4);
+    const dx = solve3(A, Jm.map(a => -a.reduce((s, x, i) => s + x * e[i], 0)));
+    V.forEach((v, k) => q[v] += dx[k]);
     q = clamp(q);
   }
-  return q;
+  const R = fk(q).R;
+  q.j6 += Math.atan2(-R[2][1], R[2][2]) / D + tilt;
+  return clamp(q);
 }
 function loads(q) {
   const {joints} = fk(q), g = [0,0,-9.81];
@@ -452,9 +477,9 @@ caps(P1, [0, 0, .03], .046, .027);
 servo(P1, [0, .02, .03], 'y', [0, 0, 0]);
 
 // upper arm and forearm, each carrying the next servo at its end
-part(cylZ(.016, .1, 32), M.red, 'shell', [0, 0, .05], [-.03, 0, 0], P2);
+part(cylZ(.016, .1, 32), M.red, 'shell', [0, .03, .06], [-.03, 0, 0], P2);
 elbow(P2, .12, .05);
-part(cylZ(.014, .09, 32), M.red, 'shell', [0, 0, .045], [-.03, 0, 0], P3);
+part(cylZ(.014, .09, 32), M.red, 'shell', [0, -.03, .055], [-.03, 0, 0], P3);
 elbow(P3, .11, .05);
 
 // wrist 1 holds servo 5 upright
@@ -696,6 +721,8 @@ function parse(text) {
         st = ['move', t, ms];
       }
       else if (c === 'look') st = ['look', [num(w, 1, n), num(w, 2, n), num(w, 3, n)], num(w, 4, n, 600)];
+      else if (c === 'turn') st = ['move', {j5: num(w, 1, n)}, num(w, 2, n, 500)];
+      else if (c === 'tilt') st = ['move', {j6: num(w, 1, n)}, num(w, 2, n, 400)];
       else if (c === 'face') { const f = (w[1] || '').toLowerCase(); if (!FACES[f]) throw `Line ${n}: faces are ${FNAMES.join(', ')}`; st = ['face', f]; }
       else if (c === 'wait') st = ['wait', num(w, 1, n)];
       else if (c === 'nod' || c === 'shake') st = [c, num(w, 1, n, 2)];
@@ -746,7 +773,8 @@ wait 500
 face blink
 home 1200
 face happy
-look 250 120 40 700     # a cup on the left
+look 250 120 40 700     # a cup on the left: the head turns, the base stays
+tilt 18                 # head on one side
 wait 400
 look 250 -150 40 900    # a phone on the right
 face surprised
@@ -755,10 +783,11 @@ look 400 0 300 800      # you
 face heart
 nod 2
 repeat 2
-  move j6=15 t=300
-  move j6=-15 t=300
+  tilt 18 300
+  tilt -18 300
 end
-move j6=0 t=300
+tilt 0 300
+look 0 350 150 1200     # far to the side: now the base turns too
 shake 1
 face blink
 rest 1400
@@ -800,8 +829,10 @@ $('code').value = EXAMPLES.Hello;
 const PRESETS = {
   Home: {j1:0,j2:0,j3:0,j4:0,j5:0,j6:0},
   Rest: REST,
-  Curious: {j1:25,j2:20,j3:35,j4:-30,j5:0,j6:18},
-  Shy: {j1:-40,j2:-30,j3:130,j4:-75,j5:0,j6:-15},
+  Curious: {j1:0,j2:15,j3:30,j4:-25,j5:25,j6:-22},
+  'Look left': {j1:0,j2:10,j3:20,j4:-15,j5:55,j6:0},
+  'Look right': {j1:0,j2:10,j3:20,j4:-15,j5:-55,j6:0},
+  Shy: {j1:-20,j2:-30,j3:130,j4:-75,j5:-35,j6:15},
   'Reach out': {j1:0,j2:75,j3:15,j4:0,j5:0,j6:0},
 };
 Object.entries(PRESETS).forEach(([k, p]) => {
@@ -874,11 +905,14 @@ new MutationObserver(theme).observe(document.documentElement, {attributes: true,
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 theme();
 
+let framed = false;
 function resize() {
   const r = canvas.parentElement.getBoundingClientRect();
   renderer.setSize(r.width, r.height, false);
   camera.aspect = r.width / r.height;
   camera.updateProjectionMatrix();
+  // narrow screens: stand back so the raised head clears the title
+  if (!framed) { framed = true; cam.r = CAM0.r = camera.aspect < .9 ? 1.4 : 1.1; cam.tgt.y = CAM0.tgt.y = camera.aspect < .9 ? .19 : .21; placeCam(); }
 }
 const ro = new ResizeObserver(resize);
 ro.observe(canvas.parentElement);

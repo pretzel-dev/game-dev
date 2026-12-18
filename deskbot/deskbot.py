@@ -16,7 +16,9 @@ positions in mm on the desk: x forward, y left, z up, origin under the base):
     home [t]                  all joints to 0 (arm straight up)
     rest [t]                  folded resting pose
     move j1=30 j3=-20 [t=800] move the named joints, others stay
-    look x y z [t]            turn the face towards a point
+    look x y z [t]            turn the face towards a point (head first, base if needed)
+    turn 40 [t]               head left (+) or right (-)
+    tilt 20 [t]               head roll
     face happy                neutral happy sad blink heart cross surprised sleep off
     nod [n]   shake [n]       small yes / no gestures
     wait ms
@@ -59,32 +61,57 @@ def _rot(axis, a):
     ])
 
 
-def face_pose(q):
-    """Face centre position (m) and the direction it points, for joint angles in degrees."""
+def face_frame(q):
+    """Face centre position (m) and orientation (columns: forward, left, up) for joint angles in degrees."""
     R, p = np.eye(3), np.zeros(3)
     for (o, ax), j in zip(CHAIN, JOINTS):
         p = p + R @ np.array(o)
         R = R @ _rot(ax, math.radians(q[j]))
-    return p + R @ np.array(FACE), R @ np.array([1.0, 0, 0])
+    return p + R @ np.array(FACE), R
+
+
+def face_pose(q):
+    p, R = face_frame(q)
+    return p, R[:, 0]
 
 
 def clamp(q):
     return {j: max(-LIMITS[j], min(LIMITS[j], v)) for j, v in q.items()}
 
 
-def look_at(q, target_mm):
-    """Turn the base and tip the wrist so the face points at a desk point (mm)."""
+HEAD = 45   # the head turns up to this far before the base joins in
+
+
+def look_at(q, target_mm, tilt=0):
+    """Point the face at a desk point (mm). Wrist bend and wrist turn aim it, face
+    roll keeps it level (plus tilt), and the base turns only for targets more than
+    HEAD degrees to the side. Same solver as index.html."""
     t = np.array(target_mm, float) / 1000
     q = dict(q)
-    q["j1"] = math.degrees(math.atan2(t[1], t[0]))
-    q["j5"] = q["j6"] = 0
-    for _ in range(4):
-        p, _ = face_pose(q)
-        d = t - p
-        pitch = math.degrees(math.atan2(-d[2], math.hypot(d[0], d[1])))
-        q["j4"] = pitch - q["j2"] - q["j3"]
+    psi = math.degrees(math.atan2(t[1], t[0]))
+    need = (psi - q["j1"] + 180) % 360 - 180
+    j1p = q["j1"] + need - max(-HEAD, min(HEAD, need))
+    V = ["j1", "j4", "j5"]
+
+    def err(q):
+        p, R = face_frame(q)
+        d = (t - p) / np.linalg.norm(t - p)
+        return np.concatenate([R[:, 0] - d, [0.03 * (q["j1"] - j1p), 0.004 * q["j5"]]])
+
+    for _ in range(30):
+        e = err(q)
+        Jm = np.zeros((len(e), 3))
+        for k, v in enumerate(V):
+            q2 = dict(q)
+            q2[v] += 0.5
+            Jm[:, k] = (err(q2) - e) / 0.5
+        dx = np.linalg.solve(Jm.T @ Jm + 1e-4 * np.eye(3), -Jm.T @ e)
+        for k, v in enumerate(V):
+            q[v] += dx[k]
         q = clamp(q)
-    return q
+    _, R = face_frame(q)
+    q["j6"] += math.degrees(math.atan2(-R[2, 1], R[2, 2])) + tilt
+    return clamp(q)
 
 
 # ---------------------------------------------------------------- script
@@ -161,6 +188,10 @@ def _step(cmd, w, n):
         return ("move", q, t)
     if cmd == "look":
         return ("look", (_num(w, 1, n), _num(w, 2, n), _num(w, 3, n)), _num(w, 4, n, 600))
+    if cmd == "turn":
+        return ("move", {"j5": _num(w, 1, n)}, _num(w, 2, n, 500))
+    if cmd == "tilt":
+        return ("move", {"j6": _num(w, 1, n)}, _num(w, 2, n, 400))
     if cmd == "face":
         if len(w) < 2 or w[1].lower() not in FACES:
             raise ScriptError(f"line {n}: faces are {', '.join(FACES)}")
