@@ -76,13 +76,16 @@ ol{padding-left:22px}ol li{margin:8px 0}
 .note{font-size:13px;color:var(--mute)}
 @media(max-width:860px){
   .app{grid-template-columns:minmax(0,1fr);height:auto}
-  .stage{height:62vh;min-height:380px}
+  .stage{height:46vh;min-height:300px;position:sticky;top:0;z-index:2;background:var(--bg)}
   .side{height:auto;border-left:0;border-top:1px solid var(--line)}
   .pane{overflow:visible}
   .read{display:none}
   .chip input[type=range]{width:64px}
   .tools{gap:6px;left:8px;right:8px;bottom:8px}
-  .card{bottom:60px}
+  .card{bottom:auto;top:8px;left:8px;right:8px;max-width:none;padding:8px 12px;font-size:14px}
+  .card b{font-size:15px}
+  h1{font-size:24px}
+  .top .sub{display:none}
 }
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}.stack tr.grp{padding-block:0}.stack tr.grp td{padding-inline-start:0}.stack tr.grp td::before{content:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
@@ -153,7 +156,7 @@ ol{padding-left:22px}ol li{margin:8px 0}
 
     <div class="pane" id="parts" hidden>
       <div class="row"><div><div class="big" id="total"></div><div class="note">Approximate, December 2026 prices. Tap a row to find it in the model.</div></div></div>
-      <table class="stack" id="bom"><thead><tr><th>Part</th><th>Qty</th><th>Each</th></tr></thead><tbody></tbody></table>
+      <table id="bom"><thead><tr><th>Part</th><th>Qty</th><th>Each</th></tr></thead><tbody></tbody></table>
     </div>
 
     <div class="pane" id="build" hidden>
@@ -170,6 +173,7 @@ ol{padding-left:22px}ol li{margin:8px 0}
       <ul>
         <li>Joints are Feetech STS3215 bus servos: geared, with a position sensor, one cable daisy-chained through the arm. The same servo and adapter as the SO-101 arm, so LeRobot tools work.</li>
         <li>Louder than the original. For a quiet build, swap in gimbal motors with SimpleFOC boards later; the geometry stays.</li>
+        <li>The speaker is in the base, not the head, so the head stays light and the sound does not swing about.</li>
         <li>The face is an 8×8 LED panel behind a 24×24 hole grille: each LED lights a 3×3 patch of holes.</li>
         <li>A 1.2 kg steel disc in the base stops it tipping.</li>
       </ul>
@@ -177,10 +181,10 @@ ol{padding-left:22px}ol li{margin:8px 0}
       <ol>
         <li>Set servo IDs 1 to 6 and centre each one before fitting horns (Feetech FD software, or the LeRobot motor setup script).</li>
         <li>Draw the shells around the servo pockets using this model's sizes, then print them (PETG or ASA), sand, prime and paint red.</li>
-        <li>Base: feet, steel disc, DC jack, regulator, ESP32, bus adapter. Fit servo 1 upright with the bearing above it.</li>
+        <li>Base: feet, steel disc, DC jack, regulator, board, bus adapter, amplifier, and the speaker behind the front grille. Fit servo 1 upright with the bearing above it.</li>
         <li>Turret on the bearing, servo 2 across it.</li>
         <li>Upper arm, forearm, wrist: each link holds the next servo at its far end. Run the servo cable and a thin 10-core cable along the arm, with a loop at each joint.</li>
-        <li>Head: LED panel behind the grille, speaker, microphone.</li>
+        <li>Head: LED panel behind the grille, microphone.</li>
         <li>Flash the ESP32, test each joint at low torque, then run the Hello script.</li>
       </ol>
       <h2>Wiring</h2>
@@ -188,12 +192,12 @@ ol{padding-left:22px}ol li{margin:8px 0}
         <thead><tr><th>From</th><th>To</th></tr></thead>
         <tbody>
           <tr><td>12 V jack</td><td>Bus adapter power in, regulator in</td></tr>
-          <tr><td>Regulator 5 V</td><td>ESP32 5V, LED panel, amplifier</td></tr>
-          <tr><td>ESP32 GPIO 17 / 18</td><td>Bus adapter RX / TX (UART, 1 Mbit/s)</td></tr>
+          <tr><td>Regulator 5 V</td><td>Board 5V, LED panel, amplifier</td></tr>
+          <tr><td>XIAO D6 / D7</td><td>Bus adapter RX / TX (UART, 1 Mbit/s)</td></tr>
           <tr><td>Bus adapter</td><td>Servo 1 → 2 → … → 6 (daisy chain)</td></tr>
-          <tr><td>ESP32 GPIO 4</td><td>74AHCT125 → LED panel DIN</td></tr>
-          <tr><td>ESP32 GPIO 5 / 6 / 7</td><td>Amplifier BCLK / LRC / DIN</td></tr>
-          <tr><td>ESP32 GPIO 12 / 13 / 14</td><td>Microphone SCK / WS / SD</td></tr>
+          <tr><td>XIAO D0</td><td>74AHCT125 → LED panel DIN</td></tr>
+          <tr><td>XIAO D1 / D2 / D3</td><td>Amplifier BCLK / LRC / DIN → base speaker</td></tr>
+          <tr><td>XIAO D8 / D9 / D10</td><td>Microphone SCK / WS / SD</td></tr>
           <tr><td>All grounds</td><td>Common ground</td></tr>
         </tbody>
       </table>
@@ -222,37 +226,38 @@ const REST = {j1:0,j2:-30,j3:135,j4:-105,j5:0,j6:0};
 const CHAIN = [[[0,0,.090],[0,0,1]],[[0,0,.030],[0,1,0]],[[0,0,.120],[0,1,0]],[[0,0,.110],[0,1,0]],[[0,0,.040],[0,0,1]],[[0,0,.045],[1,0,0]]];
 const FACEPT = [.041,0,0];
 // mass (kg) and centre of mass of the link each joint moves
-const MASS = [[.10,[0,0,.02]],[.115,[0,0,.08]],[.105,[0,0,.07]],[.085,[0,0,.025]],[.08,[0,0,.03]],[.17,[.03,0,0]]];
-const BASE_M = 1.6, BASE_R = .055, STALL = 2.9, VMAX = 4.7;
+const MASS = [[.10,[0,0,.02]],[.115,[0,0,.08]],[.105,[0,0,.07]],[.085,[0,0,.025]],[.08,[0,0,.03]],[.13,[.03,0,0]]];
+const BASE_M = 2.2, BASE_R = .055, STALL = 2.9, VMAX = 4.7;
 
 // ------------------------------------------------------------------ parts list
 const PARTS = [
   ['Motion'],
   ['servo','Feetech STS3215 bus servo, 12 V, 30 kg·cm',7,18,'Six joints and a spare. Reports position, load and temperature.'],
-  ['adapter','Waveshare Bus Servo Adapter (A)',1,8,'Connects the ESP32 or a computer to the servo bus.'],
+  ['adapter','Waveshare Bus Servo Adapter (A)',1,8,'Connects the board or a computer to the servo bus.'],
   ['bearing','6807-2RS bearing, 35 × 47 × 7 mm',1,4,'Carries the arm so the base servo only turns it.'],
   ['Electronics'],
-  ['esp32','ESP32-S3-DevKitC-1 (N16R8)',1,15,'Runs servos, face and sound. USB and Wi-Fi.'],
+  ['esp32','Seeed XIAO ESP32S3',1,8,'Runs servos, face and sound. USB and Wi-Fi in 21 × 17 mm.'],
   ['buck','Pololu D24V22F5, 5 V 2.5 A regulator',1,10,'12 V to 5 V for the board and LEDs.'],
   ['shifter','74AHCT125 level shifter',1,2,'3.3 V LED data up to 5 V.'],
   ['Face'],
   ['leds','WS2812B 8 × 8 flexible LED panel, 80 × 80 mm',1,8,'The eyes, lit through the grille.'],
-  ['amp','MAX98357A I²S amplifier (Adafruit 3006)',1,6,'Drives the speaker.'],
-  ['speaker','40 mm speaker, 4 Ω 3 W',1,3,'Behind the grille.'],
-  ['mic','INMP441 I²S microphone',1,3,'Hears you.'],
+    ['mic','INMP441 I²S microphone',1,3,'Hears you. In the head.'],
+  ['Sound'],
+  ['speaker','50 mm full-range speaker, 8 Ω (Visaton FRS 5 X)',1,12,'In the base, firing forward through a grille.'],
+  ['amp','MAX98357A I²S amplifier (Adafruit 3006)',1,6,'Drives the speaker. Next to it in the base.'],
   ['Power'],
   ['psu','12 V 5 A power supply, 5.5 × 2.1 mm plug',1,12,''],
   ['cord','Coiled DC extension cable, 5.5 × 2.1 mm',1,6,'The curly red cord.'],
   ['jack','Panel-mount DC jack, 5.5 × 2.1 mm',1,1,''],
   ['Body'],
   ['shell','3D-printed shells, PETG or ASA, about 300 g',1,8,'Or SLS nylon dyed red from a print service, about $80.'],
-  ['steel','Steel disc, 100 × 20 mm (1.2 kg)',1,10,'Ballast. Laser-cut or a bar offcut.'],
+  ['steel','Steel disc, 100 × 30 mm (1.85 kg)',1,14,'Ballast, so the arm can lean right out. A bar offcut.'],
   ['paint','Primer and satin red spray paint',1,12,''],
   ['screws','M2 and M3 screws, M3 heat-set inserts',1,12,''],
   ['feet','Silicone feet',4,.5,''],
   ['cable','Servo cables 300 mm and 10-core silicone wire',1,8,''],
   ['Optional'],
-  ['cam','Seeed XIAO ESP32S3 Sense',1,14,'Camera head variant: camera, mic and Wi-Fi in 21 × 17 mm.'],
+  ['cam','Seeed XIAO ESP32S3 Sense',1,14,'Camera head variant: the same board with a camera.'],
 ];
 const PART = {};
 PARTS.forEach(p => { if (p.length > 1) PART[p[0]] = {id:p[0],name:p[1],qty:p[2],each:p[3],note:p[4]}; });
@@ -424,13 +429,22 @@ world.add(base);
 part(cylZ(BASE_R, .086, 64), M.red, 'shell', [0, 0, .047], [0, -.16, 0], base);
 part(cylZ(.0485, .0005, 48), M.dark, 'shell', [0, 0, .0903], [0, -.16, 0], base);
 for (const a of [45, 135, 225, 315]) part(cylZ(.007, .004, 16), M.rubber, 'feet', [Math.cos(a * D) * .04, Math.sin(a * D) * .04, .002], [0, 0, 0], base);
-part(cylZ(.05, .02, 48), M.steel, 'steel', [0, 0, .016], [.0, .12, 0], base);
-part(box(.069, .026, .003), M.pcb, 'esp32', [.008, -.022, .035], [.14, 0, .03], base);
-part(box(.018, .025, .0035), M.metal, 'esp32', [.034, -.022, .0385], [.14, 0, .03], base);
-part(box(.045, .03, .012), M.blue, 'adapter', [-.006, .026, .034], [.1, .1, .03], base);
-part(box(.018, .013, .004), M.green, 'buck', [-.035, -.01, .032], [-.1, -.05, .04], base);
-part(box(.008, .02, .002), M.green, 'shifter', [.038, .01, .032], [.13, .06, .06], base);
-part(box(.018, .018, .003), M.purple, 'amp', [.03, .03, .045], [.12, .08, .06], base);
+part(cylZ(.05, .03, 48), M.steel, 'steel', [0, 0, .021], [0, .12, 0], base);
+part(box(.03, .045, .012), M.blue, 'adapter', [-.03, 0, .043], [-.12, 0, .03], base);
+part(box(.021, .0175, .003), M.pcb, 'esp32', [-.005, .038, .04], [0, .12, .05], base);
+part(box(.012, .01, .002), M.metal, 'esp32', [-.003, .038, .0425], [0, .12, .05], base);
+part(box(.018, .013, .004), M.green, 'buck', [-.005, -.038, .04], [0, -.12, .04], base);
+part(box(.018, .018, .003), M.purple, 'amp', [.006, -.034, .052], [.06, -.1, .07], base);
+part(box(.008, .02, .002), M.green, 'shifter', [.006, .036, .052], [.06, .1, .07], base);
+// speaker: 50 mm driver behind a grille in the front of the base
+part(cylX(.025, .006, 40), M.dark, 'speaker', [.047, 0, .062], [.12, 0, 0], base);
+part(cylX(.016, .016, 32), M.metal, 'speaker', [.034, 0, .062], [.12, 0, 0], base);
+for (let r = -2; r <= 2; r++) for (let c = -3; c <= 3; c++) {
+  const a = c * .1, z = .062 + r * .0075;
+  if (Math.hypot(c * .0055, r * .0075) > .022) continue;
+  const h = part(cylX(.0016, .002, 10), M.rubber, 'speaker', [Math.cos(a) * .0548, Math.sin(a) * .0548, z], [0, -.16, 0], base);
+  h.rotation.z = a;
+}
 part(cylX(.006, .012, 20), M.metal, 'jack', [-.052, 0, .02], [-.05, 0, 0], base);
 const sv1 = servo(base, [0, 0, .088], 'z', [0, 0, 0]);
 part(new THREE.TorusGeometry(.0205, .0035, 10, 48), M.metal, 'bearing', [0, 0, .0865], [0, 0, .03], base);
@@ -495,7 +509,6 @@ servo(P5, [.016, 0, .045], 'x', [0, 0, 0], Math.PI);
 part(cylX(.017, .022, 40), M.red, 'shell', [.012, 0, 0], [0, 0, 0], P6);
 part(box(.004, .09, .09), M.red, 'shell', [.0225, 0, 0], [-.01, 0, 0], P6);
 part(box(.003, .082, .082), M.white, 'leds', [.027, 0, 0], [.02, 0, 0], P6);
-part(cylX(.02, .008, 40), M.dark, 'speaker', [.031, 0, -.018], [.035, 0, 0], P6);
 part(box(.002, .014, .01), M.blue, 'mic', [.036, .03, .033], [.05, 0, 0], P6);
 const rim = [[0, .044, 0, .016, .002, .09], [0, -.044, 0, .016, .002, .09], [0, 0, .044, .016, .09, .002], [0, 0, -.044, .016, .09, .002]];
 rim.forEach(([x, y, z, sx, sy, sz]) => part(box(sx, sy, sz), M.red, 'shell', [.032, y, z], [.06, 0, 0], P6));
@@ -771,7 +784,7 @@ const EXAMPLES = {
 face sleep
 wait 500
 face blink
-home 1200
+home 1500
 face happy
 look 250 120 40 700     # a cup on the left: the head turns, the base stays
 tilt 18                 # head on one side
@@ -792,6 +805,25 @@ shake 1
 face blink
 rest 1400
 face sleep`,
+  'Video moves': `# The raven R's moves from its launch video, 0:48 to 1:00.
+face neutral
+home 1500
+move j2=10 j3=25 j4=-35 t=700        # stand tall, face forward (0:48)
+face blink
+tilt 35 500                          # roll the face (0:50)
+tilt -35 700
+tilt 0 400
+face neutral
+move j1=-40 j2=30 j3=-10 j4=-20 j5=70 t=1200   # lean right, face turned (0:54)
+turn 90 800                          # face edge-on (0:57)
+turn -60 1400
+move j1=30 j2=-25 j3=70 j4=-45 j5=-30 j6=20 t=1200   # lean back, head tilted (0:58)
+move j2=35 j3=40 j4=-75 j6=-25 t=1000                # lean forward, look down (0:59)
+face happy
+move j1=0 j2=75 j3=15 j4=0 j5=0 j6=0 t=1400          # reach right out
+wait 500
+home 1600
+rest 1200`,
   'Watch the desk': `# Scan the desk left to right, then check on you.
 face neutral
 home 900
@@ -880,7 +912,7 @@ document.querySelectorAll('tr.part').forEach(tr => {
 });
 
 // ------------------------------------------------------------------ files tab (loaded from beside this page)
-const FILES = [['deskbot.urdf', 'URDF: ROS 2, Gazebo, Isaac Sim, PyBullet'], ['deskbot.xml', 'MuJoCo model'], ['deskbot.py', 'Script runner: MuJoCo or real servos'], ['examples/hello.bot', 'Example script']];
+const FILES = [['deskbot.urdf', 'URDF: ROS 2, Gazebo, Isaac Sim, PyBullet'], ['deskbot.xml', 'MuJoCo model'], ['deskbot.py', 'Script runner: MuJoCo or real servos'], ['examples/hello.bot', 'Example script'], ['examples/video.bot', 'The moves from the raven R video']];
 $('filelist').innerHTML = FILES.map(([f, d], i) => `<div class="file"><header><span><b class="mono">${f}</b><br><small class="note">${d}</small></span><button class="btn" data-copy="${i}">Copy</button></header><pre class="mono" id="f-${i}">Loading…</pre></div>`).join('');
 FILES.forEach(([f], i) => fetch(f).then(r => r.ok ? r.text() : Promise.reject()).then(t => { $('f-' + i).textContent = t; }).catch(() => { $('f-' + i).textContent = `Not found next to this page. It is in the deskbot folder of the repository.`; }));
 document.addEventListener('click', e => {
@@ -912,7 +944,7 @@ function resize() {
   camera.aspect = r.width / r.height;
   camera.updateProjectionMatrix();
   // narrow screens: stand back so the raised head clears the title
-  if (!framed) { framed = true; cam.r = CAM0.r = camera.aspect < .9 ? 1.4 : 1.1; cam.tgt.y = CAM0.tgt.y = camera.aspect < .9 ? .19 : .21; placeCam(); }
+  if (!framed) { framed = true; cam.r = CAM0.r = camera.aspect < .9 ? 1.4 : camera.aspect < 1.3 ? 1.25 : 1.1; cam.tgt.y = CAM0.tgt.y = camera.aspect < .9 ? .19 : .21; placeCam(); }
 }
 const ro = new ResizeObserver(resize);
 ro.observe(canvas.parentElement);

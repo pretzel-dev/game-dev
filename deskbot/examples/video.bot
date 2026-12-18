@@ -1,0 +1,19 @@
+# The raven R's moves from its launch video, 0:48 to 1:00.
+face neutral
+home 1500
+move j2=10 j3=25 j4=-35 t=700        # stand tall, face forward (0:48)
+face blink
+tilt 35 500                          # roll the face (0:50)
+tilt -35 700
+tilt 0 400
+face neutral
+move j1=-40 j2=30 j3=-10 j4=-20 j5=70 t=1200   # lean right, face turned (0:54)
+turn 90 800                          # face edge-on (0:57)
+turn -60 1400
+move j1=30 j2=-25 j3=70 j4=-45 j5=-30 j6=20 t=1200   # lean back, head tilted (0:58)
+move j2=35 j3=40 j4=-75 j6=-25 t=1000                # lean forward, look down (0:59)
+face happy
+move j1=0 j2=75 j3=15 j4=0 j5=0 j6=0 t=1400          # reach right out
+wait 500
+home 1600
+rest 1200

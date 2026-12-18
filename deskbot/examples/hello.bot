@@ -2,7 +2,7 @@
 face sleep
 wait 500
 face blink
-home 1200
+home 1500
 face happy
 look 250 120 40 700     # a cup on the left: the head turns, the base stays
 tilt 18                 # head on one side

@@ -203,8 +203,20 @@ def _step(cmd, w, n):
     raise ScriptError(f"line {n}: unknown command '{cmd}'")
 
 
+VMAX = 4.7   # STS3215 top speed, rad/s
+
+
+def feasible(start, target, ms):
+    """Stretch a move the servo cannot make in time, as index.html does.
+    Minimum-jerk peak speed is 1.875 x distance / time."""
+    need = max(1.875 * math.radians(abs(target[j] - start[j])) / (ms / 1000) for j in JOINTS)
+    return ms * need / VMAX if need > VMAX else ms
+
+
 def run(steps, bot):
     """Play parsed steps on a backend with get(), goto(q, ms), face(name), sleep(ms)."""
+    goto = bot.goto
+    bot.goto = lambda q, ms: goto(q, feasible(bot.get(), q, ms))
     for st in steps:
         kind = st[0]
         if kind == "move":
@@ -248,6 +260,7 @@ class Sim:
         mujoco.mj_forward(self.m, self.d)
         self.peak = dict.fromkeys(JOINTS, 0.0)
         self.vmax = 0.0
+        self.tip = 0.0
         self.err = 0.0
         self.viewer = None
         if view:
@@ -263,6 +276,8 @@ class Sim:
         for i, j in enumerate(JOINTS):
             self.peak[j] = max(self.peak[j], abs(self.d.actuator_force[i]))
         self.vmax = max(self.vmax, float(np.max(np.abs(self.d.qvel[:6]))))
+        com = self.d.subtree_com[self.m.body("base").id]          # whole robot
+        self.tip = max(self.tip, float(math.hypot(com[0], com[1])))
         if self.viewer:
             self.viewer.sync()
             time.sleep(self.m.opt.timestep)
@@ -355,6 +370,7 @@ def main():
         print(f"face ends at x={p[0]*1000:.0f} y={p[1]*1000:.0f} z={p[2]*1000:.0f} mm")
         print(f"largest lag behind the plan at the end of a move: {bot.err:.1f} deg")
         print(f"fastest joint: {bot.vmax:.1f} rad/s (STS3215 tops out near 4.7)")
+        print(f"tipping: centre of mass up to {bot.tip*1000:.0f} mm from the middle (base edge 55 mm)")
         print("peak servo torque (STS3215 stall 2.9 N·m; keep under about 1 N·m):")
         for j in JOINTS:
             print(f"  {j}  {bot.peak[j]:.2f} N·m")
