@@ -1,0 +1,28 @@
+# The raven R's dance at the end of its launch video, 0:48 to 1:00.
+# Times follow the video; moves the servos can't make that fast are slowed.
+face neutral
+home 1500
+move j1=35 j2=-25 j3=70 j4=-45 j5=-35 j6=0 t=1500    # stand tall, face to camera (0:48)
+move j1=35 j2=-25 j3=70 j4=-45 j5=-35 j6=0 t=2000    # hold
+move j1=35 j2=-25 j3=70 j4=-45 j5=-35 j6=-15 t=1330  # roll the face (0:51)
+move j1=35 j2=-20 j3=65 j4=-45 j5=-35 j6=25 t=1000   # roll the other way
+move j1=35 j2=-20 j3=65 j4=-45 j5=-5 j6=10 t=340     # glance right
+move j1=35 j2=-25 j3=70 j4=-45 j5=-35 j6=-10 t=830   # face back
+move j1=90 j2=0 j3=10 j4=-10 j5=0 j6=0 t=830         # stretch up, head turned right (0:54)
+move j1=90 j2=-35 j3=85 j4=-50 j5=0 j6=0 t=670       # crouch, face right (0:55)
+move j1=90 j2=-35 j3=85 j4=-50 j5=-25 j6=20 t=500    # bob
+move j1=90 j2=-55 j3=125 j4=-70 j5=0 j6=0 t=500      # lean far back (0:56)
+move j1=-90 j2=-30 j3=80 j4=-50 j5=0 j6=0 t=330      # whip round to the left
+move j1=-90 j2=-10 j3=50 j4=-40 j5=90 j6=45 t=170    # face to camera, rolled 45
+move j1=0 j2=-20 j3=70 j4=-70 j5=15 j6=0 t=170       # stack up, look up
+move j1=0 j2=-20 j3=70 j4=-60 j5=10 j6=-35 t=160     # roll
+move j1=-90 j2=-35 j3=85 j4=-50 j5=0 j6=0 t=670      # crouch, face left (0:57)
+move j1=-90 j2=-35 j3=85 j4=-50 j5=80 j6=0 t=500     # turn the face to camera (0:58)
+move j1=-90 j2=-35 j3=90 j4=-50 j5=70 j6=-20 t=500   # roll
+move j1=-90 j2=-35 j3=90 j4=-70 j5=30 j6=20 t=170    # look up and left
+move j1=-90 j2=-35 j3=90 j4=-55 j5=0 j6=0 t=330      # face left
+move j1=-90 j2=-25 j3=70 j4=-45 j5=90 j6=30 t=500    # face to camera, rolled (0:59)
+move j1=-90 j2=-10 j3=30 j4=-20 j5=90 j6=0 t=330     # stand tall (1:00)
+wait 600
+home 1500
+rest 1200

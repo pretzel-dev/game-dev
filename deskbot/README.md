@@ -13,7 +13,8 @@ rebuilt from parts you can buy. Not a game: a build plan and a simulator.
   (STS3215 stall torque 2.9 N·m).
 - `deskbot.py`: runs a motion script in MuJoCo or on the real servos.
 - `examples/hello.bot`: example script.
-- `examples/video.bot`: the raven R's moves from its launch video (0:48 to 1:00).
+- `examples/video.bot`: the raven R's moves from its launch video (0:48 to 1:00), simplified.
+- `examples/dance.bot`: the same dance pose by pose, matched to the video frames.
 
 ```sh
 pip install mujoco numpy
