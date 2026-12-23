@@ -103,8 +103,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   ship's console, not friendly: black glass, white hairlines lit from above,
   **white fill for what is picked, orange only for the button that commits**
   (`.bok`, `.cta`). Buttons are raised with a white corner mark (`--raised`),
-  names sit in a recessed plate (`.head`), panels have a lit tab with one word
-  (`data-code`). Small labels are capitals (`.lbl`, `.st i`); names are not.
+  names are large and plain (`.head`), panels carry one small word at the top
+  (`data-code`) over a hairline. Small labels are capitals (`.lbl`, `.st i`); names are not.
   Saira Semi Condensed for words, IBM Plex Mono for numbers. On the map a
   picked world gets white corner brackets and a tick ring, a target orange ones.
   Map HUD (from the owner's chosen mock-up): callouts on leader lines beside the
@@ -345,7 +345,20 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Ship numbers come from `setStats(game, s)` (class, faction, research, crew
   skills, module), never `statsFor` directly. Crew skills are `PERKS`, modules
   `REFITS`, what rails go for `AIMS`.
-- **The feeling to aim for** (the owner sent pictures, December 2026): a pale,
+- **The feeling is the point, not a camera view.** The owner sent pictures and
+  then said they had been taken too literally: what they want everywhere is
+  massive scale and realistic ships in cold space. So: ships are small against
+  worlds (`SHIP_SCALE` 0.24; effects sized for the old 0.45 go through `FXK`),
+  a world you come in on fills the screen in side light with its rings and
+  brackets cleared away (`focus`, `near`), the sky is black with steady pinpoint
+  stars and a faint cold Milky Way, the yellow star is white-hot, ambient light
+  is low, and a match opens close over the capital and draws slowly back. The
+  panel has no box: it darkens the view behind it. Do not bring back coloured
+  nebulae, twinkling, big ships or panel chrome.
+- Research per kind of system (`SYSTEM_TECH`, read through `tiersOf(game, line)`,
+  never `TECH[line].tiers`): two steps in the red dwarf and two in the young
+  system become a choice. The yellow star's tree must stay as it is.
+- **The picture the ship camera makes** (the owner sent pictures, December 2026): a pale,
   detailed ship large in the frame, in hard sunlight, with a bright world
   filling the sky behind it. The ship camera (`watchShip`, `stepShip`, `shot`
   in `render.js`) makes that picture: a long lens (`NARROW`), about 27 angles

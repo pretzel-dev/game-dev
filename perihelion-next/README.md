@@ -167,6 +167,12 @@ timed events) are still there to lift back if testing asks for them.
   warheads or flak curtain; cold running or a deep-space network; and so on).
   Battleships (spinal mounts) are a plain step anyone can take.
   One project at a time; laboratories and the archive speed it up.
+  In a red dwarf system there are two more choices: hardened seekers in place
+  of guided slugs (your torpedoes work in a flare) and flare filters in place
+  of the fire-control link (your ships see normally in a flare). In a young
+  system: exhaust baffles in place of efficient cruise (your ships are even
+  harder to see in dust) and dust radar in place of the fire-control link
+  (your ships and worlds see normally in dust).
 - **Megaprojects.** The fifth step of each line lets you build one, at any
   world you hold (one per world). Each kind can be finished once per game:
   powers can race for the same one, and the losers get half back. Everyone is

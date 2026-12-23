@@ -1447,10 +1447,12 @@ export function createShipRenderer(scene, max) {
         // there), and a short thruster puff fades out entirely.
         const pow = (1 - 0.35 * THREE.MathUtils.smoothstep(px, 120, 500)) * (plume < 0.2 ? far : 0.3 + 0.7 * far);
         const big = E ? Math.max(...E.map((e) => e[3])) : 1;
-        for (let k = 0, nE = E ? E.length : 1; k < nE && nPlume < pMax; k++) {
-          const e = E ? E[k] : null, i = nPlume++;
+        // (from a distance the torches run together into one: drawn apart they looked like wires)
+        const one = E && E.length > 1 && px < 90;
+        for (let k = 0, nE = E && !one ? E.length : 1; k < nE && nPlume < pMax; k++) {
+          const e = one ? [0, 0, E[0][2], big * 1.7] : E ? E[k] : null, i = nPlume++;
           tgt.set(e ? e[0] : 0, e ? e[1] : 0, e ? e[2] : U.nozzle).multiply(sc.set(s[0], s[1], s[2])).applyQuaternion(q).add(p);
-          const len = 1.9 * plume * Math.max(s[2], 0.62) * (e ? Math.sqrt(e[3] / big) : 1); // long torches even on small hulls
+          const len = 1.9 * plume * Math.max(s[2], 0.34) * (e && !one ? Math.sqrt(e[3] / big) : 1); // long torches even on small hulls
           m4.compose(tgt, q, sc.set(e ? 1.5 * e[3] * s[0] : 0.06 * s[0] * (type >= PROBE ? 0.5 : 1), 1, len));
           plumes.setMatrixAt(i, m4);
           pPow.setX(i, pow);

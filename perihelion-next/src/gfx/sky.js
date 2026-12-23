@@ -51,9 +51,9 @@ void main() {
   float core = exp(-pow(abs(lon / 0.75), 2.0)) * exp(-pow(abs(lat / 0.28), 2.0));
   float lanes = ridged(d * 7.0 + 77.0, 5);
   float dust = smoothstep(0.35, 0.8, lanes) * exp(-pow(abs((lat - 0.02 * sin(lon * 3.0)) / 0.07), 2.0));
-  float mw = band * (0.25 + clouds * 0.9) + core * 1.4;
-  mw *= 1.0 - min(0.92, dust * 1.3);
-  col += mix(vec3(0.55, 0.62, 0.85), vec3(1.0, 0.82, 0.6), clamp(core * 1.4, 0.0, 1.0)) * mw * 0.016;
+  float mw = band * (0.25 + clouds * 0.9) + core * 0.5;
+  mw *= 1.0 - min(0.6, dust * 0.8);
+  col += mix(vec3(0.5, 0.62, 0.85), vec3(0.78, 0.8, 0.84), clamp(core * 1.4, 0.0, 1.0)) * mw * 0.011;
 
   // --- Nebulae: big soft clouds of glowing gas with dark dust through them. ---
   for (int i = 0; i < 3; i++) {
@@ -72,7 +72,7 @@ void main() {
     float glow = dens * dens * 0.9 + wisps * wisps * dens * 0.8;
     float dk = smoothstep(0.55, 0.85, ridged(q * 1.3 + 31.0, 4)) * fall;
     col *= 1.0 - dk * 0.7;
-    col += c * glow * 0.028 * (1.0 - dk * 0.85);
+    col += mix(vec3(dot(c, vec3(0.33))), c, 0.35) * glow * 0.007 * (1.0 - dk * 0.85);
   }
 
   // --- Faint galaxies far beyond: small tilted ellipses with a bright core. ---
@@ -128,7 +128,7 @@ export function createSky(renderer, quality) {
 
   // Bright stars: crisp points drawn every frame (twinkling a little), so
   // they stay sharp at any screen resolution. The brightest bloom.
-  const N = quality === 'high' ? 9000 : 5000;
+  const N = quality === 'high' ? 16000 : 9000;
   const starGeo = new THREE.BufferGeometry();
   const sPos = new Float32Array(N * 3), sCol = new Float32Array(N * 3), sSize = new Float32Array(N);
   starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
@@ -145,20 +145,17 @@ export function createSky(renderer, quality) {
         vec3 d = mat3(viewMatrix) * normalize(position);
         gl_Position = projectionMatrix * vec4(d * 100.0, 1.0);
         gl_Position.z = gl_Position.w * 0.999999;
-        float tw = 0.85 + 0.15 * sin(uT * (1.5 + fract(position.x * 7.1) * 3.0) + position.y * 13.0);
         vB = size;
-        vCol = color * tw;
-        gl_PointSize = (1.0 + size * 2.2) * max(uPR, 1.0);
+        vCol = color; // (steady: there is no air here to make them twinkle)
+        gl_PointSize = (1.5 + size * 1.2) * max(uPR, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vCol; varying float vB;
       void main() {
         vec2 p = gl_PointCoord - 0.5;
         float r = length(p) * 2.0;
-        float core = exp(-r * r * 9.0);
-        // Faint diffraction spikes on the brightest few.
-        float spike = vB > 1.6 ? (exp(-abs(p.x) * 60.0) + exp(-abs(p.y) * 60.0)) * (1.0 - r) * 0.5 : 0.0;
-        float a = core + max(spike, 0.0);
+        float core = exp(-r * r * 6.0);
+        float a = core;
         if (a < 0.01) discard;
         gl_FragColor = vec4(vCol * a, 1.0);
       }`,
@@ -202,10 +199,10 @@ export function createSky(renderer, quality) {
       // Half of them crowd into the Milky Way's band.
       if (r() < 0.5) { v.addScaledVector(pole, -v.dot(pole) * (0.75 + r() * 0.25)).normalize(); }
       sPos.set([v.x, v.y, v.z], i * 3);
-      const m = r() ** 7; // most are faint
+      const m = r() ** 11; // most are faint
       const tc = r();
       const c = tc < 0.18 ? [0.7, 0.82, 1.0] : tc < 0.75 ? [1.0, 0.97, 0.93] : tc < 0.94 ? [1.0, 0.84, 0.62] : [1.0, 0.62, 0.48];
-      const b = 0.12 + r() * 0.12 + m * 3.5;
+      const b = 0.22 + r() ** 2 * 0.55 + m * 4;
       sCol.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
       sSize[i] = m * 2.2;
     }

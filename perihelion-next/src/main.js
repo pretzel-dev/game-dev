@@ -123,10 +123,12 @@ function start(g, opts = {}) {
   if (mode === 'demo') { view.orbit.follow = null; view.orbit.target.set(0, 0, 0); view.orbit.dist = 1100; view.orbit.pol = 1.05; }
   else if (opts.look) { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(opts.look.x, 0, opts.look.z); view.orbit.dist = opts.look.dist; }
   else {
-    // Open on the capital, close enough to see its ships and far enough to see its moon, with no fly-in.
+    // Open close over the capital with the sun on it, and draw slowly back until its ships and moon are in view.
     const hp = S.posAt(game, home, game.time);
     const reach = Math.max(12, ...game.bodies.filter((b) => b.parent === home.id).map((b) => b.r), home.parent !== null ? home.r * 1.6 : 0);
-    view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.dist = reach * 5.5; view.orbit.pol = 0.8;
+    view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.az = Math.atan2(-hp.x, -hp.z) + 0.95; view.orbit.pol = 1.0;
+    const near = home.kind === 'station' ? game.bodies[home.parent].size * 3 : home.size * 3.6;
+    if (opts.tutorial || game.time > 5) view.orbit.dist = reach * 5.5; else { view.orbit.dist = near; view.orbit.goalDist = reach * 4.5; view.orbit.slow = true; }
   }
   ui.fight = null; $('fight').hidden = true;
   $('hud').hidden = mode === 'demo'; $('date').hidden = mode === 'demo';
@@ -1105,7 +1107,7 @@ function toggleWatch() {
 $('fight').innerHTML = `${icon('watch')}<span>Fight</span>`;
 $('fight').title = 'Watch the fight (V)';
 $('fight').onclick = toggleWatch;
-$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
+$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.slow = false; view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
 $('warp').onclick = () => { warp = warp >= 8 ? 1 : warp * 2; sfx('tap'); refreshUI(); };
 $('pause').onclick = () => { if (mode === 'guest') return; paused = !paused; if (mode === 'host') room.broadcast({ t: 'paused', paused }); sfx('tap'); refreshUI(); };
 $('menuBtn').onclick = () => pauseMenu();
