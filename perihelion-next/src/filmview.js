@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 
 const TAU = Math.PI * 2;
 const TAIL = 1.4; // film seconds after the last frame, so the last flash plays out
+const STAR = { yellow: ['#ff9a4a', '#ffd9a0', '#fff4de'], red: ['#d8401c', '#ff7a4c', '#ffc2a0'], white: ['#5f8cff', '#cfe0ff', '#ffffff'], dust: ['#ff9a4a', '#ffd9a0', '#fff4de'] };
 const SQUEEZE = 0.6; // distance from the sun on the map is distance to this power, so the inner worlds have room
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sans = (w, px) => `${w} ${px}px 'Saira Semi Condensed', system-ui, sans-serif`;
@@ -135,6 +136,12 @@ export function createPainter(game, { colors, names, dateOf }) {
     g.fillStyle = '#dfe6ff';
     const n = Math.round((w * h) / 900);
     for (let i = 0; i < n; i++) { g.globalAlpha = 0.08 + hash(i + 0.7) ** 4 * 0.5; const s = hash(i + 0.9) < 0.08 ? 1.1 : 0.6; g.fillRect(hash(i + 0.1) * w, hash(i + 0.4) * h, s, s); }
+    // Lanes of dust (a young system).
+    for (const l of game.lanes || []) {
+      g.fillStyle = '#a5815a'; g.globalAlpha = 0.2; g.beginPath();
+      for (const [r, back2] of [[l.r1, false], [l.r0, true]]) for (let i = 0; i <= 96; i++) { const a = ((back2 ? 96 - i : i) / 96) * TAU, p = flat(Math.cos(a) * r, Math.sin(a) * r); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }
+      g.fill('evenodd');
+    }
     if (game.belt && game.belt.w) {
       g.fillStyle = '#b9ae98';
       for (let i = 0; i < 700; i++) { const a = hash(i + 0.2) * TAU, r = game.belt.r + (hash(i + 0.5) + hash(i + 0.8)) * 0.5 * game.belt.w, p = flat(Math.cos(a) * r, Math.sin(a) * r); g.globalAlpha = 0.08 + hash(i + 0.6) * 0.24; const s = k * (0.4 + hash(i + 0.3) * 0.5); g.fillRect(p.x, p.y, s, s); }
@@ -185,9 +192,10 @@ export function createPainter(game, { colors, names, dateOf }) {
     }
     // The sun.
     g.globalCompositeOperation = 'lighter';
-    glow(g, cx, cy, 46 * k, '#ff9a4a', 0.5); glow(g, cx, cy, 20 * k, '#ffd9a0', 0.9);
+    const [far, close, disc] = STAR[game.system] || STAR.yellow;
+    glow(g, cx, cy, 46 * k, far, 0.5); glow(g, cx, cy, 20 * k, close, 0.9);
     g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1; g.fillStyle = '#fff4de'; g.beginPath(); g.arc(cx, cy, 4.2 * k, 0, TAU); g.fill();
+    g.globalAlpha = 1; g.fillStyle = disc; g.beginPath(); g.arc(cx, cy, (game.system === 'white' ? 2.4 : 4.2) * k, 0, TAU); g.fill();
 
     // Worlds, in their holder's colour.
     const at = game.bodies.map((b) => { const p = posAt(game, b, t); return project(p.x, p.z, lens); });

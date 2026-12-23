@@ -7,7 +7,7 @@
 import {
   NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
-  fleetCap, fleetSize, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
+  fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
 } from './sim.js';
 
 export const LEVELS = {
@@ -85,6 +85,12 @@ export function stepAI(game, ai, dt) {
   think(game, ai);
 }
 
+/** Send ships to a world: past the star when there is a pass that pays (white dwarf), else at cruise. */
+function send(game, o, ids, body) {
+  const r = starOf(game).heat ? routes(game, ids, body).find((x) => x.key === 'star' && x.ok && x.scorch < 15) : null;
+  setOrder(game, o, ids, r ? { type: 'orbit', body, profile: r.profile, via: r.via, side: r.side, pass: r.pass } : { type: 'orbit', body, profile: 'cruise' });
+}
+const FLARE_HOLD = 80; // no fleet leaves this long before a flare, or during one
 function think(game, ai) {
   const o = ai.owner, d = ai.d, will = () => ai.rand() < d.skill;
   const home = game.homes[o];
@@ -92,6 +98,8 @@ function think(game, ai) {
   const mine = worldsOf(game, o);
   const fleet = warshipsOf(game, o);
   const t = game.time;
+  // A flare is on or close (red dwarf): fleets stay in the shelter of their worlds. Lone ships still go, as nobody sees them.
+  const storm = flareWithin(game, FLARE_HOLD);
 
   // What it knows of the enemy: every warship it can see now, remembered for two minutes.
   for (const s of game.ships) {
@@ -139,7 +147,7 @@ function think(game, ai) {
         // The cheapest way home the tank allows.
         const rs = routes(game, [s.id], b.id).filter((r) => r.reach).sort((a, c) => a.dv - c.dv);
         const r = rs.find((x) => x.ok) || rs[0];
-        if (r) setOrder(game, o, [s.id], { type: 'orbit', body: b.id, profile: r.profile, via: r.via, side: r.side });
+        if (r) setOrder(game, o, [s.id], { type: 'orbit', body: b.id, profile: r.profile, via: r.via, side: r.side, pass: r.pass });
       }
       continue;
     }
@@ -188,7 +196,14 @@ function think(game, ai) {
           const dd = dist2(game.bp[b.id], s);
           if (dd < wd) { wd = dd; w = b; }
         }
-        if (w) { const r = routes(game, [s.id], w.id).filter((x) => x.ok && x.dv < s.dv * 0.5).sort((a, c) => a.time - c.time)[0]; if (r) setOrder(game, o, [s.id], { type: 'orbit', body: w.id, profile: r.profile, via: r.via, side: r.side }); }
+        if (w) { const r = routes(game, [s.id], w.id).filter((x) => x.ok && x.dv < s.dv * 0.5).sort((a, c) => a.time - c.time)[0]; if (r) setOrder(game, o, [s.id], { type: 'orbit', body: w.id, profile: r.profile, via: r.via, side: r.side, pass: r.pass }); }
+        else if (game.lanes && !w) {
+          // Nothing left to claim: wait at a rock in the dust, near the enemy, for a freighter to come by.
+          const foe = game.homes.find((h, i) => h && i !== o && game.alive[i]);
+          const hide = foe && game.bodies.filter((b) => b.kind === 'asteroid' && inDust(game, game.bp[b.id]) && (b.owner === o || batteryMax(b) <= 0) && !game.ships.some((x) => x !== s && x.owner === o && x.at === b.id))
+            .sort((a, b) => dist2(game.bp[a.id], game.bp[foe.id]) - dist2(game.bp[b.id], game.bp[foe.id]))[0];
+          if (hide && s.at !== hide.id && !(s.at !== null && game.bodies[s.at].kind === 'asteroid')) { const r = routes(game, [s.id], hide.id).filter((x) => x.ok && x.dv < s.dv * 0.5).sort((a, c) => a.dv - c.dv)[0]; if (r) setOrder(game, o, [s.id], { type: 'orbit', body: hide.id, profile: r.profile, via: r.via, side: r.side }); }
+        }
       }
     }
   }
@@ -208,7 +223,7 @@ function think(game, ai) {
   const idle = (s) => !s.order || (s.order.type === 'orbit' && s.at === null && false);
   const myStr = (list) => list.reduce((v, s) => v + strength(s), 0);
   // (While mustering only the capital is worth breaking the fleet up for: batteries see to raiders elsewhere.)
-  if (threat && will() && (!mustering || threat.b.home)) {
+  if (threat && will() && (!mustering || threat.b.home) && (!storm || threat.b.home)) {
     // Send a detachment big enough for the job (the nearest ships), not the whole fleet.
     const T = game.ships.find((s) => s.id === threat.id);
     const cand = line.filter((s) => dist2(s, threat.k) < 600 && !(s.order && s.order.type === 'attack') && !(s.at !== null && game.bodies[s.at].owner !== o) && !(s.order && (s.order.body === ai.siege || s.order.type === 'form')) && !(ai.siege != null && s.grp === ai.siegeGrp))
@@ -229,11 +244,11 @@ function think(game, ai) {
   const dest = (s) => (s.order ? s.order.body ?? s.order.then?.body ?? null : null);
   // Well ahead: stop waiting. Every ship that can fight goes for the nearest enemy capital, and stays. They go as one
   // formation from one place: ships sent as they come arrive one at a time and die one at a time.
-  if (ai.siege == null && mustering && t > (ai.allInT || 0) && line.length >= 4 && will()) {
+  if (ai.siege == null && mustering && t > (ai.allInT || 0) && line.length >= 4 && !storm && will()) {
     const foe = foeHome;
     if (main && game.bodies[main[0].at].owner === o && main.length >= Math.max(4, Math.ceil(line.length * 0.6))) {
       const ids = [...main, ...tenders.filter((s) => s.at === main[0].at && !s.order)].map((s) => s.id);
-      setOrder(game, o, ids, { type: 'orbit', body: foe.id, profile: 'cruise' });
+      send(game, o, ids, foe.id);
       ai.siege = foe.id; ai.siegeGrp = main[0].grp; ai.allIn = true; ai.allInT = t + 420;
       return;
     }
@@ -270,9 +285,10 @@ function think(game, ai) {
   const str = myStr(main);
   // A siege is on and a second group has gathered: send it in together.
   if (ai.siege != null && at.id !== ai.siege && game.bodies[ai.siege].owner !== o) {
-    if (main.length >= 3) setOrder(game, o, [...main, ...tenders.filter((s) => s.at === at.id && !s.order)].map((s) => s.id), { type: 'orbit', body: ai.siege, profile: 'cruise' });
+    if (main.length >= 3 && !storm) send(game, o, [...main, ...tenders.filter((s) => s.at === at.id && !s.order)].map((s) => s.id), ai.siege);
     return;
   }
+  if (storm) return; // (nothing new sets out into a flare)
   // Pressure rises as the game goes on, so matches end.
   const push = t > 3000 ? 0.25 : t > 2100 ? 0.4 : t > 1500 ? 0.6 : t > 900 ? 0.85 : 1;
   const margin = d.margin * push;
@@ -310,8 +326,8 @@ function think(game, ai) {
   // Pick a route the tanks can afford (with enough left to get home).
   const opts = routes(game, ids, best.id).filter((r) => r.ok && r.dv < Math.min(...main.map((s) => s.dv)) * (best.home ? 0.8 : 0.6));
   if (!opts.length) return;
-  const pick = (d.smart && opts.find((r) => r.key === 'sling')) || opts.find((r) => r.key === (best.home ? 'hard' : 'cruise')) || opts[0];
-  setOrder(game, o, ids, { type: 'orbit', body: best.id, profile: pick.profile, via: pick.via, side: pick.side });
+  const pick = opts.find((r) => r.key === 'star' && r.scorch < 15) || (d.smart && opts.find((r) => r.key === 'sling')) || opts.find((r) => r.key === (best.home ? 'hard' : 'cruise')) || opts[0];
+  setOrder(game, o, ids, { type: 'orbit', body: best.id, profile: pick.profile, via: pick.via, side: pick.side, pass: pick.pass });
   if (best.home && best.owner !== NEUTRAL) { ai.siege = best.id; ai.siegeGrp = main[0].grp; } // (ships on their way to a siege are not called off to chase raiders)
 }
 

@@ -633,5 +633,119 @@ for (const k of SCENARIO_KEYS) {
   const f = g.film;
   ok(f.frames.length <= 360 && f.every === 40 && f.frames[0][0] === 0 && f.frames[f.frames.length - 1][0] > 8950, `a long film is thinned (${f.frames.length} frames)`);
 }
+// The kinds of system: a yellow star is the game as it was; each of the others is playable and has its one rule.
+{
+  const plain = S.createGame({ seed: 7, players: two }), y = S.createGame({ seed: 7, players: two, system: 'yellow' });
+  ok(plain.system === 'yellow' && !plain.flare && !plain.lanes, 'a yellow star unless asked');
+  run(plain, 60); run(y, 60);
+  ok(JSON.stringify(plain.bodies) === JSON.stringify(y.bodies) && plain.rand() === y.rand(), 'asking for a yellow star changes nothing');
+  ok(new Set(Array.from({ length: 40 }, (_, i) => S.pickSystem('random', i + 1))).size === S.LISTED.length && !S.LISTED.includes('white'), 'random gives every kind on the menu');
+  ok(S.pickSystem('random', 12) === S.createGame({ seed: 12, players: two, system: 'random' }).system, 'random follows the seed');
+  for (const system of S.SYSTEM_KEYS.slice(1)) {
+    const a = S.createGame({ seed: 7, players: two, system });
+    ok(JSON.stringify(a.bodies) === JSON.stringify(S.createGame({ seed: 7, players: two, system }).bodies), `${system}: same seed, same system`);
+    for (let seed = 1; seed <= 24; seed++) {
+      const g = S.createGame({ seed, players: seed % 2 ? two : [...two, { faction: 'holds' }], empty: true, system });
+      ok(Math.max(...g.planets.map((p) => p.r)) < 2400, `${system} ${seed}: not too wide`);
+      ok(g.homes.every((h) => h && g.bodies.some((m) => m.parent === (h.kind === 'station' ? h.parent : h.id) && m.kind === 'moon')), `${system} ${seed}: every capital has a moon nearby`);
+      ok(g.planets.some((p) => p.giant), `${system} ${seed}: has a gas giant`);
+      if (seed > 6) continue;
+      const w = S.createGame({ seed, players: two, system }), ids = w.ships.filter((s) => s.owner === 0).map((s) => s.id);
+      for (const b of w.planets) if (b !== w.homes[0]) ok(S.routes(w, ids, b.id, null).find((r) => r.key === 'hard').reach, `${system} ${seed}: hard burn reaches ${b.name}`);
+    }
+    // Saved and loaded: the same kind, and it plays on the same.
+    const g = S.createGame({ seed: 5, players: two, system });
+    run(g, 100);
+    const back = unpack(pack(g, [], [])).game;
+    ok(back.system === system && JSON.stringify(back.flare) === JSON.stringify(g.flare) && JSON.stringify(back.lanes) === JSON.stringify(g.lanes), `${system}: a save keeps it`);
+    run(back, 5);
+    ok(back.time > g.time, `${system}: and it plays on`);
+  }
+  // A save from before there were kinds of system.
+  const d = JSON.parse(pack(S.createGame({ seed: 5, players: two }), [], []));
+  delete d.g.system; delete d.g.flare; delete d.g.lanes;
+  const old = unpack(JSON.stringify(d)).game;
+  run(old, 5);
+  ok(S.starOf(old) === S.SYSTEMS.yellow, 'an old save has a yellow star');
+}
+// Red dwarf: flares are forecast, cut sight and torpedo guidance in open space, and leave ships in orbit alone.
+{
+  const g = S.createGame({ seed: 3, players: two, empty: true, system: 'red' });
+  g.noEvents = true;
+  const first = { ...g.flare }, F = S.SYSTEMS.red.flare;
+  ok(first.t0 >= F.gap[0] && first.t1 - first.t0 === F.last, 'the first flare is known from the start');
+  ok(JSON.stringify(S.snapshot(g, 1).flare) === JSON.stringify(g.flare), 'a guest is told the forecast');
+  const guest = S.createGame({ seed: 3, players: two, empty: true, system: 'red' });
+  guest.flare = null; S.applySnapshot(guest, JSON.parse(JSON.stringify(S.snapshot(g, 1))), 1);
+  ok(guest.flare && guest.flare.t0 === first.t0, 'and takes it from the host');
+  // A look-out in open space, and a hostile a little inside its normal range.
+  const eye = free(g, 0, 'frigate', 900, 900), foe = free(g, 1, 'frigate', 900 + eye.st.cold * 0.7, 900);
+  const hold = () => { Object.assign(eye, { x: 900, y: 0, z: 900, vx: 0, vz: 0, torpsFree: false, fireFree: false }); Object.assign(foe, { x: 900 + eye.st.cold * 0.7, y: 0, z: 900, vx: 0, vz: 0, torpsFree: false, fireFree: false }); };
+  hold(); run(g, 1);
+  ok(foe.seen[0] > 0, 'before the flare it is seen');
+  g.time = first.t0 - F.warn + 0.5; hold(); run(g, 1);
+  ok(g.events.some((e) => e.type === 'flare' && e.what === 'soon') && foe.seen[0] > 0, 'warned, and still seen');
+  foe.seen[0] = 2;
+  ok(!S.unguided(g, foe), 'torpedoes guide');
+  g.time = first.t0 + 1; hold(); run(g, 1);
+  ok(S.flaring(g) && S.sightOf(g, eye) === F.sight && foe.seen[0] === 0, 'in the flare it is not');
+  ok(S.unguided(g, foe), 'torpedoes cannot guide on a ship in open space');
+  const safe = S.spawnShip(g, 1, 'frigate', g.homes[1]);
+  ok(!S.exposed(g, safe) && S.sightOf(g, safe) === 1 && !S.unguided(g, safe), 'a ship in orbit is sheltered');
+  g.time = first.t1 + 1; hold(); run(g, 1);
+  ok(!S.flaring(g) && g.flare.t0 >= first.t1 + F.gap[0] - S.DAY && foe.seen[0] > 0, 'afterwards it sees again, and the next one is forecast');
+}
+// White dwarf: a close pass is offered, saves time over a cruise and fuel over a hard burn, and flies as planned; too close costs hull.
+{
+  let offered = 0, asked = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const g = S.createGame({ seed, players: two, system: 'white' }), mineAll = g.ships.filter((s) => s.owner === 0), ids = mineAll.map((s) => s.id);
+    for (const b of g.planets) {
+      if (b === g.homes[0]) continue;
+      asked++;
+      const rs = S.routes(g, ids, b.id), st = rs.find((r) => r.key === 'star'), cr = rs.find((r) => r.key === 'cruise');
+      ok(['hard', 'cruise', 'dark'].every((profile) => S.dryRun(g, mineAll[0], { type: 'orbit', body: b.id, profile }).scorch < 1), `white ${seed} ${b.name}: no ordinary course goes through the heat`);
+      if (!st) continue;
+      offered++;
+      ok(!cr || !cr.reach || st.time <= cr.time * 0.9, `white ${seed} ${b.name}: the pass is faster than a cruise`);
+      ok(st.dv < rs.find((r) => r.key === 'hard').dv, `white ${seed} ${b.name}: and lighter on fuel than a hard burn`);
+      if (offered > 4) continue;
+      // Fly it, to a world with nothing to shoot at the ships.
+      const h = S.createGame({ seed, players: two, system: 'white' });
+      h.noEvents = true;
+      for (const x of h.bodies) if (x.id !== h.homes[0].id) x.structures = [];
+      h.bodies[b.id].bhp = 0; h.ships = h.ships.filter((s) => s.owner === 0); h.torps = [];
+      S.setOrder(h, 0, ids, { type: 'orbit', body: b.id, profile: st.profile, via: st.via, side: st.side, pass: st.pass });
+      let near = 1e9;
+      for (let i = 0; i < st.time * 1.2 + 20 && h.ships.some((s) => ids.includes(s.id) && s.at !== b.id); i++) { S.step(h, 1); for (const s of h.ships) if (s.owner === 0) near = Math.min(near, Math.hypot(s.x, s.y, s.z)); }
+      const there = h.ships.filter((s) => ids.includes(s.id));
+      ok(there.length === ids.length && there.every((s) => s.at === b.id), `white ${seed} ${b.name}: the fleet arrives together (${there.map((s) => s.at)}; planned ${st.time.toFixed(0)})`);
+      ok(near < 130, `white ${seed} ${b.name}: by way of the star (${near.toFixed(0)})`);
+      ok(there.every((s) => s.hull > s.st.hull * 0.66), `white ${seed} ${b.name}: without cooking`);
+    }
+  }
+  ok(offered >= asked * 0.2, `a pass is offered for ${offered} of ${asked} worlds`);
+  const g = S.createGame({ seed: 3, players: two, empty: true, system: 'white' }), heat = S.SYSTEMS.white.heat;
+  const wide = free(g, 0, 'frigate', heat * 3, 0, 0, 14), close = free(g, 0, 'frigate', heat * 0.7, 0, 0, 26);
+  run(g, 1);
+  ok(wide.hull === wide.st.hull && close.hull < close.st.hull, 'too close costs hull, further out does not');
+}
+// Young system: ships in dust are found late and see less.
+{
+  const g = S.createGame({ seed: 3, players: two, empty: true, system: 'dust' });
+  g.noEvents = true;
+  ok(g.lanes.length > 0 && g.bodies.some((b) => b.kind === 'asteroid' && S.inDust(g, g.bp[b.id])), 'there are lanes, with rocks to wait at');
+  ok(g.homes.every((h) => !S.inDust(g, g.bp[h.id])), 'no capital starts in the dust');
+  const l = g.lanes[g.lanes.length - 1], mid = (l.r0 + l.r1) / 2;
+  const hider = free(g, 0, 'frigate', mid, 0), gap = hider.st.cold * 0.8, passer = free(g, 1, 'frigate', mid, gap);
+  for (const s of [hider, passer]) s.torpsFree = s.fireFree = false;
+  run(g, 1);
+  ok(S.sightOf(g, hider) === 0.6 && hider.seen[1] === 0 && passer.seen[0] === 0, 'at a range where they would see each other, neither does');
+  const h = S.createGame({ seed: 3, players: two, empty: true });
+  const a = free(h, 0, 'frigate', mid, 0), b = free(h, 1, 'frigate', mid, gap);
+  for (const s of [a, b]) s.torpsFree = s.fireFree = false;
+  run(h, 1);
+  ok(a.seen[1] > 0 && b.seen[0] > 0, 'under a yellow star both do');
+}
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);
