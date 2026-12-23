@@ -13,6 +13,8 @@ import { stationMesh, STATION_CORES } from './gfx/stations.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
 import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
+import { createWorks } from './gfx/structures.js';
+import { createShadows } from './gfx/shadow.js';
 import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights } from './gfx/planets.js';
 
 export const INK = '#eceff0'; // the plot's white
@@ -195,6 +197,8 @@ export function createView(canvas, plot, opts = {}) {
   const shipR = shipLib.createShipRenderer(scene, MAX_SHIPS);
   const fx = createFx(scene);
   const dmg = createDamage(scene, fx, shipR);
+  const works = createWorks(renderer, shipR.uT); // what is built on the worlds
+  const shadows = createShadows(renderer, scene);
   const hullType = (faction, cls, id) => (shipLib.hullIndex ? shipLib.hullIndex(faction, cls) : id % shipR.hulls);
 
   function build(game) {
@@ -203,17 +207,19 @@ export function createView(canvas, plot, opts = {}) {
     scene.environment = sky.env;
     for (const rt of baked) rt.dispose();
     baked.length = 0;
+    works.reset();
     world.clear();
     heads.clear(); ghosts.clear(); trails.clear(); dmg.clear(); fights.clear(); watch = null;
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
-      let body, ring = null, atmo = null;
+      let body, ring = null, atmo = null, look = null, alb = null;
       if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && game.factions[b.owner] === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
       else if (b.kind === 'asteroid') body = asteroidMesh(b);
       else {
-        const look = lookOf(b);
+        look = lookOf(b);
         const maps = bake(b, look);
         baked.push(...maps.rts);
+        alb = maps.rts[0];
         const tilt = 0.2 + b.hue * 0.3;
         if (b.giant && b.hue > 0.4) {
           ring = ringMesh(b);
@@ -239,7 +245,7 @@ export function createView(canvas, plot, opts = {}) {
       const lineHolder = new THREE.Group();
       lineHolder.add(line);
       world.add(lineHolder);
-      return { b, g, body, line, lineHolder, ring, atmo, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
+      return { b, g, body, line, lineHolder, ring, atmo, look, alb, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
     });
     if (belt) { belt.group.removeFromParent(); belt.dispose(); belt = null; }
     const rocks = game.bodies.filter((x) => x.kind === 'asteroid');
@@ -548,6 +554,8 @@ export function createView(canvas, plot, opts = {}) {
     camera.updateMatrixWorld();
 
     // ---- Worlds ----
+    works.begin();
+    const onWorld = { camera, me, dt: realDt, color: null, sunlit };
     for (const v of views) {
       const b = v.b, p = bodyPos[b.id];
       v.g.position.set(p.x, p.y, p.z);
@@ -615,6 +623,8 @@ export function createView(canvas, plot, opts = {}) {
       } else v.show = 1;
       const q = proj(p.x, p.y, p.z);
       v.on = q.ok; v.sx = q.x; v.sy = q.y; v.sr = b.size * ppuAt(tmp2.set(p.x, p.y, p.z));
+      onWorld.color = colorOf(b.owner);
+      works.update(v, v.sr / b.size, onWorld);
     }
 
     // ---- Effects from the sim (shots, hits, explosions) ----
@@ -1041,6 +1051,12 @@ export function createView(canvas, plot, opts = {}) {
     report.fight = fightOf(game, me, now);
     report.watching = !!watch;
     report.zoom = 1 - THREE.MathUtils.smoothstep(orbit.dist, 15, 300);
+    // Sun shadows, close to a world with something built on it.
+    {
+      const v = works.near(), R = v ? v.b.size : 0;
+      const close = v && camera.position.distanceTo(v.g.position) - R < R * 2.5 + 0.4;
+      shadows.update(close ? v.g.position : null, R, sun.group.position, camera, quality === 'high' ? 2048 : 1024);
+    }
     adapt(t);
     post.render(scene, camera, t);
     return report;
@@ -1274,4 +1290,5 @@ export function createView(canvas, plot, opts = {}) {
   }
 
   return { _debug: { scene, renderer, camera, smooth, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
 }

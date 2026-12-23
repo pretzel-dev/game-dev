@@ -566,7 +566,7 @@ export function surfaceMaterial(b, look, maps, ring) {
           // Only the lit hemisphere (the normal map can't light the night side).
           diff *= smoothstep(-0.06, 0.08, ngl);
           float sh = eclipse(vWorld, L, ld);
-          if (i == 0) sh *= sunShadow(vWorld, 0.0015); // buildings' shadows on the ground
+          if (i == 0) sh *= mix(1.0, sunShadow(vWorld, 0.0015), 1.0 - 0.4 * clamp(uAtmoK, 0.0, 1.0)); // buildings' shadows on the ground (air scatters light into them)
           // Ring shadow on the planet.
           if (uRingOut > 0.0) {
             float dn = dot(L, uRingN);

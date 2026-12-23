@@ -310,8 +310,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   outline sheets to pick a direction before building; the owner liked the
   Holds "Lantern" (a cage of mismatched modules round a spine), found thin
   blades too thin and squat bricks too squat, and did not like radiator-wing
-  Republic ships. Still kit-built: probes. Station add-on modules
-  (`setStationModules`) are not drawn in this game. The owner wants ships and
+  Republic ships. Still kit-built: probes and what is built on stations
+  (`MODULES` in `gfx/structures.js`; the old `setStationModules` is not used). The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
 - Saves (`src/save.js`): solo only, one slot. `pack` drops what `prepare(game)`
@@ -332,6 +332,16 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   seeing again goes in `filmNote` and in the painter's captions. Guests get the
   film once, as its own message (a string), after `game.over` (`filmFor`); never put it in
   `snapshot()`. `game.noFilm` turns recording off (tests).
+- Buildings (`gfx/structures.js`, ported from the first game; `render.js` only
+  calls `createWorks`): a new structure type needs an entry in `SITES` (on the
+  ground), `ORBITS` (round the world) or `MODULES` (on a truss off a station's
+  end), and in `TYPES`, which gives each type its own spot. Traits show through
+  `TRAIT_WORKS`. Meshes are made one a frame when the camera is near, freed
+  after `KEEP` seconds away, and keyed by type and level, never by object
+  (snapshots replace `b.structures`). Work in progress is solid as far as it
+  has got (draw range) and a hologram for the rest. Works in orbit stand still
+  at angles chosen to miss rings, megaprojects and parked ships. Sun shadows
+  (`gfx/shadow.js`) run only close to a world with works on it.
 - Win option `winBy: 'ark'`: the Ark is built at any capital (not only gas
   giants: that would favour the Holds), held for a count everyone sees.
 

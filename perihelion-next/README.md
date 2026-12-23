@@ -315,6 +315,6 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
 - Weapons reach a few ship-lengths (rails 7, torpedoes 20, against worlds
   hundreds apart); ships sharing an orbit can always engage each other.
 - AI-only matches run long (median about 60 minutes of game time).
-- Structures are shown as marks and icons, not as buildings on the worlds.
+- Buildings on the ground are near real scale, so from the usual distance only yards and refineries show; come in close to see the rest.
 - AI admirals do not use firing passes on batteries or run dark.
 - Sound has only been checked by measurement, not by ear.
