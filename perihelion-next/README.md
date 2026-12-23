@@ -82,6 +82,12 @@ timed events) are still there to lift back if testing asks for them.
     needs a yard or a tender.
   - **Boarding.** Match a freighter, or a warship with her reactor out, and
     hold alongside: the cargo or the ship is yours.
+  - **Aim.** Rails go for the hull, or for one system (drive, weapons,
+    reactor): that knocks it out sooner, with fewer hits and less damage. A ship
+    whose reactor is out can be boarded.
+  - **The Fight button** (V) appears while one of your ships is fighting. It
+    takes the view to it and keeps the orders for that fleet in the panel. Hulls
+    show their damage, and a lost ship breaks up and leaves wreckage for a while.
 - **Worlds.** A world yields to the one side holding its orbit, once its
   battery is silent and no defender is left there. Capitals take longest.
   Independent worlds yield in half the time.
@@ -195,7 +201,15 @@ timed events) are still there to lift back if testing asks for them.
 - **Worlds are solid.** Ships steer round planets and moons, including the
   planet a moon or station belongs to.
 - **Veterans.** Ships earn rank from hits scored (three steps, a gold bar
-  each): better aim, harder to hit.
+  each): better aim, harder to hit. At each rank the crew picks one of two
+  skills: marksman or helm, engineer or navigator, loader or marines (`PERKS`).
+  A captured ship starts again with none.
+- **Refits.** A ship at one of your yards can be fitted with one module
+  (`REFITS`): plating, heavy rails, torpedoes, flak guns, fuel tanks or
+  baffles. It costs 60% of the ship and takes 8 days. Leaving early, or losing the yard,
+  calls it off and pays it back. A new module replaces the old one.
+- **Continue.** A solo match is saved in the browser as you play (one save) and
+  Continue on the title screen goes on with it. The tutorial never replaces it.
 - **Derelicts and convoys.** Every several minutes a derelict warship turns up
   adrift, or an independent convoy crosses the system, and everyone is told.
   Match a derelict to board her: she joins you as a veteran. Match a convoy to
@@ -251,7 +265,7 @@ timed events) are still there to lift back if testing asks for them.
   Clicking the map closes the research sheet.
 - Desktop: the interface is one centred column (top bar, panel at the bottom
   middle), and its text grows less with the screen than on a phone.
-- Keys: WASD or arrows move, Q/E turn, +/- zoom, Space pause, 1 to 4 time speed, H whole system, R research, F follow, Esc back.
+- Keys: WASD or arrows move, Q/E turn, +/- zoom, Space pause, 1 to 4 time speed, H whole system, R research, F follow, V fight, Esc back.
 
 ## Run
 
@@ -277,6 +291,9 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
   (`stepWorlds`), and what a multiplayer guest is sent (`snapshot`).
   The numbers to tune are at the top: `RULES`, `CLASSES`, `FACTIONS`, `TECH`,
   `PROFILES`.
+- `src/save.js`: a solo match as text and back. Raise `SAVE_V` when the shape of the
+  game's data changes.
+- `src/gfx/damage.js`: scorched hulls, break-up and wreckage.
 - `src/film.js`: records the match for the end screen (`game.film`, plain JSON).
   `src/filmview.js` plays it and makes the video.
 - `src/ai.js`: AI admirals. Honest sight, same rules. Difficulty is think
@@ -293,11 +310,11 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
 
 ## Known gaps
 
-- AI-only games mostly end now (about 2 in 24 do not); the Concord wins most of them and the Holds few.
+- In the last 24 AI-only matches all ended: Concord 9 of 18, Republic 9 of 18, Holds 6 of 18 (too few to read much into).
 - With giants far out, a slingshot that saves fuel is rare.
 - Weapons reach a few ship-lengths (rails 7, torpedoes 20, against worlds
   hundreds apart); ships sharing an orbit can always engage each other.
-- AI-only matches run long (median about 75 minutes of game time).
+- AI-only matches run long (median about 60 minutes of game time).
 - Structures are shown as marks and icons, not as buildings on the worlds.
 - AI admirals do not use firing passes on batteries or run dark.
 - Sound has only been checked by measurement, not by ear.

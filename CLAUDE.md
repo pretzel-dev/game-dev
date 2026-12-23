@@ -314,6 +314,16 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (`setStationModules`) are not drawn in this game. The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
+- Saves (`src/save.js`): solo only, one slot. `pack` drops what `prepare(game)`
+  rebuilds; anything new on `game` is saved unless it is in `DERIVED`. Raise
+  `SAVE_V` when an old save would no longer play.
+- Ship numbers come from `setStats(game, s)` (class, faction, research, crew
+  skills, module), never `statsFor` directly. Crew skills are `PERKS`, modules
+  `REFITS`, what rails go for `AIMS`.
+- The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
+  the view directly must call `endWatch()` first. Hull damage and wreckage are
+  `gfx/damage.js` and the hull shader (damage rides in the instance colour's
+  whole part, `vDmg`: the shader has no spare attribute).
 - The film (end screen): the war played back on a flat map in about 40
   seconds. `src/film.js` records it from the sim into `game.film` (plain JSON,
   about 60-130 KB; ship places every 20 s, plus moments caught in `note()`; it
