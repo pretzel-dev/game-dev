@@ -904,6 +904,8 @@ export function shipGeometries() {
 
 /** How much skylight reaches the side of a hull away from the sun (1 is ordinary; the fight camera asks for more). */
 export const fill = { value: 1 };
+/** Light off the nearest world: where it is and how big, and its colour (set by render.js). */
+export const shine = { at: { value: new THREE.Vector4() }, color: { value: new THREE.Color(1, 1, 1) } };
 /** Hull material: PBR plating lit by the sun and the sky, with tags for paint and lights. */
 /** A white texel: the ground texture for buildings on worlds that have none. */
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -924,7 +926,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tBake = { value: bakeTex };
     sh.uniforms.uT = uT;
-    sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill;
+    sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill; sh.uniforms.uShine = shine.at; sh.uniforms.uShineC = shine.color;
     sh.uniforms.tGround = { value: groundTex || white };
     sh.uniforms.uGroundTex = { value: groundTex ? 1 : 0 };
     sh.uniforms.uGroundR = { value: groundTex ? groundTex.userData.R || 1 : 1 };
@@ -947,7 +949,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         vShW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uT; uniform float uFill;
+        uniform float uT; uniform float uFill; uniform vec4 uShine; uniform vec3 uShineC;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying float vPx; varying vec3 vLocal; varying vec3 vGround;
         varying vec3 vGnd; uniform sampler2D tGround; uniform float uGroundTex;
         varying vec3 vShW; varying float vDmg; float gHot = 0.0;
@@ -1089,7 +1091,21 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // sun stays the one strong, directional light.
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.075 + rim * 0.42) * uFill;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.1 + rim * 0.42) * uFill;
+        }
+        {
+          // Close to, the sun is as hard as it is in orbit: a pale hull in it is nearly white.
+          float close = smoothstep(30.0, 160.0, vPx) * (1.0 - isK(10.0));
+          reflectedLight.directDiffuse *= 1.0 + close * 1.1;
+          // Sunlight thrown back by the world below, on the side turned to it.
+          if (uShine.w > 0.0) {
+            vec3 tw = uShine.xyz - vShW; float dw = length(tw); tw /= dw;
+            float big = min(1.0, uShine.w / dw);
+            float day = clamp(0.5 - 0.62 * dot(tw, normalize(-vShW)), 0.0, 1.0) * 0.96 + 0.04;
+            vec3 nw = inverseTransformDirection(normal, viewMatrix);
+            float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 4.6 * (1.0 - isK(10.0));
+          }
         }
         #ifdef BAKED
         // Recesses see less of the sky, and less of the sun's glint.
@@ -1107,7 +1123,7 @@ function plumeMaterial(uT) {
     uniforms: { uT },
     vertexShader: /* glsl */ `${LD_VERT_PARS}
       attribute float part; attribute float iPow; attribute float iSeed; attribute vec3 iTint;
-      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint;
+      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint; varying float vClose;
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         vec3 origin = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -1116,6 +1132,7 @@ function plumeMaterial(uT) {
         ax /= max(len, 1e-6);
         float wid = length(mat3(m) * vec3(1.0, 0.0, 0.0));
         vec3 toCam = normalize(cameraPosition - origin);
+        vClose = smoothstep(0.004, 0.02, wid / max(distance(cameraPosition, origin), 1e-4));
         vec3 wp;
         if (part < 0.5) {
           // The jet: a ribbon along the drive axis, turned to face the camera.
@@ -1133,7 +1150,7 @@ function plumeMaterial(uT) {
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
       uniform float uT;
-      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint;
+      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint; varying float vClose;
       void main() {
         ${LD_FRAG}
         if (vPow <= 0.0) discard;
@@ -1149,6 +1166,12 @@ function plumeMaterial(uT) {
           float diam = (0.5 + 0.5 * cos(v * 70.0 - uT * 4.0)) * exp(-v * 9.0);
           float k = core * (1.0 + diam * 2.5) * 5.0 + sheath * 0.9;
           col = mix(vTint, vec3(1.0, 0.97, 0.92), clamp(core * 1.2, 0.0, 1.0)) * k;
+          // Close to: a white-hot root that opens out and thins into a faint blue veil, as a jet does with nothing round it.
+          float wc = 0.13 + v * 0.75, root = exp(-pow(abs(u / (0.10 + v * 0.35)), 2.0)) * exp(-v * 15.0);
+          float veil = exp(-pow(abs(u / wc), 2.0)) * exp(-v * 5.0) * (1.0 - v) * smoothstep(1.0, 0.75, abs(u));
+          float knots = 1.0 + (0.5 + 0.5 * cos(v * 120.0 - uT * 5.0)) * exp(-v * 20.0) * 1.4;
+          vec3 near = mix(vTint, vec3(1.0, 0.97, 0.92), 0.75) * root * knots * 5.5 + mix(vTint, vec3(0.45, 0.65, 1.0), 0.6) * veil * 0.62;
+          col = mix(col, near, vClose);
           col *= smoothstep(0.0, 0.02, v);
         } else {
           float r = length(vQ);

@@ -265,7 +265,7 @@ timed events) are still there to lift back if testing asks for them.
   Clicking the map closes the research sheet.
 - Desktop: the interface is one centred column (top bar, panel at the bottom
   middle), and its text grows less with the screen than on a phone.
-- Keys: WASD or arrows move, Q/E turn, +/- zoom, Space pause, 1 to 4 time speed, H whole system, R research, F follow, V fight, Esc back.
+- Keys: WASD or arrows move, Q/E turn, +/- zoom, Space pause, 1 to 4 time speed, H whole system, R research, F view ship, V fight, Esc back.
 
 ## Run
 

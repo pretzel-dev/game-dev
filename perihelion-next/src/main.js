@@ -113,6 +113,7 @@ function start(g, opts = {}) {
   if (opts.ais) ais = opts.ais;
   else (opts.players || []).forEach((p, i) => { if (p.ai && mode !== 'guest') ais.push(createAI(game, i, p.ai, game.seed)); });
   ended = false; paused = false; warp = opts.warp || 1; netFx = [];
+  ui.showcase = mode === 'demo';
   ui.me = me; ui.dev = mode === 'demo' || (prefs.dev && mode === 'solo');
   ui.colors = playerColors(game);
   document.documentElement.style.setProperty('--me', ui.colors[me] || INK);
@@ -233,7 +234,7 @@ function clickSelect(hit, double) {
       if (shiftDown && ui.sel.size) { if (!ui.sel.has(s.id)) ui.sel.add(s.id); else if (ui.sel.size > 1) ui.sel.delete(s.id); ui.routes = null; ui.routeKey = null; ui.target = null; ui.targetShip = null; sfx('tap'); return; }
       if (ui.sel.has(s.id) && ui.sel.size > 1) selectShips([s]);
       else selectShips(s.at !== null ? game.ships.filter((x) => mine(x) && !x.st.civil && x.at === s.at) : fleetOf(s));
-      view.followShip(s.id, double);
+      if (double) view.watchShip(s.id); else view.followShip(s.id);
       return;
     }
     clearSel(); ui.selBody = null; ui.targetShip = s.id; sfx('tap'); if (double) view.followShip(s.id, true);
@@ -266,7 +267,7 @@ function tap(x, y, double) {
     else if (mine(s) && !s.st.civil) {
       if (ui.sel.has(s.id) && ui.sel.size > 1) selectShips([s]);
       else selectShips(s.at !== null ? game.ships.filter((x) => mine(x) && !x.st.civil && x.at === s.at) : fleetOf(s));
-      view.followShip(s.id, double);
+      if (double) view.watchShip(s.id); else view.followShip(s.id);
     } else if (mine(s)) { clearSel(); ui.selBody = null; ui.targetShip = s.id; sfx('tap'); view.followShip(s.id, double); }
     else {
       ui.targetShip = s.id; ui.target = null; ui.routes = null; if (!ui.sel.size) ui.selBody = null; sfx('tap'); if (double) view.followShip(s.id, true);
@@ -558,12 +559,13 @@ function stripHTML() {
       h += tile('fire', '', L(icon('fire'), 'Guns'), all('fireFree') ? 'Free' : 'Held', all('fireFree') ? 'on' : '');
       h += tile('evade', '', L(icon('evade'), 'Evade'), all('evade') ? 'On' : 'Off', all('evade') ? 'on' : '');
       const watching = view.watching != null; // (the fight camera keeps the panel to one row of orders)
+      if (view.viewing) return h.slice(0, h.lastIndexOf('<div class="row g4">')); // (the ship camera: only the name plate)
       if (watching) return h + tile('retreat', '', L(icon('retreat'), 'Retreat'), '') + '</div>';
       h += tile('plot', '', L(icon('plot'), 'Plot burn'), '', ui.plotMode ? 'on' : '');
       if (ships.some((s) => s.order)) h += tile('cut', '', L(icon('cut'), 'Stop'), '');
       h += tile('retreat', '', L(icon('retreat'), 'Retreat'), '');
       if (ships.length > 1) h += tile('formation', '', L(icon('match'), 'Formation'), SHAPE[shapeOf(ships)], shapeOf(ships) === 'loose' ? '' : 'on');
-      h += tile('follow', '', L(icon('focus'), 'Follow'), '');
+      h += tile('follow', '', L(icon('focus'), 'View'), '');
       if (yard) h += tile('refits', '', L(icon('wrench'), 'Refit'), one.mod ? S.REFITS[one.mod].name : '', ui.refits ? 'on' : '');
       h += '</div>';
     }
@@ -710,7 +712,7 @@ function clickStrip(a, v) {
     case 'refit': if (ships.length === 1 && !S.cantRefit(game, ships[0], v)) { act({ t: 'refit', id: ships[0].id, key: v }); ui.refits = false; sfx('confirm'); } else sfx('deny'); break;
     case 'cut': order(null); break;
     case 'plot': ui.plotMode = !ui.plotMode; ui.plot = null; sfx('tap'); break;
-    case 'follow': if (ships[0]) view.followShip(ships[0].id, true); break;
+    case 'follow': if (ships[0]) view.watchShip(ships[0].id); break;
     case 'formation': {
       const next = sh === 'wedge' ? 'column' : sh === 'column' ? 'loose' : 'wedge';
       act({ t: 'stance', ids, st: { shape: next } });
@@ -994,7 +996,7 @@ function refreshUI() {
   $('warp').textContent = `${warp}×`;
   $('warp').hidden = mode !== 'solo';
   $('fight').hidden = ui.fight == null && view.watching == null;
-  $('fight').classList.toggle('on', view.watching != null);
+  setHTML($('fight'), view.watching != null ? `${icon('system')}<span>Map</span>` : `${icon('watch')}<span>Fight</span>`);
   $('pause').innerHTML = icon(paused ? 'play' : 'pause');
   $('pause').hidden = mode === 'guest';
   for (const b of game.bodies) {
@@ -1071,7 +1073,8 @@ $('purse').onclick = () => { const open = !$('sheet').hidden && ui.sheet === 'in
 $('rnd').onclick = () => { const open = !$('sheet').hidden && ui.sheet !== 'income'; ui.sheet = 'research'; $('sheet').hidden = open; sfx($('sheet').hidden ? 'close' : 'open'); refreshUI(); };
 /** The fight camera: goes to the ship of yours that is fighting, with its fleet selected so its orders are to hand. */
 function toggleWatch() {
-  if (view.watching != null) { const id = view.watching; view.endWatch(); view.followShip(id, true); } else if (ui.fight != null) {
+  if (view.watching != null) { const id = view.watching; view.endWatch(); view.followShip(id, true); } else if (ui.fight == null && ui.sel.size) view.watchShip([...ui.sel][0]);
+  else if (ui.fight != null) {
     const s = S.shipById(game, ui.fight);
     if (!s) return;
     if (!ui.sel.has(s.id)) selectShips(fleetOf(s));
@@ -1162,7 +1165,7 @@ function manualPanel() {
     ${k('habitat', 'Each habitat level allows one more ship.')}
     ${k('star', 'Gold marks a world with a bonus. A ship picks a crew skill at each rank.')}
     ${k('agent', 'Agents need Intelligence research.')}
-    <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, F follow, V fight, Esc back.</p></div>`);
+    <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, F view ship, V fight, Esc back.</p></div>`);
 }
 const END_ROWS = [['Ships built', 'built'], ['Ships lost', 'lost'], ['Ships destroyed', 'killed'], ['Worlds taken', 'captured'], ['Worlds lost', 'worldsLost'], ['Freighters home', 'hauled'], ['Freighters raided', 'raided'], ['Research', 'research']];
 let endWon = false, endWhy = '';
@@ -1552,7 +1555,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'h') $('sys').click();
   else if (k === 'v') toggleWatch();
   else if (k === 'r') $('rnd').click();
-  else if (k === 'f') { const s = selShips()[0]; if (s) view.followShip(s.id, true); else if (ui.selBody != null) view.focus(game, ui.selBody, true); }
+  else if (k === 'f') { const s = selShips()[0]; if (s) view.watchShip(s.id); else if (ui.selBody != null) view.focus(game, ui.selBody, true); }
 });
 function keyNav(dt) {
   if (!keys.size) return;
@@ -1599,6 +1602,7 @@ function frame(nowMs) {
   }
   if (!inGame()) view.orbit.az += dt * 0.015;
   ui.warp = warp;
+  if (ui.showcase) ui.panelTop = $('title').hidden ? window.innerHeight : $('nav').getBoundingClientRect().top;
   const rep = view.render(game, ui, gdt, t);
   ui.fight = inGame() ? rep.fight : null; ui.fighting = view.fighting;
   drainEvents();
