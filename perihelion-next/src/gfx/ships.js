@@ -904,6 +904,8 @@ export function shipGeometries() {
 
 /** How much skylight reaches the side of a hull away from the sun (1 is ordinary; the fight camera asks for more). */
 export const fill = { value: 1 };
+/** Light off the nearest world: where it is and how big, and its colour (set by render.js). */
+export const shine = { at: { value: new THREE.Vector4() }, color: { value: new THREE.Color(1, 1, 1) } };
 /** Hull material: PBR plating lit by the sun and the sky, with tags for paint and lights. */
 /** A white texel: the ground texture for buildings on worlds that have none. */
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -924,7 +926,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tBake = { value: bakeTex };
     sh.uniforms.uT = uT;
-    sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill;
+    sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill; sh.uniforms.uShine = shine.at; sh.uniforms.uShineC = shine.color;
     sh.uniforms.tGround = { value: groundTex || white };
     sh.uniforms.uGroundTex = { value: groundTex ? 1 : 0 };
     sh.uniforms.uGroundR = { value: groundTex ? groundTex.userData.R || 1 : 1 };
@@ -947,7 +949,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         vShW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uT; uniform float uFill;
+        uniform float uT; uniform float uFill; uniform vec4 uShine; uniform vec3 uShineC;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying float vPx; varying vec3 vLocal; varying vec3 vGround;
         varying vec3 vGnd; uniform sampler2D tGround; uniform float uGroundTex;
         varying vec3 vShW; varying float vDmg; float gHot = 0.0;
@@ -1090,6 +1092,20 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.075 + rim * 0.42) * uFill;
+        }
+        {
+          // Close to, the sun is as hard as it is in orbit: a pale hull in it is nearly white.
+          float close = smoothstep(30.0, 160.0, vPx) * (1.0 - isK(10.0));
+          reflectedLight.directDiffuse *= 1.0 + close * 1.1;
+          // Sunlight thrown back by the world below, on the side turned to it.
+          if (uShine.w > 0.0) {
+            vec3 tw = uShine.xyz - vShW; float dw = length(tw); tw /= dw;
+            float big = min(1.0, uShine.w / dw);
+            float day = clamp(0.5 - 0.62 * dot(tw, normalize(-vShW)), 0.0, 1.0) * 0.96 + 0.04;
+            vec3 nw = inverseTransformDirection(normal, viewMatrix);
+            float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 3.2 * (1.0 - isK(10.0));
+          }
         }
         #ifdef BAKED
         // Recesses see less of the sky, and less of the sun's glint.

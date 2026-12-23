@@ -487,7 +487,7 @@ export function createView(canvas, plot, opts = {}) {
     // Ships move in steps of DT; draw them between steps on the curve they are on. Parked ships follow their orbit
     // exactly; flying ones follow their last acceleration. Whatever is left over at a step (a change of thrust, a
     // snapshot from the host, making orbit) is blended out over a few frames instead of jumping.
-    const shipPos = new Map(), fade = Math.exp(-realDt * 9);
+    shipPos = new Map(); const fade = Math.exp(-realDt * 9);
     const predict = (m, t) => {
       const l = t - m.t0, c = l * (DT / 2 + l / 2);
       return [m.x + m.vx * l + m.ax * c, m.y + m.vy * l + m.ay * c, m.z + m.vz * l + m.az * c];
@@ -518,6 +518,8 @@ export function createView(canvas, plot, opts = {}) {
     }
     for (const id of smooth.keys()) if (!shipPos.has(id)) smooth.delete(id);
     const livePos = (s, out) => { const m = shipPos.get(s.id); return m ? out.set(m.rx, m.ry, m.rz) : out.set(s.x, s.y, s.z); };
+    ui0 = ui;
+    if (ui.showcase) showcase(game, realDt);
     if (watch) stepWatch(game, me, now, realDt, livePos);
     if (orbit.ship != null) {
       const s = game.ships.find((x) => x.id === orbit.ship);
@@ -539,7 +541,7 @@ export function createView(canvas, plot, opts = {}) {
       if (Math.abs(orbit.goalDist - orbit.dist) < 0.01 * orbit.dist) orbit.goalDist = null;
     }
     orbit.pol = THREE.MathUtils.clamp(orbit.pol, 0.12, Math.PI - 0.12);
-    const minGoal = orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : 0.8;
+    const minGoal = orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.35 : 0.8;
     orbit.minDist += (minGoal - orbit.minDist) * Math.min(1, realDt * 3);
     orbit.dist = THREE.MathUtils.clamp(orbit.dist, orbit.minDist, orbit.maxDist);
     camera.position.setFromSphericalCoords(orbit.dist, orbit.pol, orbit.az).add(orbit.target);
@@ -548,9 +550,16 @@ export function createView(canvas, plot, opts = {}) {
     if (Math.abs(near - camera.near) > camera.near * 0.05) { camera.near = near; camera.far = farClip; camera.updateProjectionMatrix(); }
     // The fight camera keeps its ship in the middle of what the panel leaves free.
     watchK += ((watch ? 1 : 0) - watchK) * Math.min(1, realDt * 4);
+    const lens = Math.round((WIDE + (NARROW - WIDE) * watchK) * 20) / 20;
+    if (lens !== camera.fov) { camera.fov = lens; camera.updateProjectionMatrix(); }
+    // Close in on a ship there is no map: its lines and names clear away.
+    plain += ((watch && watch.view ? 1 : 0) - plain) * Math.min(1, realDt * 5);
+    const po = (1 - plain).toFixed(2);
+    if (plot.style.opacity !== po) plot.style.opacity = po;
+    lightShips(game);
     const lift = watchK > 0.01 ? Math.round(((H - Math.min(H, ui.panelTop || H)) / 2) * watchK) : 0;
     if (lift !== lifted) { lifted = lift; if (lift) camera.setViewOffset(W, H, 0, lift, W, H); else camera.clearViewOffset(); }
-    shipLib.fill.value = 1 + watchK * 1.6;
+    shipLib.fill.value = 1 + watchK * 0.5;
     camera.updateMatrixWorld();
 
     // ---- Worlds ----
@@ -560,6 +569,7 @@ export function createView(canvas, plot, opts = {}) {
       const b = v.b, p = bodyPos[b.id];
       v.g.position.set(p.x, p.y, p.z);
       if (b.parent !== null) { const q = bodyPos[b.parent]; v.lineHolder.position.set(q.x, q.y, q.z); }
+      v.lineHolder.visible = !watch;
       v.line.material.uniforms.uTh.value = b.phase + (2 * Math.PI * now) / b.period;
       if (b.kind === 'station') {
         v.body.rotation.z += realDt * (v.body.userData.spin ?? 0.5);
@@ -735,7 +745,7 @@ export function createView(canvas, plot, opts = {}) {
 
     // Worlds: a ring in the holder's colour; arcs for the battery, a yield in progress, the yard.
     for (const v of views) {
-      if (!v.on) continue;
+      if (!v.on || watch) continue;
       const b = v.b;
       if (v.show < 0.05) continue;
       if (far && b.kind === 'asteroid' && ui.selBody !== b.id && ui.target !== b.id) {
@@ -1175,7 +1185,7 @@ export function createView(canvas, plot, opts = {}) {
     if (foe == null) return;
     if (f.foe === foe || f.foe === null || now - f.ft > 8) { f.foe = foe; f.ft = now; f.x = x; f.y = y; f.z = z; }
   }
-  let lastNow = 0;
+  let lastNow = 0, plain = 0, ui0 = {}, shipPos = new Map();
   function fightOf(game, me, now) {
     let best = null, bt = now - RECENT;
     for (const s of game.ships) { if (s.owner !== me || s.st.civil) continue; const f = fights.get(s.id); if (f && f.t > bt) { bt = f.t; best = s.id; } }
@@ -1186,13 +1196,116 @@ export function createView(canvas, plot, opts = {}) {
     watch = { id, free: false, gone: null, t: 0, foe: null, dist: null };
   }
   const fighting = (id) => { const f = fights.get(id); return !!f && lastNow - f.t < RECENT; };
+  /** Sunlight thrown back by the nearest world: it lights the side of a ship turned to it. */
+  function lightShips() {
+    const w = nearWorld(orbit.target), u = shipLib.shine;
+    if (!w || orbit.dist > 60) { u.at.value.w = 0; return; }
+    const q = bodyPos[w.b.id], l = w.look, a = l.atmo || [0.6, 0.58, 0.55];
+    u.at.value.set(q.x, q.y, q.z, w.b.size);
+    u.color.value.setRGB(0.45 + a[0] * 0.45, 0.45 + a[1] * 0.45, 0.45 + a[2] * 0.45).multiplyScalar(l.kind === 0 ? 1 : l.kind === 3 ? 0.85 : 0.5);
+  }
   function endWatch() { watch = null; }
+  // ---- The ship camera ----
+  // One ship, close, through a long lens so the world behind it looms. The camera finds the angle where the sun is on
+  // the ship and the lit side of the world is behind it, holds that as they move, and moves on slowly when it is spoilt.
+  // A drag takes over.
+  const NARROW = 27, WIDE = 45;
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3(), vE = new THREE.Vector3(), vLook = new THREE.Vector3();
+  function watchShip(id, cut = false) {
+    orbit.follow = null; orbit.ship = id; orbit.vaz = orbit.vpol = 0;
+    watch = { id, view: true, cut, free: false, gone: null, t: 0, foe: null, dist: null, pick: null, wait: 0 };
+  }
+  /** Behind the menu: one ship after another, those with a sunlit world behind them first. */
+  let showT = 0, shown = [];
+  function showcase(game, dt) {
+    showT -= dt;
+    if (showT > 0 && watch && !watch.gone) return;
+    const dir = new THREE.Vector3(), p = new THREE.Vector3();
+    let best = null, bs = -Infinity;
+    for (const s of game.ships) {
+      if (s.st.civil || s.derelict || !shipPos.has(s.id)) continue;
+      const m = shipPos.get(s.id); p.set(m.rx, m.ry, m.rz);
+      const w = nearWorld(p);
+      let k = -1;
+      if (w) for (let i = -4; i <= 4; i++) k = Math.max(k, shot({ roll: i * 0.33, off: -0.09 }, p, heads.get(s.id) || UP, w, dir));
+      k += (sunlit(p) - 1) * 2 + (CLASS_SCALE[s.cls] || 1) * 0.3 - (shown.includes(s.id) ? 0.8 : 0) - (shown[0] === s.id ? 3 : 0);
+      if (k > bs) { bs = k; best = s; }
+    }
+    if (!best) return;
+    shown = [best.id, ...shown].slice(0, 3);
+    showT = 16;
+    watchShip(best.id, true); watchK = plain = 1; // (a cut, not a flight)
+  }
+  /** The world that fills most of the sky from p, if one is near enough to matter. */
+  function nearWorld(p) {
+    let best = null, k = 0.06;
+    for (const v of views) {
+      if (v.b.kind !== 'planet' && v.b.kind !== 'moon') continue;
+      const q = bodyPos[v.b.id], a = v.b.size / Math.max(v.b.size, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z));
+      if (a > k) { k = a; best = v; }
+    }
+    return best;
+  }
+  /** The way to look (camera to ship) for one candidate angle, into `out`, and how good a picture it makes. */
+  function shot(c, p, h, w, out) {
+    const sun = vA.copy(p).negate().normalize();
+    let score = 0;
+    if (w) {
+      const q = bodyPos[w.b.id], P = vB.set(q.x - p.x, q.y - p.y, q.z - p.z), d = P.length(), rho = Math.asin(Math.min(0.99, w.b.size / d));
+      P.divideScalar(d);
+      const side = vC.crossVectors(P, UP).normalize(), up = vD.crossVectors(side, P).normalize();
+      up.multiplyScalar(Math.cos(c.roll)).addScaledVector(side, Math.sin(c.roll)); // which way the world's edge lies
+      const th = rho + c.off;
+      out.copy(P).multiplyScalar(Math.cos(th)).addScaledVector(up, Math.sin(th));
+      // How much sun the ground in the picture gets.
+      let lit = 0;
+      for (const k of [0.94, 0.75, 0.55]) {
+        const b = d * Math.cos(rho * k), hit = b - Math.sqrt(Math.max(0, w.b.size ** 2 - (d * Math.sin(rho * k)) ** 2));
+        vE.copy(P).multiplyScalar(Math.cos(rho * k) * hit).addScaledVector(up, Math.sin(rho * k) * hit).addScaledVector(P, -d);
+        lit += Math.min(0.5, Math.max(0, vE.dot(sun) / w.b.size)) / 1.5;
+      }
+      score += lit * 1.6 - Math.abs(c.roll) * 0.12;
+    } else {
+      out.setFromSphericalCoords(1, c.pol, c.az).negate();
+      score -= Math.abs(c.pol - 1.25) * 0.5;
+    }
+    const face = -out.dot(sun), along = out.dot(h);
+    score += 1.1 * THREE.MathUtils.smoothstep(face, -0.35, 0.4) - 1.1 * Math.max(0, face - 0.6); // (sun from the side: it shows the shape)
+    score -= 1.3 * Math.max(0, Math.abs(Math.abs(along) - 0.42) - 0.15) + (Math.abs(out.y) > 0.75 ? 1 : 0);
+    return score;
+  }
+  function stepShip(game, s, now, dt, p) {
+    const r = dmg.get(s.id), w = nearWorld(p), h = heads.get(s.id) || UP, look = vLook;
+    const len = r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1);
+    const free = Math.min(H, ui0.panelTop || H) / H; // (how much of the height the panel leaves)
+    watch.dist = Math.max(len * 1.35, (len * 0.95) / (2 * Math.tan(THREE.MathUtils.degToRad(NARROW / 2)) * Math.min(W / H, 1.05) * (W < H ? 0.92 : 0.62) * Math.min(1, free + 0.25)));
+    if (!watch.sized) { watch.sized = true; orbit.goalDist = watch.dist; if (watch.cut) { orbit.dist = watch.dist; orbit.goalDist = null; } }
+    if (watch.free) return;
+    const wid = w ? w.b.id : -1, dir = new THREE.Vector3();
+    watch.wait -= dt;
+    if (watch.wait <= 0 || !watch.pick || watch.pick.w !== wid) {
+      watch.wait = 1.5;
+      let best = null, bs = -Infinity;
+      if (w) for (let i = -4; i <= 4; i++) for (const off of [-0.17, -0.09, -0.02]) { const c = { roll: i * 0.33, off, w: wid }, k = shot(c, p, h, w, dir); if (k > bs) { bs = k; best = c; } }
+      else for (let i = 0; i < 16; i++) for (const pol of [1.0, 1.25, 1.5]) { const c = { az: (i / 16) * Math.PI * 2, pol, w: wid }, k = shot(c, p, h, null, dir); if (k > bs) { bs = k; best = c; } }
+      if (!watch.pick || watch.pick.w !== wid || bs > shot(watch.pick, p, h, w, dir) + 0.3) watch.pick = best;
+    }
+    shot(watch.pick, p, h, w, look);
+    const az = Math.atan2(-look.x, -look.z), pol = Math.acos(THREE.MathUtils.clamp(-look.y, -1, 1));
+    let da = (az - orbit.az) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+    // (quickly on arrival, then so slowly that a change of angle reads as a camera move)
+    watch.age = (watch.age || 0) + dt;
+    const k = watch.cut ? 1 : 1 - Math.exp(-dt * (watch.age < 2.5 ? 2.6 : 0.7));
+    watch.cut = false;
+    orbit.az += da * k; orbit.pol += (pol - orbit.pol) * k;
+  }
   function stepWatch(game, me, now, dt, livePos) {
     const s = game.ships.find((x) => x.id === watch.id);
+    if (s && watch.view) { stepShip(game, s, now, dt, livePos(s, new THREE.Vector3())); return; }
     if (!s || s.owner !== me) {
       if (!watch.gone && watch.t === 0) { orbit.ship = null; watch.gone = dmg.wrecks.find((w) => w.id === watch.id) || { p: orbit.target.clone() }; }
       watch.t += dt;
-      if (watch.t > 4) { const n = fightOf(game, me, now); if (n !== null) watchFight(n); else watch = null; }
+      if (watch.t > 4) { const n = watch.view ? null : fightOf(game, me, now); if (n !== null) watchFight(n); else watch = null; }
       return;
     }
     const f = fights.get(s.id), r = dmg.get(s.id);
@@ -1201,7 +1314,7 @@ export function createView(canvas, plot, opts = {}) {
       const p = T ? livePos(T, tmp3) : tmp3.set(f.x, f.y, f.z);
       if (!watch.foe) watch.foe = p.clone(); else watch.foe.lerp(p, 1 - Math.exp(-dt * 1.2));
     }
-    if (watch.dist === null) { watch.dist = (r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1)) * 2.4 + 0.3; orbit.goalDist = watch.dist; }
+    if (watch.dist === null) { watch.dist = (r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1)) * 3.4 + 0.4; orbit.goalDist = watch.dist; }
     if (watch.free || !watch.foe) return;
     // Behind the ship, a little above and to one side, so the enemy sits above it on screen.
     const d = tmp2.copy(watch.foe).sub(orbit.target);
@@ -1257,7 +1370,9 @@ export function createView(canvas, plot, opts = {}) {
     sph.setFromVector3(cam.clone().sub(orbit.target));
     orbit.az = sph.theta; orbit.pol = sph.phi; orbit.dist = sph.radius;
   }
-  function followShip(id, zoom = false) { watch = null; orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
+  function followShip(id, zoom = false) {
+    if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
+    watch = null; orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
   const following = () => orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) { orbit.goalDist = null; orbit.dist = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist); }
   function zoomToward(x, y, factor) {
@@ -1297,5 +1412,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }
