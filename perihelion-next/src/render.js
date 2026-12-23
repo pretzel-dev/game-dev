@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, inDust, starOf } from './sim.js';
+import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -1034,7 +1034,7 @@ export function createView(canvas, plot, opts = {}) {
         }
         if (best) label(text, best.x, best.y - 8, color, alpha, 9);
       };
-      const sight = RULES.cold * worldSight(b, game) * (inDust(game, p) ? starOf(game).dust : 1);
+      const sight = RULES.cold * worldSight(b, game) * worldVeil(game, b, p);
       ringOn(p.x, p.y, p.z, sight, INK, 0.3, [1, 5]); named(sight, 'Sensors', INK, 0.55);
       // Picking a sensor array to build: how far the world would see with it.
       if (ui.armed === 'build:array' || (ui.struct || '').startsWith('array')) {

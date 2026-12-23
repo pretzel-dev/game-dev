@@ -668,6 +668,26 @@ for (const k of SCENARIO_KEYS) {
   run(old, 5);
   ok(S.starOf(old) === S.SYSTEMS.yellow, 'an old save has a yellow star');
 }
+// Research that only one kind of system has.
+{
+  const keys = (g) => S.TECH_KEYS.flatMap((l) => S.tiersOf(g, l).flat().map((o) => o.key));
+  const mk = (system) => { const g = S.createGame({ seed: 3, players: two, empty: true, system }); g.credits[0] = 1e5; return g; };
+  const y = mk('yellow'), r = mk('red'), d = mk('dust');
+  ok(S.TECH_KEYS.every((l) => S.tiersOf(y, l) === S.TECH[l].tiers), 'a yellow star has the usual research');
+  ok(keys(r).length === keys(y).length + 2 && keys(d).length === keys(y).length + 2, 'red and young systems have two more choices');
+  ok(!S.research(y, 0, 'weapons', 'hardened') && !S.research(d, 0, 'weapons', 'hardened') && S.research(r, 0, 'weapons', 'hardened'), 'hardened seekers are for the red dwarf');
+  ok(!S.research(r, 0, 'weapons', 'guided'), 'and stand in place of guided slugs');
+  const T = { id: -5, owner: 1, at: null, x: 0, y: 0, z: 0 };
+  r.time = r.flare.t0 + 1;
+  ok(S.unguided(r, T, 0) && S.unguided(r, T, 1), 'no torpedo finds a ship in a flare');
+  r.tech[0].picks.hardened = true;
+  ok(!S.unguided(r, T, 0) && S.unguided(r, T, 1), 'but hardened ones do');
+  ok(S.sightOf(r, T) < 1, 'a flare cuts sight'); r.tech[1].picks.filters = true; ok(S.sightOf(r, T) === 1, 'filters give it back');
+  const l = d.lanes[0], q = { id: -6, owner: 1, at: null, x: (l.r0 + l.r1) / 2, y: 0, z: 0 }, was = S.showsOf(d, q);
+  ok(S.sightOf(d, q) < 1 && S.worldVeil(d, { owner: 1 }, q) < 1, 'dust cuts sight');
+  d.tech[1].picks.radar = true; ok(S.sightOf(d, q) === 1 && S.worldVeil(d, { owner: 1 }, q) === 1, 'dust radar gives it back');
+  d.tech[1].picks.baffles = true; ok(S.showsOf(d, q) < was, 'baffles hide a ship better');
+}
 // Red dwarf: flares are forecast, cut sight and torpedo guidance in open space, and leave ships in orbit alone.
 {
   const g = S.createGame({ seed: 3, players: two, empty: true, system: 'red' });

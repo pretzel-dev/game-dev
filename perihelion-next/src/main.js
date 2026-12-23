@@ -553,7 +553,7 @@ function stripHTML() {
         h += `<div class="seg">${modes.map((m) => `<button class="${ui.amode === m ? 'on' : ''}" data-a="amode" data-v="${m}" title="${esc(HINT[m])}">${MODE_NAME[m]}</button>`).join('')}</div><div class="row g4">`;
         const full = Math.min(...ships.map((x) => x.st.dv)), tank = Math.min(...ships.map((x) => x.dv));
         for (const r of icptFor(ships, T)) h += tile('chase', r.key, L(icon(r.key), ROUTE_NAME[r.key]), r.reach ? `${mmss(Math.round(r.time / 5) * 5)} · <b class="${r.dv > tank ? 'bad' : ''}">${Math.round((r.dv / Math.max(0.01, full)) * 20) * 5}%</b>` : '? · ?', `wide ${r.reach && r.dv > tank ? 'no' : ''} ${ui.sentKey === `${T.id}:${r.key}` ? 'on' : ''}`);
-        if (ships.some((x) => x.torps > 0)) h += tile('salvo', T.id, L(icon('salvo'), 'Salvo'), '', `wide ${ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: T.id }) <= RULES.torpRange) && !S.unguided(game, T) ? '' : 'no'}`);
+        if (ships.some((x) => x.torps > 0)) h += tile('salvo', T.id, L(icon('salvo'), 'Salvo'), '', `wide ${ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: T.id }) <= RULES.torpRange) && !S.unguided(game, T, me) ? '' : 'no'}`);
         h += '</div>';
       } else ui.targetShip = null;
     } else {
@@ -712,7 +712,7 @@ function clickStrip(a, v) {
       break;
     }
     case 'strike': order({ type: 'strike', body: +v, profile: 'hard' }); ui.target = null; ui.routes = null; break;
-    case 'salvo': if (!S.unguided(game, S.shipById(game, +v)) && ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: +v }) <= RULES.torpRange)) { act({ t: 'salvo', ids, ship: +v }); sfx('confirm'); } else sfx('deny'); break;
+    case 'salvo': if (!S.unguided(game, S.shipById(game, +v), me) && ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: +v }) <= RULES.torpRange)) { act({ t: 'salvo', ids, ship: +v }); sfx('confirm'); } else sfx('deny'); break;
     case 'torps': act({ t: 'stance', ids, st: { torpsFree: !ships.every((s) => s.torpsFree) } }); sfx('tap'); break;
     case 'fire': act({ t: 'stance', ids, st: { fireFree: !ships.every((s) => s.fireFree) } }); sfx('tap'); break;
     case 'evade': act({ t: 'stance', ids, st: { evade: !ships.every((s) => s.evade) } }); sfx('tap'); break;
@@ -819,16 +819,16 @@ function sheetHTML() {
   const state = (line, i, o) => (tech.picks[o.key] ? 'done' : pr && pr.key === o.key ? 'now' : i < tech[line] || (pr && pr.line === line && i === tech[line]) ? 'skip' : i === tech[line] ? (game.credits[me] < TECH_COST[i] ? 'open poor' : 'open') : 'lock');
   for (const line of TECH_KEYS) {
     h += `<div class="tr"><div class="tn">${icon(line)}<span>${TECH[line].name}</span></div>`;
-    TECH[line].tiers.forEach((t, i) => {
+    S.tiersOf(game, line).forEach((t, i) => {
       h += `<div class="tc">${t.map((o) => `<button class="nd ${state(line, i, o)} ${o.mega ? 'mega' : ''} ${ui.techSel === `${line}:${o.key}` ? 'sel' : ''}" data-a="node" data-v="${line}:${o.key}">${o.mega ? S.megaName(game, me, o.key) : o.name}</button>`).join('')}</div>`;
     });
     h += '</div>';
   }
   h += '</div>';
+  if (ui.techSel) { const [l, k] = ui.techSel.split(':'); if (!S.tiersOf(game, l).some((t) => t.some((o) => o.key === k))) ui.techSel = null; } // (from a match in another kind of system)
   if (!ui.techSel) { const l0 = TECH_KEYS.find((l) => tech[l] < TECH[l].tiers.length) || TECH_KEYS[0]; ui.techSel = `${l0}:${TECH[l0].tiers[Math.min(tech[l0], TECH[l0].tiers.length - 1)][0].key}`; }
   if (ui.techSel) {
-    const [line, key] = ui.techSel.split(':'), i = TECH[line].tiers.findIndex((t) => t.some((o) => o.key === key)), o = S.techOption(key), st = state(line, i, o).split(' ')[0];
-    const fork = TECH[line].tiers[i].length > 1;
+    const [line, key] = ui.techSel.split(':'), i = S.tiersOf(game, line).findIndex((t) => t.some((o) => o.key === key)), o = S.techOption(key), st = state(line, i, o).split(' ')[0];
     const right = st === 'done' ? 'Done' : st === 'now' ? mmss(Math.ceil(pr.left / sp / 5) * 5) : st === 'skip' ? 'Not chosen' : st === 'lock' ? 'Later' : `<button class="tile ${S.cantResearch(game, me, line, key) ? 'no' : 'go'}" data-a="research" data-v="${line}:${key}"><em>Research</em><small>${TECH_COST[i]}</small></button>`;
     h += `<div class="td"><div class="what"><b>${o.mega ? S.megaName(game, me, key) : o.name}</b><span>${o.mega ? `Unlocks a megaproject. ${S.MEGA[key].text}` : o.text}</span></div><span class="num">${right}</span></div>`;
   }
@@ -1011,7 +1011,7 @@ function refreshUI() {
   const tech = game.tech[me];
   const rnd = $('rnd');
   rnd.querySelector('.bar').style.width = tech.project ? `${(1 - tech.project.left / tech.project.total) * 100}%` : '0';
-  rnd.classList.toggle('idle', !tech.project && TECH_KEYS.some((l) => tech[l] < TECH[l].tiers.length && TECH[l].tiers[tech[l]].some((o) => !S.cantResearch(game, me, l, o.key))));
+  rnd.classList.toggle('idle', !tech.project && TECH_KEYS.some((l) => tech[l] < TECH[l].tiers.length && S.tiersOf(game, l)[tech[l]].some((o) => !S.cantResearch(game, me, l, o.key))));
   $('warp').textContent = `${warp}×`;
   $('warp').hidden = mode !== 'solo';
   $('fight').hidden = ui.fight == null && view.watching == null;
