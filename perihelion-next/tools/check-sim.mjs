@@ -2,6 +2,7 @@
 // multiplayer snapshots, scenarios and one whole AI match. Run: npm run check
 import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
+import { pack, unpack } from '../src/save.js';
 import { SCENARIOS, SCENARIO_KEYS } from '../src/scenarios.js';
 
 let failed = 0;
@@ -526,6 +527,23 @@ for (const k of SCENARIO_KEYS) {
   ok(g.stats.every((st) => st.built >= 1 && st.captured >= 1), 'both AI admirals build ships and take worlds');
   ok(g.stats[0].lost + g.stats[1].lost >= 1, 'and they fight');
   ok(g.ships.every((x) => Number.isFinite(x.x) && Number.isFinite(x.vx)), 'no ship ends up nowhere');
+}
+{
+  // Saving: a match put away as text and brought back is the same match, and plays on exactly as the original would.
+  const players = [{ faction: 'concord', ai: 'normal' }, { faction: 'boreal', ai: 'hard' }];
+  const g = S.createGame({ seed: 5, players });
+  const ais = players.map((p, i) => createAI(g, i, p.ai, 5));
+  for (let i = 0; i < 900; i++) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+  const text = pack(g, ais, players), back = unpack(text);
+  ok(back && back.ais.length === 2 && back.ais[1].known.size === ais[1].known.size && back.game.eco[1] === g.eco[1], 'a saved match comes back with its AIs');
+  ok(pack(back.game, back.ais, players).replace(/"at":\d+/, '') === text.replace(/"at":\d+/, ''), 'and saves again as the same text');
+  S.prepare(g); // (loading restarts the dice from the clock)
+  for (let i = 0; i < 120; i++) { S.step(g, 1); S.step(back.game, 1); }
+  const where = (x) => JSON.stringify(x.ships.map((s) => [s.id, s.x, s.z, s.hull, s.dv]));
+  ok(where(g) === where(back.game) && g.credits.join() === back.game.credits.join(), 'and plays on the same as the original');
+  for (let i = 0; i < 200; i++) { S.step(back.game, 1); for (const a of back.ais) stepAI(back.game, a, 1); }
+  ok(unpack('{"v":0}') === null && unpack('nonsense') === null, 'an unreadable save is refused');
+  ok(text.length < 1.5e6, `a save fits in the browser (${(text.length / 1024).toFixed(0)} KB)`);
 }
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);

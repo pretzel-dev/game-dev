@@ -14,6 +14,7 @@ import { NEUTRAL, RULES, CLASSES, BUILDABLE, FACTIONS, FACTION_KEYS, TECH, TECH_
 import { createAI, stepAI, LEVELS, LEVEL_KEYS } from './ai.js';
 import { createView, playerColors, AMBER, INK, HOSTILE, NEUTRAL_COLOR, FACTION_COLORS } from './render.js';
 import { hostRoom, joinRoom, MAX_SEATS, cleanName } from './net.js';
+import * as saved from './save.js';
 import { SCENARIOS, SCENARIO_KEYS } from './scenarios.js';
 import { STEPS, firstTarget } from './tutorial.js';
 
@@ -87,6 +88,8 @@ window.addEventListener('resize', () => view.resize());
 // ---- State --------------------------------------------------------------------
 let tut = null; // the guided first game, while it runs
 let game = null, ais = [], me = 0, mode = 'demo'; // demo | solo | host | guest
+let keepOld = false; // the tutorial never replaces a saved game
+let seats = [], saveT = 0; // who is playing, and seconds since the last save
 let paused = false, warp = 1, room = null, scn = null, ended = false, netFx = [], lastSnap = 0, notesT = 0;
 const ui = { me: 0, sel: new Set(), selBody: null, target: null, targetShip: null, routes: null, routeKey: null, paths: new Map(), colors: [], fx: [], dev: false, plot: null, warp: 1, dragging: false, build: false, amode: 'match', plotMode: false };
 const inGame = () => mode === 'solo' || mode === 'host' || mode === 'guest';
@@ -101,7 +104,10 @@ function start(g, opts = {}) {
   mode = opts.mode || 'solo';
   scn = opts.scn || null;
   ais = [];
-  (opts.players || []).forEach((p, i) => { if (p.ai && mode !== 'guest') ais.push(createAI(game, i, p.ai, game.seed)); });
+  saveT = 0; keepOld = !!opts.tutorial && saved.has();
+  seats = opts.players || [];
+  if (opts.ais) ais = opts.ais;
+  else (opts.players || []).forEach((p, i) => { if (p.ai && mode !== 'guest') ais.push(createAI(game, i, p.ai, game.seed)); });
   ended = false; paused = false; warp = opts.warp || 1; netFx = [];
   ui.me = me; ui.dev = mode === 'demo' || (prefs.dev && mode === 'solo');
   ui.colors = playerColors(game);
@@ -344,7 +350,7 @@ const stat = (label, value, cls = '', attr = '') => `<span class="st ${cls}" ${a
 let auGame = null, auU = 278;
 const AU_KM = 1.496e8, SEC = 86400 / S.DAY; // real seconds in a game second
 function au() {
-  if (auGame !== game) { auGame = game; const b = game.bodies.find((x) => x.parent === null && x.kind === 'planet' && x.a && x.period); auU = b ? b.a * ((365 * S.DAY) / b.period) ** (2 / 3) : 278; }
+  if (auGame !== game) { auGame = game; const b = game.bodies.find((x) => x.parent === null && x.kind === 'planet' && x.r && x.period); auU = b ? b.r * ((365 * S.DAY) / b.period) ** (2 / 3) : 278; }
   return auU;
 }
 const kms = (v) => (v * AU_KM) / au() / SEC;
@@ -1038,13 +1044,15 @@ const seg = (a, list, cur, lab = (x) => x) => `<div class="seg">${list.map((x) =
 
 function titleNav() {
   const day = S.dailySeed().key.slice(5);
-  $('nav').innerHTML = `<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
+  const old = saved.load();
+  $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 function setupPanel(daily = false) {
   showPanel(`${head(daily ? 'Daily system' : 'New game')}<p class="lbl">Side</p>${factionOpts(prefs.faction)}`
     + `<p class="lbl">Rivals</p>${seg('rivals', [1, 2], prefs.rivals)}<p class="lbl">AI</p>${seg('level', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}`
     + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}`)
+    + (saved.has() ? '<p class="hint">Replaces your saved game</p>' : '')
     + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Start</button>`);
   panel.dataset.screen = daily ? 'daily' : 'setup';
 }
@@ -1057,6 +1065,17 @@ function launch(seed, daily = false) {
   start(S.createGame({ seed, players, winBy: daily ? 'capital' : winBy() }), { players, mode: 'solo' });
   game.daily = daily ? S.dailySeed().key : null;
 }
+/** Solo matches (not the tutorial or a scenario) are saved as you play, and picked up from the title. */
+const canSave = () => mode === 'solo' && live() && !game.over && !scn && !keepOld && (!tut || tut.free);
+function saveGame() { saveT = 0; if (canSave()) saved.store(game, ais, seats); }
+function resumeSaved() {
+  const s = saved.load();
+  if (!s) { titleNav(); return; }
+  start(s.game, { players: s.players, ais: s.ais, mode: 'solo' });
+  pauseMenu(); // (opens paused: you may have been away a while)
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+window.addEventListener('pagehide', saveGame);
 function scenariosPanel() {
   showPanel(`${head('Scenarios')}<div class="opts">${SCENARIO_KEYS.map((k) => `<button class="opt" data-a="scenario" data-v="${k}"><i class="sw" style="background:${prefs.done[k] ? AMBER : 'var(--dim)'}"></i><div><b>${SCENARIOS[k].name}</b><span>${SCENARIOS[k].text}</span></div><span class="mark" style="visibility:${prefs.done[k] ? 'visible' : 'hidden'}">${icon('check')}</span></button>`).join('')}</div>`);
 }
@@ -1142,6 +1161,7 @@ async function shareReport() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function endPanel(won, why) {
+  if (mode === 'solo' && !scn && !keepOld) { saved.clear(); titleNav(); }
   ended = true; endWon = won; endWhy = why || '';
   $('strip').hidden = true; $('sheet').hidden = true; $('hud').hidden = true; $('date').hidden = true; $('brief').hidden = true; if (tut) endTutorial(true);
   sfx(won ? 'won' : 'defeat');
@@ -1186,8 +1206,9 @@ function endPanel(won, why) {
 }
 function pauseMenu() {
   if (!live()) return;
+  saveGame();
   if (mode === 'solo') paused = true;
-  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
+  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
   panel.dataset.screen = 'pause';
   refreshUI();
 }
@@ -1217,7 +1238,7 @@ function hostGame() {
     cmd: (i, cmd) => { if (mode === 'host' && !paused) apply(i, cmd); },
     error: (t) => { closeRoom(); mpPanel(t); },
     left: () => {},
-    rejoin: (i) => room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i }),
+    rejoin: (i) => room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i, winBy: game.winBy }),
   }, prefs.faction);
   lobbyPanel();
 }
@@ -1281,7 +1302,8 @@ function clickPanel(a, v) {
     case 'titleMP': closeRoom(); mode = 'demo'; hidePanel(); break;
     case 'resume': paused = false; hidePanel(); break;
     case 'again': if (scn) startScenario(scn.key); else if (mode === 'solo') launch(game.daily ? S.dailySeed().seed : (Math.random() * 1e9) | 0, !!game.daily); else { closeRoom(); demo(); } break;
-    case 'quit': closeRoom(); hidePanel(); demo(); break;
+    case 'continue': resumeSaved(); break;
+    case 'quit': saveGame(); closeRoom(); hidePanel(); demo(); titleNav(); break;
     case 'sound': prefs.sound = !prefs.sound; save(); audio.setEnabled(prefs.sound); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'text': prefs.ui = prefs.ui === 1 ? 1.15 : prefs.ui > 1 ? 0.9 : 1; save(); document.documentElement.style.setProperty('--ui-mult', prefs.ui); titleNav(); break;
     case 'gfx': prefs.gfx = prefs.gfx === 'low' ? 'high' : 'low'; save(); view.setQuality(gfx()); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
@@ -1480,6 +1502,7 @@ function frame(nowMs) {
   else if (!hold) {
     gdt = dt * (mode === 'solo' || mode === 'demo' ? warp : 1);
     if (!game.over) { S.step(game, gdt); if (!tut || tut.free) for (const a of ais) stepAI(game, a, gdt); }
+    if ((saveT += dt) > 15) saveGame();
   }
   ui.fx = game.fx.splice(0);
   if (ui.pendingFx) { ui.fx = ui.fx.concat(ui.pendingFx); ui.pendingFx = null; }
