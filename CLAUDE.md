@@ -314,6 +314,14 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (`setStationModules`) are not drawn in this game. The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
+- The film (end screen): the war played back on a flat map in about 40
+  seconds. `src/film.js` records it from the sim into `game.film` (plain JSON,
+  about 60-130 KB; ship places every 20 s, plus moments caught in `note()`; it
+  must never touch `game.rand`). `src/filmview.js` draws it from the time
+  alone, so scrubbing works, and records the video. A new kind of event worth
+  seeing again goes in `filmNote` and in the painter's captions. Guests get the
+  film once, as its own message (a string), after `game.over` (`filmFor`); never put it in
+  `snapshot()`. `game.noFilm` turns recording off (tests).
 - Win option `winBy: 'ark'`: the Ark is built at any capital (not only gas
   giants: that would favour the Holds), held for a count everyone sees.
 
