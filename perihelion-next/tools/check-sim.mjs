@@ -2,7 +2,9 @@
 // multiplayer snapshots, scenarios and one whole AI match. Run: npm run check
 import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
+import { pack, unpack } from '../src/save.js';
 import { SCENARIOS, SCENARIO_KEYS } from '../src/scenarios.js';
+import { filmFor, ownersAt } from '../src/film.js';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { failed++; console.log('FAIL', msg); } };
@@ -526,6 +528,110 @@ for (const k of SCENARIO_KEYS) {
   ok(g.stats.every((st) => st.built >= 1 && st.captured >= 1), 'both AI admirals build ships and take worlds');
   ok(g.stats[0].lost + g.stats[1].lost >= 1, 'and they fight');
   ok(g.ships.every((x) => Number.isFinite(x.x) && Number.isFinite(x.vx)), 'no ship ends up nowhere');
+}
+{
+  // Saving: a match put away as text and brought back is the same match, and plays on exactly as the original would.
+  const players = [{ faction: 'concord', ai: 'normal' }, { faction: 'boreal', ai: 'hard' }];
+  const g = S.createGame({ seed: 5, players });
+  const ais = players.map((p, i) => createAI(g, i, p.ai, 5));
+  for (let i = 0; i < 900; i++) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+  const text = pack(g, ais, players), back = unpack(text);
+  ok(back && back.ais.length === 2 && back.ais[1].known.size === ais[1].known.size && back.game.eco[1] === g.eco[1], 'a saved match comes back with its AIs');
+  ok(pack(back.game, back.ais, players).replace(/"at":\d+/, '') === text.replace(/"at":\d+/, ''), 'and saves again as the same text');
+  S.prepare(g); // (loading restarts the dice from the clock)
+  for (let i = 0; i < 120; i++) { S.step(g, 1); S.step(back.game, 1); }
+  const where = (x) => JSON.stringify(x.ships.map((s) => [s.id, s.x, s.z, s.hull, s.dv]));
+  ok(where(g) === where(back.game) && g.credits.join() === back.game.credits.join(), 'and plays on the same as the original');
+  for (let i = 0; i < 200; i++) { S.step(back.game, 1); for (const a of back.ais) stepAI(back.game, a, 1); }
+  ok(unpack('{"v":0}') === null && unpack('nonsense') === null, 'an unreadable save is refused');
+  ok(text.length < 1.5e6, `a save fits in the browser (${(text.length / 1024).toFixed(0)} KB)`);
+}
+{
+  // Specialities: one of two at each promotion, kept for good, and felt in the ship's numbers.
+  const g = S.createGame({ seed: 12, players: two });
+  const s = S.spawnShip(g, 0, 'frigate', g.homes[0]);
+  ok(S.perkChoice(s) === null && !S.choosePerk(g, 0, s.id, 'helm'), 'a new crew has nothing to choose');
+  s.xp = 20;
+  ok(!S.choosePerk(g, 1, s.id, 'helm') && !S.choosePerk(g, 0, s.id, 'engineer'), 'only the owner chooses, and in order');
+  const dv0 = s.st.dv;
+  ok(S.choosePerk(g, 0, s.id, 'helm') && s.st.dodge < 1 && !S.choosePerk(g, 0, s.id, 'marksman'), 'one of the first two');
+  ok(S.choosePerk(g, 0, s.id, 'navigator') && s.st.dv > dv0 * 1.2 && S.perkChoice(s) === null, 'then one of the next two, and no more until the next rank');
+  // Refits: at a yard, one at a time, the new one in place of the old.
+  g.credits[0] = 5000;
+  const hull0 = s.st.hull, cost = S.refitCost(g, s);
+  ok(S.refit(g, 0, s.id, 'plating') && g.credits[0] === 5000 - cost && !S.refit(g, 0, s.id, 'coils'), 'a refit is paid for and takes the ship');
+  run(g, S.REFIT_TIME + 2);
+  ok(s.mod === 'plating' && s.st.hull === Math.round(hull0 * 1.3) && s.st.dodge < 1, 'the plating is on and the crew kept its speciality');
+  const c0 = g.credits[0];
+  S.refit(g, 0, s.id, 'coils');
+  s.ready = 0; S.setOrder(g, 0, [s.id], { type: 'orbit', body: g.bodies.find((b) => b.parent === g.homes[0].id).id, profile: 'cruise' }); run(g, 1);
+  ok(!s.refit && s.mod === 'plating' && g.credits[0] > c0 - 10, 'leaving calls a refit off and pays it back');
+  const tender = S.spawnShip(g, 0, 'tender', g.homes[0]);
+  ok(S.cantRefit(g, tender, 'coils') === 'Not for this ship', 'a tender takes no guns');
+  // A guest sees the same ship.
+  const g2 = S.createGame({ seed: 12, players: two, mp: true });
+  S.applySnapshot(g2, JSON.parse(JSON.stringify(S.snapshot(g, 0))), 0);
+  const s2 = S.shipById(g2, s.id);
+  ok(s2 && s2.mod === 'plating' && s2.st.hull === s.st.hull && s2.st.dodge === s.st.dodge, 'a guest has the same numbers for a refitted ship');
+}
+{
+  // Aiming: going for the reactor stops a ship sooner and leaves more of it than going for the hull.
+  const duel = (aim) => {
+    let alive = 0, out = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const g = S.createGame({ seed: 30 + seed, players: two, empty: true }); g.noEvents = true;
+      const z = g.belt.r + 20;
+      const a = free(g, 0, 'battleship', 0, z), b = free(g, 1, 'battleship', 4, z);
+      a.st.hull = a.hull = 9999; b.fireFree = false; a.torpsFree = false;
+      S.setStance(g, 0, [a.id], { aim });
+      for (let i = 0; i < 90 && !b.dead; i++) S.step(g, 1);
+      if (!b.dead) alive++;
+      if (b.out.reactor > 0) out++;
+    }
+    return { alive, out };
+  };
+  const hull = duel('hull'), core = duel('reactor');
+  ok(core.out > hull.out * 1.5 && core.alive >= hull.alive, `aiming at the reactor stops ships (${core.out} against ${hull.out} of 40) and spares them (${core.alive} against ${hull.alive})`);
+}
+// The film: it records the match, stays small, survives saving, changes nothing, and guests get it only at the end.
+{
+  const players = [{ faction: 'boreal', ai: 'normal' }, { faction: 'holds', ai: 'normal' }];
+  const play = (noFilm) => {
+    const g = S.createGame({ seed: 101, players });
+    if (noFilm) g.noFilm = true;
+    const ais = players.map((p, i) => createAI(g, i, p.ai, 101));
+    while (!g.over && g.time < 2000) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+    return g;
+  };
+  const g = play(false), plain = play(true), f = g.film;
+  const state = ({ film, noFilm, ...rest }) => JSON.stringify(rest);
+  ok(!plain.film && state(g) === state(plain) && g.rand() === plain.rand(), 'a match goes the same with and without the film');
+  ok(f.frames.length > 95 && f.frames.length < 105 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
+  ok(f.moments.filter((m) => m.k === 'take').length === g.stats.reduce((n, s) => n + s.captured, 0), 'every world taken is in the film');
+  ok(f.moments.some((m) => m.k === 'lost'), 'ships lost are in the film');
+  ok(ownersAt(f, g.time).every((o, i) => o === g.bodies[i].owner), 'the film ends with the worlds as they are');
+  ok(JSON.stringify(ownersAt(f, 0)) === JSON.stringify(f.own0), 'and starts as they were');
+  ok(f.frames.every(([, fly, orbit]) => fly.length % 3 === 0 && orbit.length % 2 === 0 && [...fly, ...orbit].every(Number.isInteger)), 'ship places are whole numbers');
+  const size = JSON.stringify(f).length, rate = (size / g.time) * 5400;
+  ok(rate < 250e3, `90 minutes of film would be under 250 KB (${Math.round(rate / 1000)} KB)`);
+  ok(JSON.stringify(JSON.parse(JSON.stringify(f))) === JSON.stringify(f), 'the film survives saving');
+  // A loaded game goes on recording where it stopped.
+  const { rand, ...saved } = g, back = JSON.parse(JSON.stringify(saved));
+  S.prepare(back);
+  const b = back.bodies.find((x) => x.owner === 1 && !x.home), n = back.film.own.length;
+  S.capture(back, b, 0); run(back, 25);
+  ok(back.film.own.length >= n + 3 && ownersAt(back.film, back.time)[b.id] === back.bodies[b.id].owner && back.film.frames.length > f.frames.length, 'a loaded game goes on with its film');
+  ok(!('film' in S.snapshot(g, 1)) && filmFor(g) === null, 'no film for a guest while the match runs');
+  S.capture(g, g.homes[0], 1); S.step(g, 1);
+  ok(g.over && !('film' in S.snapshot(g, 1)) && filmFor(g) === f, 'the film goes out on its own once the match is over');
+}
+{
+  // A very long match: older frames are thinned, the film still covers all of it.
+  const g = S.createGame({ seed: 5, players: two });
+  g.noEvents = true;
+  run(g, 9000);
+  const f = g.film;
+  ok(f.frames.length <= 360 && f.every === 40 && f.frames[0][0] === 0 && f.frames[f.frames.length - 1][0] > 8950, `a long film is thinned (${f.frames.length} frames)`);
 }
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);

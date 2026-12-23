@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NOISE } from './glsl.js';
+import { NOISE, GROUND_DETAIL } from './glsl.js';
+import { fineRelief } from './planets.js';
 import { SHADOW_GLSL, addShadowUniforms } from './shadow.js';
 import { rng } from '../sim.js';
 
@@ -86,6 +87,7 @@ export function rockMaterial(opts = {}) {
   const tumble = !!opts.tumble;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = opts.uT || { value: 0 };
+    sh.uniforms.uRelief = fineRelief;
     addShadowUniforms(sh.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -112,6 +114,8 @@ export function rockMaterial(opts = {}) {
         varying vec3 vObj; varying vec3 vRx; varying vec3 vRy; varying vec3 vRz; varying vec3 vShW;
         ${SHADOW_GLSL}
         ${NOISE}
+        ${GROUND_DETAIL}
+        uniform float uRelief;
         float rockH(vec3 p) { return fbm(p, 3) + abs(snoise(p * 0.5)) * 0.5; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -123,6 +127,17 @@ export function rockMaterial(opts = {}) {
           vec3 gv = vRx * g.x + vRy * g.y + vRz * g.z;
           normal = normalize(normal - (gv - dot(gv, normal) * normal) * 0.22);
           diffuseColor.rgb *= 0.85 + h0 * 0.3;
+          ${tumble ? '' : `// Close up, the same fine ground as worlds have.
+          float near = groundNear(length(vViewPosition));
+          if (near > 0.0) {
+            float b0 = groundBumps(vObj);
+            diffuseColor.rgb *= 1.0 + b0 * 0.6 * near;
+            if (uRelief > 0.5) {
+              vec3 gf = (vec3(groundBumps(vObj + vec3(0.0022, 0.0, 0.0)), groundBumps(vObj + vec3(0.0, 0.0022, 0.0)), groundBumps(vObj + vec3(0.0, 0.0, 0.0022))) - b0) / 0.0022;
+              vec3 fv = vRx * gf.x + vRy * gf.y + vRz * gf.z;
+              normal = normalize(normal - (fv - dot(fv, normal) * normal) * 0.03 / (1.0 + length(gf) * 0.04) * near);
+            }
+          }`}
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { float shd = sunShadow(vShW, 0.002); reflectedLight.directDiffuse *= shd; reflectedLight.directSpecular *= shd; }`);

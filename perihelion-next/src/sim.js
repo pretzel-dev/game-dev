@@ -7,6 +7,7 @@
 // side; battles happen wherever ships meet and are decided by range, closing
 // speed, torpedoes against point defence and who saw whom first.
 import { PLANET_NAMES, MOON_NAMES, STATION_NAMES, ROCK_NAMES, SHIP_NAMES } from './names.js';
+import { record, filmNote } from './film.js';
 
 export const NEUTRAL = -1;
 export const DT = 0.2; // the sim advances in fixed steps of this many seconds
@@ -69,6 +70,28 @@ export const CLASSES = {
   freighter: { name: 'Freighter', cost: 0, time: 0, hull: 55, armour: 0, accel: 0.03, dv: 1e6, size: 1.3, sig: 1.3, sensor: 0.5, rails: [], pdc: 0, tubes: 0, mag: 0, power: 0, civil: true },
 };
 export const BUILDABLE = ['corvette', 'frigate', 'escort', 'battleship', 'tender'];
+
+// Each promotion gives the crew one of two specialities, for as long as the ship is yours.
+export const PERKS = [
+  [{ key: 'marksman', name: 'Marksman', text: 'Rails hit 20% more often.' }, { key: 'helm', name: 'Helm', text: '20% harder to hit.' }],
+  [{ key: 'engineer', name: 'Engineer', text: 'Repairs in flight. Systems come back twice as fast.' }, { key: 'navigator', name: 'Navigator', text: '25% more fuel.' }],
+  [{ key: 'loader', name: 'Loader', text: 'Rails fire 25% faster.' }, { key: 'marines', name: 'Marines', text: 'Boards twice as fast, and wins more often.' }],
+];
+// Refits: one module a ship, fitted at one of your yards. A new one replaces the old.
+export const REFITS = {
+  plating: { name: 'Plating', text: '30% more hull, 10% less thrust.' },
+  coils: { name: 'Heavy rails', text: 'Rails do 30% more damage.', rails: true },
+  rack: { name: 'Torpedoes', text: 'Two more tubes, six more torpedoes.', war: true },
+  mounts: { name: 'Flak guns', text: 'Three more point defence guns.' },
+  tanks: { name: 'Fuel tanks', text: '40% more fuel.' },
+  baffles: { name: 'Baffles', text: '40% harder to see.' },
+};
+export const REFIT_KEYS = Object.keys(REFITS);
+export const REFIT_COST = 0.6; // of what the ship cost
+export const REFIT_TIME = 64;
+/** What the rails go for: the hull, or one system (fewer hits and less damage, but far more likely to knock it out). */
+export const AIMS = ['hull', 'drive', 'weapons', 'reactor'];
+export const AIM = { hit: 0.85, dmg: 0.7, sys: 2.2 };
 
 /** Switches for trying out rule variations (tools/tune.mjs sets them; the shipped values are these defaults). */
 export const TUNE = {
@@ -193,6 +216,7 @@ export function note(game, e) {
   e.t = game.time;
   game.events.push(e);
   if (game.events.length > 240) game.events.splice(0, 60);
+  filmNote(game, e);
 }
 /** Things to draw and hear (shots, hits, explosions). The view drains this list. */
 function fx(game, e) {
@@ -659,15 +683,74 @@ const inciting = (game, owner, b) => { const a = agentIn(game, owner, b); return
 const skimming = (game, b) => game.agents.find((a) => a.body === b.id && a.op === 'steal' && a.at <= game.time && a.owner !== b.owner) || null;
 /** The chance a boarding takes a ship that can still fight: bigger, more seasoned boarders against a smaller, weaker, damaged ship. */
 export function boardChance(s, boarders) {
-  const A = boarders.reduce((n, T) => n + T.st.size * (1 + 0.3 * rankOf(T)), 0);
-  const D = s.st.size * (1 + 0.3 * rankOf(s)) * (0.3 + 0.7 * Math.max(0, s.hull / s.st.hull)) * (crippled(s) || s.out.weapons > 0 ? 0.5 : 1);
+  const A = boarders.reduce((n, T) => n + T.st.size * (1 + 0.3 * rankOf(T)) * T.st.marines, 0);
+  const D = s.st.size * (1 + 0.3 * rankOf(s)) * s.st.marines * (0.3 + 0.7 * Math.max(0, s.hull / s.st.hull)) * (crippled(s) || s.out.weapons > 0 ? 0.5 : 1);
   return clamp(A / (A + D) - 0.25, 0.05, 0.85);
 }
 export const rankOf = (s) => ((s.xp || 0) >= 40 ? 3 : (s.xp || 0) >= 18 ? 2 : (s.xp || 0) >= 6 ? 1 : 0);
 function gainXp(game, s, n) {
   const was = rankOf(s);
   s.xp = (s.xp || 0) + n;
-  if (rankOf(s) > was) note(game, { type: 'promoted', owner: s.owner, ship: s.id, rank: rankOf(s) });
+  if (rankOf(s) > was && !s.st.civil) note(game, { type: 'promoted', owner: s.owner, ship: s.id, rank: rankOf(s) });
+}
+
+/** The two specialities a ship may choose between now, or null. */
+export const perkChoice = (s) => (s.st.civil || s.derelict || (s.perks || []).length >= rankOf(s) ? null : PERKS[(s.perks || []).length]);
+export const hasPerk = (s, key) => !!s.perks && s.perks.includes(key);
+export function choosePerk(game, owner, id, key) {
+  const s = shipById(game, id), c = s && s.owner === owner && perkChoice(s);
+  if (!c || !c.some((p) => p.key === key)) return false;
+  s.perks = [...(s.perks || []), key];
+  setStats(game, s);
+  return true;
+}
+export const refitCost = (game, s) => Math.round((shipCost(game, s.owner, s.cls) * REFIT_COST) / 10) * 10;
+export function cantRefit(game, s, key) {
+  const R = REFITS[key], b = s.at !== null ? game.bodies[s.at] : null;
+  if (!R || s.st.civil || s.owner < 0) return 'Unknown';
+  if ((R.rails && !CLASSES[s.cls].rails.length) || (R.war && !CLASSES[s.cls].power)) return 'Not for this ship';
+  if (!b || b.owner !== s.owner || !has(b, 'yard')) return 'Needs a yard';
+  if (s.refit) return 'Refitting';
+  if (s.mod === key) return 'Fitted';
+  if (game.credits[s.owner] < refitCost(game, s)) return 'Not enough credits';
+  return null;
+}
+export function refit(game, owner, id, key) {
+  const s = shipById(game, id);
+  if (!s || s.owner !== owner || cantRefit(game, s, key)) return false;
+  const cost = refitCost(game, s);
+  game.credits[owner] -= cost;
+  s.refit = { key, left: REFIT_TIME, total: REFIT_TIME, cost };
+  return true;
+}
+function stepRefit(game, s, dt) {
+  const b = s.at !== null ? game.bodies[s.at] : null;
+  // Leaving, or losing the yard, calls the work off and pays it back.
+  if (!b || b.owner !== s.owner || !has(b, 'yard')) { if (s.owner >= 0) game.credits[s.owner] += s.refit.cost; s.refit = null; return; }
+  s.refit.left -= dt;
+  if (s.refit.left > 0) return;
+  s.mod = s.refit.key; s.refit = null;
+  setStats(game, s);
+  note(game, { type: 'refitted', owner: s.owner, ship: s.id, key: s.mod, at: b.id });
+}
+/** A ship's numbers: its class for its power, then its crew's specialities and its refit. */
+function setStats(game, s) {
+  const st = statsFor(game, s.owner, s.cls), P = (k) => hasPerk(s, k), M = s.mod;
+  if (P('marksman')) st.railHit *= 1.2;
+  if (P('helm')) st.dodge = 0.8;
+  if (P('engineer')) st.mend = 1;
+  if (P('navigator')) st.dv *= 1.25;
+  if (P('loader')) st.cool = 0.8;
+  if (P('marines')) st.marines = 2;
+  if (M === 'plating') { st.hull = Math.round(st.hull * 1.3); st.accel *= 0.9; }
+  if (M === 'coils') st.rails = st.rails.map((d) => d * 1.3);
+  if (M === 'rack') { st.tubes += 2; st.mag += 6; }
+  if (M === 'mounts') st.pdc += 3;
+  if (M === 'tanks') st.dv *= 1.4;
+  if (M === 'baffles') st.sig *= 0.6;
+  s.st = st;
+  s.hull = Math.min(s.hull, st.hull); s.dv = Math.min(s.dv, st.dv); s.torps = Math.min(s.torps, st.mag);
+  return st;
 }
 
 // ---- Ships --------------------------------------------------------------------------
@@ -686,10 +769,11 @@ export function statsFor(game, owner, cls) {
     rails: C.rails.map((d) => d * (F.rail || 1)), railHit: K('guided') ? 1.25 : 1, railRange: RULES.railRange * (K('firecon') ? 1.25 : 1),
     pdc: C.pdc, flak: K('flak') ? 2 : 1, tubes: C.tubes, mag: Math.round(C.mag * (small && K('wolfpack') ? 1.5 : 1)), reload: small && K('wolfpack') ? 0.7 : 1,
     swarm: K('swarm'), jam: K('jammers'), power: C.power, stores: C.stores || 0, civil: !!C.civil,
+    dodge: 1, cool: 1, mend: 0, marines: 1,
   };
 }
 function refreshStats(game, owner) {
-  for (const s of game.ships) if (s.owner === owner) s.st = statsFor(game, owner, s.cls);
+  for (const s of game.ships) if (s.owner === owner) setStats(game, s);
 }
 function shipName(game, owner) {
   const list = SHIP_NAMES[game.factions[owner]] || SHIP_NAMES.concord;
@@ -813,6 +897,7 @@ export function setStance(game, owner, ids, st) {
     if ('torpsFree' in st) s.torpsFree = !!st.torpsFree;
     if ('fireFree' in st) s.fireFree = !!st.fireFree;
     if ('evade' in st) s.evade = !!st.evade;
+    if ('aim' in st) s.aim = AIMS.includes(st.aim) ? st.aim : 'hull';
     if ('shape' in st) s.shape = ['wedge', 'column', 'loose'].includes(st.shape) ? st.shape : 'wedge'; // (each fleet keeps its own formation)
   }
   return true;
@@ -1241,23 +1326,24 @@ function detect(game) {
 
 // ---- Battle ---------------------------------------------------------------------------
 
-function hurt(game, s, dmg, by) {
-  const d = Math.max(1, dmg * 0.4, dmg - s.st.armour); // armour stops most of a light hit, never all of it
+function hurt(game, s, dmg, by, shooter = null, aim = 'hull') {
+  const at = aim !== 'hull';
+  const d = Math.max(1, dmg * 0.4, dmg - s.st.armour) * (at ? AIM.dmg : 1); // armour stops most of a light hit, never all of it
   s.hull -= d;
-  s.lit = game.time + 3;
-  // A solid hit can knock a system out.
-  if (game.rand() < clamp((d / s.st.hull) * 1.3, 0, 0.8)) {
+  s.lit = game.time + 3; s.hurtT = game.time;
+  // A solid hit can knock a system out: any of them, or the one it was aimed at.
+  if (game.rand() < clamp((d / s.st.hull) * 1.3 * (at ? AIM.sys : 1), 0, 0.8)) {
     const keys = ['drive', 'reactor', 'weapons', 'sensors'];
-    const k = keys[Math.floor(game.rand() * 4)];
+    const any = keys[Math.floor(game.rand() * 4)], k = at ? aim : any;
     if (s.out[k] <= 0) note(game, { type: 'system', owner: s.owner, ship: s.id, sys: k });
     s.out[k] = s.hull < s.st.hull * 0.25 ? 1e9 : RULES.selfRepair;
   }
-  if (s.hull <= 0) destroy(game, s, by);
+  if (s.hull <= 0) { if (shooter && !s.dead && !s.st.civil) shooter.kills = (shooter.kills || 0) + 1; destroy(game, s, by); }
 }
 function destroy(game, s, by) {
   if (s.dead) return;
   s.dead = true;
-  fx(game, { type: 'boom', x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, size: s.st.size, owner: s.owner });
+  fx(game, { type: 'boom', x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, size: s.st.size, owner: s.owner, id: s.id });
   note(game, { type: s.st.civil ? 'raided' : 'lost', owner: s.owner, by, ship: s.id, name: s.name, cls: s.cls, x: s.x, y: s.y, z: s.z });
   if (s.st.civil) { tally(game, by, 'raided'); freeHauler(game, s); } else { tally(game, s.owner, 'lost'); tally(game, by, 'killed'); }
 }
@@ -1279,7 +1365,7 @@ function launchTorps(game, s, target) {
       ship: target.ship ?? null, body: target.body ?? null, dv: jam && game.rand() < 0.3 ? 0 : RULES.torp.dv, born: game.time, swarm: s.st.swarm, from: s.id, burn: 1,
     });
   }
-  fx(game, { type: 'launch', x: s.x, y: s.y, z: s.z, n: k, owner: s.owner });
+  fx(game, { type: 'launch', x: s.x, y: s.y, z: s.z, n: k, owner: s.owner, f: s.id });
   note(game, { type: 'salvo', owner: s.owner, ship: s.id, n: k, to: target.ship != null ? shipById(game, target.ship)?.owner ?? null : target.body != null ? game.bodies[target.body].owner : null });
   return true;
 }
@@ -1306,8 +1392,9 @@ function stepTorps(game, dt) {
       m.dead = true;
       const rel = Math.sqrt(w2);
       const dmg = R.dmg * clamp((rel / 3) ** 2, 0.25, 3.5); // a slow torpedo barely scratches; a fast one guts a ship
-      fx(game, { type: 'torpHit', x: tx, y: ty, z: tz, owner: m.owner });
-      if (T) { hurt(game, T, dmg, m.owner); const sh = shipById(game, m.from); if (sh && sh.owner === m.owner) gainXp(game, sh, 2.5); }
+      const sh = shipById(game, m.from);
+      fx(game, { type: 'torpHit', x: tx, y: ty, z: tz, owner: m.owner, f: m.from, g: T ? T.id : undefined });
+      if (T) { hurt(game, T, dmg, m.owner, sh && sh.owner === m.owner ? sh : null); if (sh && sh.owner === m.owner) gainXp(game, sh, 2.5); }
       else hitBattery(game, game.bodies[m.body], dmg, m.owner);
       continue;
     }
@@ -1362,17 +1449,18 @@ function batteryHates(game, b, s) {
   return !s.st.civil && (s.at === b.id || (s.order && s.order.body === b.id) || s.hitWorld === b.id);
 }
 /** One rail shot: the chance falls with range and crossing speed; the damage grows with closing speed. */
-function railShot(game, from, fromV, T, dmg, hitMul, range, owner, evade, fixed = 0) {
+function railShot(game, from, fromV, T, dmg, hitMul, range, owner, evade, fixed = 0, shooter = null) {
   const rx = T.x - from.x, ry = T.y - from.y, rz = T.z - from.z, d = Math.hypot(rx, ry, rz) || 1e-6;
   const wx = T.vx - fromV.x, wy = T.vy - fromV.y, wz = T.vz - fromV.z;
   const rate = (rx * wx + ry * wy + rz * wz) / d; // range rate: negative when closing
   const lat = Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - rate * rate)) / d;
-  let p = 0.75 * (1 - (0.6 * d) / range) * T.st.size * hitMul * (1 - 0.06 * rankOf(T)) / (1 + lat * 6);
+  const aim = (shooter && shooter.aim) || 'hull';
+  let p = 0.75 * (1 - (0.6 * d) / range) * T.st.size * hitMul * T.st.dodge * (aim === 'hull' ? 1 : AIM.hit) * (1 - 0.06 * rankOf(T)) / (1 + lat * 6);
   if (T.evade && !crippled(T)) p *= 0.5;
   if (evade) p *= 0.7;
   const hit = game.rand() < clamp(p, 0.03, 0.95);
-  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner });
-  if (hit) hurt(game, T, dmg * (fixed || clamp(0.5 + (Math.max(0, -rate) / 1.6) ** 2, 0.5, 5)), owner);
+  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner, f: shooter ? shooter.id : undefined, g: T.id, d: Math.round(dmg) });
+  if (hit) hurt(game, T, dmg * (fixed || clamp(0.5 + (Math.max(0, -rate) / 1.6) ** 2, 0.5, 5)), owner, shooter, aim);
   return hit;
 }
 function combat(game, dt) {
@@ -1394,8 +1482,8 @@ function combat(game, dt) {
         const use = Math.min(guns, 2); guns -= use;
         if (game.rand() < 1 - Math.exp(-use * st.flak * (1.7 / (1 + rel / 6)) * (m.swarm ? 0.5 : 1) * dt)) {
           m.dead = true;
-          fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: s.x, fy: s.y, fz: s.z, owner: s.owner });
-        } else if (game.rand() < 0.5) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: m.x, ty: m.y, tz: m.z, owner: s.owner });
+          fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: s.x, fy: s.y, fz: s.z, owner: s.owner, f: s.id });
+        } else if (game.rand() < 0.5) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: m.x, ty: m.y, tz: m.z, owner: s.owner, f: s.id });
         s.lit = t + 2;
       }
       if (guns > 0 && s.fireFree && weaponsUp) {
@@ -1406,8 +1494,9 @@ function combat(game, dt) {
           if (d > RULES.pdcRange * 0.6) continue;
           T.hull -= Math.max(0, guns * 0.6 - T.st.armour * 0.1) * dt; // armour shrugs off most of it
           T.lit = t + 3;
-          if (T.hull <= 0) destroy(game, T, s.owner);
-          if (game.rand() < 0.3) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: T.x, ty: T.y, tz: T.z, owner: s.owner });
+          T.hurtT = t;
+          if (T.hull <= 0) { s.kills = (s.kills || 0) + 1; destroy(game, T, s.owner); }
+          if (game.rand() < 0.3) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: T.x, ty: T.y, tz: T.z, owner: s.owner, f: s.id, g: T.id });
           s.lit = t + 2;
           break;
         }
@@ -1438,9 +1527,9 @@ function combat(game, dt) {
       if (d < st.railRange) {
         for (let i = 0; i < st.rails.length; i++) {
           if (s.cd[i] > t || best.dead) continue;
-          s.cd[i] = t + RULES.railCool * (0.9 + game.rand() * 0.2);
+          s.cd[i] = t + RULES.railCool * st.cool * (0.9 + game.rand() * 0.2);
           s.lit = t + 3;
-          if (railShot(game, s, { x: s.vx, y: s.vy, z: s.vz }, best, st.rails[i], st.railHit * (1 + 0.08 * rankOf(s)) * (s.out.sensors > 0 ? 0.5 : 1), st.railRange, s.owner, s.evade)) gainXp(game, s, best.st.civil ? 0.3 : 1);
+          if (railShot(game, s, { x: s.vx, y: s.vy, z: s.vz }, best, st.rails[i], st.railHit * (1 + 0.08 * rankOf(s)) * (s.out.sensors > 0 ? 0.5 : 1), st.railRange, s.owner, s.evade, 0, s)) gainXp(game, s, best.st.civil ? 0.3 : 1);
         }
       }
       if (s.torpsFree && !best.dead && best.st.power > 0 && best.seen[s.owner] === 2 && d < RULES.torpRange && st.tubes) launchTorps(game, s, { ship: best.id });
@@ -1452,9 +1541,9 @@ function combat(game, dt) {
       const rate = (rx * (v.x - s.vx) + ry * (v.y - s.vy) + rz * (v.z - s.vz)) / d;
       for (let i = 0; i < st.rails.length; i++) {
         if (s.cd[i] > t) continue;
-        s.cd[i] = t + RULES.railCool * (0.9 + game.rand() * 0.2);
+        s.cd[i] = t + RULES.railCool * st.cool * (0.9 + game.rand() * 0.2);
         s.lit = t + 3; s.hitWorld = bat.id;
-        fx(game, { type: 'rail', x: s.x, y: s.y, z: s.z, tx: p.x, ty: p.y, tz: p.z, hit: true, owner: s.owner });
+        fx(game, { type: 'rail', x: s.x, y: s.y, z: s.z, tx: p.x, ty: p.y, tz: p.z, hit: true, owner: s.owner, f: s.id, d: Math.round(st.rails[i]) });
         hitBattery(game, bat, st.rails[i] * clamp(1 + (Math.max(0, -rate) / 1.6) ** 2, 1, 5), s.owner); // a battery can't dodge
       }
       if (s.torpsFree && st.tubes && bat.bhp > 60) launchTorps(game, s, { body: bat.id });
@@ -1617,8 +1706,10 @@ function stepShips(game, dt) {
   const G = wells(game, game.time);
   const lookup = (id) => shipById(game, id);
   for (const s of game.ships) {
+    if (s.refit) stepRefit(game, s, dt);
+    if (s.st.mend && s.hull < s.st.hull && game.time > (s.hurtT || 0) + 10) s.hull = Math.min(s.st.hull, s.hull + RULES.repair * 0.33 * dt);
     // Damage control.
-    for (const k in s.out) if (s.out[k] > 0 && s.out[k] < 1e8) { s.out[k] -= dt; if (s.out[k] <= 0) { s.out[k] = 0; note(game, { type: 'repaired', owner: s.owner, ship: s.id, sys: k }); } }
+    for (const k in s.out) if (s.out[k] > 0 && s.out[k] < 1e8) { s.out[k] -= dt * (s.st.mend ? 2 : 1); if (s.out[k] <= 0) { s.out[k] = 0; note(game, { type: 'repaired', owner: s.owner, ship: s.id, sys: k }); } }
     if (s.at !== null) {
       s.ph += parkRate(game.bodies[s.at]) * dt;
       ride(game, s, game.time + dt);
@@ -1688,7 +1779,7 @@ function stepShips(game, dt) {
     if (!near.length || s.derelict && !takeable) { s.board = Math.max(0, s.board - dt); continue; }
     const by = near[0].owner;
     if (s.boardBy !== by) { s.boardBy = by; s.board = 0; }
-    s.board += dt;
+    s.board += dt * Math.max(...near.map((T) => T.st.marines));
     if (s.board < (s.st.civil ? B.freighter : B.warship)) continue;
     if (s.st.civil) {
       game.credits[by] += s.cargo; tally(game, by, 'raided');
@@ -1706,7 +1797,7 @@ function stepShips(game, dt) {
     note(game, { type: 'boarded', owner: by, from: s.owner, ship: s.id, name: s.name });
     tally(game, s.owner, 'lost');
     if (s.derelict) { s.derelict = false; s.beacon = false; s.xp = Math.max(s.xp || 0, 18); s.name = shipName(game, by); }
-    s.owner = by; s.st = statsFor(game, by, s.cls); s.order = null; s.board = 0;
+    s.owner = by; s.perks = []; s.refit = null; s.aim = 'hull'; setStats(game, s); s.order = null; s.board = 0;
     for (const k in s.out) if (s.out[k] > 30) s.out[k] = 30;
     s.seen = s.seen.map(() => 0);
   }
@@ -1745,13 +1836,14 @@ export function prepare(game) {
   game.homes = Array.from({ length: game.players }, (_, o) => game.bodies.find((b) => b.home && b.owner === o) || null);
   game.bp = []; game.bv = [];
   place(game);
-  for (const s of game.ships) if (!s.st) s.st = statsFor(game, s.owner, s.cls);
+  for (const s of game.ships) if (!s.st) setStats(game, s);
 }
 function place(game) {
   for (const b of game.bodies) { game.bp[b.id] = posAt(game, b, game.time); game.bv[b.id] = velAt(game, b, game.time); }
   game.placedAt = game.time;
 }
 function tick(game) {
+  if (!game.film) record(game, true);
   if (game.placedAt !== game.time) place(game); // (the end of the last step already placed them, unless something moved the clock)
   stepShips(game, DT);
   stepTorps(game, DT);
@@ -1771,8 +1863,10 @@ function tick(game) {
     const of = (f) => Array.from({ length: game.players }, (_, o) => Math.round(f(o) * 10) / 10);
     game.series.push({ t: Math.round(game.time), pow: of((o) => game.ships.reduce((n, x) => n + (x.owner === o ? strength(x) : 0), 0)), worlds: of((o) => game.bodies.filter((b) => b.owner === o).length), inc: of((o) => incomeBreakdown(game, o).total) });
     if (game.series.length > 600) game.series.splice(0, 1);
+    record(game);
   }
   stepEvents(game);
+  if (game.over) record(game, true);
 }
 
 // ---- Megaprojects -------------------------------------------------------------------------
@@ -1933,8 +2027,8 @@ export function snapshot(game, owner) {
       const mine = s.owner === owner, id2 = s.seen[owner] === 2;
       return {
         id: s.id, owner: s.owner, cls: id2 ? s.cls : null, name: id2 ? s.name : null, x: r2(s.x), y: r2(s.y), z: r2(s.z), vx: r2(s.vx), vy: r2(s.vy), vz: r2(s.vz),
-        tx: s.tx, ty: s.ty, tz: s.tz, burn: s.burn, at: s.at, ph: s.ph, hull: id2 ? r2(s.hull) : 0, derelict: !!s.derelict, cargo: s.owner < 0 ? s.cargo : undefined, xp: id2 ? s.xp || 0 : 0, dest: id2 && !mine && s.order && s.order.body != null && (knows(game, owner, 'signals') || megaOf(game, owner, 'ansible')) ? s.order.body : null, out: id2 ? s.out : null, seen: s.seen[owner], phase: s.phase,
-        ...(mine ? { cargo: s.cargo, src: s.src, dv: r2(s.dv), torps: s.torps, stores: s.stores, order: s.order, ready: s.ready, pend: s.pending ? (s.pending.o.body ?? -1) : undefined, grp: s.grp, torpsFree: s.torpsFree, fireFree: s.fireFree, evade: s.evade, shape: s.shape, board: s.board, tau: s.tau } : {}),
+        tx: s.tx, ty: s.ty, tz: s.tz, burn: s.burn, at: s.at, ph: s.ph, hull: id2 ? r2(s.hull) : 0, derelict: !!s.derelict, cargo: s.owner < 0 ? s.cargo : undefined, xp: id2 ? s.xp || 0 : 0, mod: id2 ? s.mod || null : null, perks: id2 ? s.perks || [] : [], kills: id2 ? s.kills || 0 : 0, dest: id2 && !mine && s.order && s.order.body != null && (knows(game, owner, 'signals') || megaOf(game, owner, 'ansible')) ? s.order.body : null, out: id2 ? s.out : null, seen: s.seen[owner], phase: s.phase,
+        ...(mine ? { cargo: s.cargo, src: s.src, dv: r2(s.dv), torps: s.torps, stores: s.stores, order: s.order, ready: s.ready, pend: s.pending ? (s.pending.o.body ?? -1) : undefined, grp: s.grp, torpsFree: s.torpsFree, fireFree: s.fireFree, evade: s.evade, aim: s.aim, refit: s.refit || null, shape: s.shape, board: s.board, tau: s.tau } : {}),
       };
     }),
     torps: game.torps.map((m) => ({ id: m.id, owner: m.owner, x: r2(m.x), y: r2(m.y), z: r2(m.z), vx: r2(m.vx), vy: r2(m.vy), vz: r2(m.vz), burn: m.burn })),
@@ -1954,7 +2048,7 @@ export function applySnapshot(game, snap, owner) {
     if (!ss.out) s.out = { drive: 0, reactor: 0, weapons: 0, sensors: 0 };
     s.seen = Array(game.players).fill(0); s.seen[owner] = ss.seen; s.seen[s.owner] = 2;
     s.cls = ss.cls || 'frigate'; s.unknown = !ss.cls;
-    s.st = statsFor(game, s.owner, s.cls);
+    setStats(game, s);
     return s;
   });
   game.torps = snap.torps;

@@ -9,7 +9,7 @@ import { LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 export const MEGA_LOOK = { fuelnet: 'ringyard', strike: 'massdriver', ansible: 'array', spire: 'college', blackout: 'citadel', ark: 'ark' };
 let ghostMat = null;
 /** The hologram that shows the stages still to come. */
-function ghost(uT) {
+export function ghost(uT) {
   return ghostMat || (ghostMat = new THREE.ShaderMaterial({
     uniforms: { uT },
     vertexShader: `${LD_VERT_PARS}

@@ -66,6 +66,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #date .day i { position: absolute; inset: 0 auto 0 0; background: var(--dim); }
 
 /* ---- Notices ------------------------------------------------------------------ */
+#fight { position: fixed; top: calc(var(--safe-t) + 4.9rem); right: 0.6rem; height: 2.2rem; padding: 0 0.7rem 0 0.6rem; display: flex; align-items: center; gap: 0.45rem; background: var(--raised); box-shadow: var(--raised-edge); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+#fight[hidden] { display: none; }
+#fight .ic { width: 0.95rem; height: 0.95rem; }
+#fight.on { background: var(--picked); box-shadow: var(--picked-edge); color: #000; }
 #feed { position: fixed; top: calc(var(--safe-t) + 3.6rem); left: 0.6rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; pointer-events: none; }
 .note { pointer-events: auto; display: flex; align-items: center; gap: 0.5rem; height: 1.9rem; padding: 0 0.7rem 0 0; background: rgba(0, 0, 0, 0.82); box-shadow: inset 0 1.5px 0 var(--c, var(--ink)); color: var(--c, var(--ink)); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .note .ic { width: 1.9rem; height: 1.9rem; padding: 0.42rem; background: var(--c, var(--ink)); color: #000; stroke-width: 1.6; }
@@ -170,6 +174,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* Settings: a joined row with one lit. */
 .seg { display: flex; background: rgba(0, 0, 0, 0.45); box-shadow: var(--well); padding: 2px; gap: 2px; }
 .seg button { flex: 1; padding: 0.5rem 0; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.segl { display: flex; align-items: center; gap: 0.6rem; }
+.segl > i { font-style: normal; color: var(--dim); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.segl .seg { flex: 1; }
+.segl .row { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+.chip .new { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; background: var(--ink); }
 .seg button.on { color: #000; background: var(--picked); box-shadow: var(--picked-edge); }
 
 /* The bar under the panel: numbers, or what the picked button does. */
@@ -255,6 +264,15 @@ input:focus { box-shadow: inset 0 0 0 1px var(--ink); }
 .prose p { margin: 0 0 0.7rem; }
 .prose b { color: var(--ink); font-weight: 700; }
 .prose .k { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.5rem 0.6rem; align-items: start; margin-bottom: 0.9rem; }
+.film { display: flex; flex-direction: column; gap: 0.35rem; }
+.film canvas { position: static; width: 100%; }
+.film .fmap { aspect-ratio: 1; outline: 1px solid var(--faint); outline-offset: -1px; cursor: pointer; }
+.fbar { display: flex; align-items: stretch; gap: 0.35rem; }
+.film .fband { flex: 1; min-width: 0; width: 0; height: 2.85rem; touch-action: none; cursor: ew-resize; outline: none; }
+.film .fband:focus-visible { box-shadow: 0 0 0 1px var(--ink); }
+.fbtn { width: 3.4rem; height: 2.85rem; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: var(--raised); box-shadow: var(--raised-edge); }
+.fbtn span { font-size: 0.68rem; font-weight: 600; }
+.fbtn:active { background: var(--picked); box-shadow: var(--picked-edge); color: #000; }
 .tally { display: grid; grid-template-columns: 1fr auto auto auto; gap: 0.35rem 1rem; font-size: 0.8rem; align-items: center; }
 .tally span { color: var(--dim); font-size: 0.84rem; }
 .tally b { font-family: var(--mono); font-weight: 400; font-size: 0.82rem; text-align: right; }
@@ -281,11 +299,13 @@ input:focus { box-shadow: inset 0 0 0 1px var(--ink); }
   #strip, #sheet { left: 0; right: 0; margin: 0 auto; width: 34rem; bottom: 1rem; padding-bottom: 0.8rem; }
   #hud { left: 0; right: 0; margin: 0 auto; max-width: 40rem; }
   #feed { left: max(0.6rem, calc(50% - 20rem)); }
-  #date, #brief { right: max(0.6rem, calc(50% - 20rem)); }
+  #date, #brief, #fight { right: max(0.6rem, calc(50% - 20rem)); }
   /* The title, setup, lobby and pause screens: a centred column too. */
   .screen { align-items: center; }
   .screen > * { width: 100%; max-width: 30rem; }
   .mast { text-align: center; }
   nav { max-width: 22rem; }
   #panel > :first-child { margin-top: auto; } #panel > :last-child { margin-bottom: auto; } /* (centred, and still scrolls when tall) */
+  #panel > .film { max-width: 44rem; }
+  .film .fmap { aspect-ratio: auto; height: min(56vh, 34rem); }
 }

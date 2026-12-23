@@ -310,10 +310,45 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   outline sheets to pick a direction before building; the owner liked the
   Holds "Lantern" (a cage of mismatched modules round a spine), found thin
   blades too thin and squat bricks too squat, and did not like radiator-wing
-  Republic ships. Still kit-built: probes. Station add-on modules
-  (`setStationModules`) are not drawn in this game. The owner wants ships and
+  Republic ships. Still kit-built: probes and what is built on stations
+  (`MODULES` in `gfx/structures.js`; the old `setStationModules` is not used). The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
+- Saves (`src/save.js`): solo only, one slot. `pack` drops what `prepare(game)`
+  rebuilds; anything new on `game` is saved unless it is in `DERIVED`. Raise
+  `SAVE_V` when an old save would no longer play.
+- Ship numbers come from `setStats(game, s)` (class, faction, research, crew
+  skills, module), never `statsFor` directly. Crew skills are `PERKS`, modules
+  `REFITS`, what rails go for `AIMS`.
+- The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
+  the view directly must call `endWatch()` first. Hull damage and wreckage are
+  `gfx/damage.js` and the hull shader (damage rides in the instance colour's
+  whole part, `vDmg`: the shader has no spare attribute).
+- The film (end screen): the war played back on a flat map in about 40
+  seconds. `src/film.js` records it from the sim into `game.film` (plain JSON,
+  about 60-130 KB; ship places every 20 s, plus moments caught in `note()`; it
+  must never touch `game.rand`). `src/filmview.js` draws it from the time
+  alone, so scrubbing works, and records the video. A new kind of event worth
+  seeing again goes in `filmNote` and in the painter's captions. Guests get the
+  film once, as its own message (a string), after `game.over` (`filmFor`); never put it in
+  `snapshot()`. `game.noFilm` turns recording off (tests).
+- The owner once had visible buildings removed because they looked bad: they
+  stay only while they look really good. What made them good was the ground:
+  the same fine relief close up on worlds, rocks and worked ground
+  (`GROUND_DETAIL` in `gfx/glsl.js`), smooth coasts, sites wholly on dry land,
+  bare earth where a living world is dug, decks where there is no ground.
+  Photograph any new one close up on a living world, a moon, an asteroid and a
+  gas giant before merging.
+- Buildings (`gfx/structures.js`, ported from the first game; `render.js` only
+  calls `createWorks`): a new structure type needs an entry in `SITES` (on the
+  ground), `ORBITS` (round the world) or `MODULES` (on a truss off a station's
+  end), and in `TYPES`, which gives each type its own spot. Traits show through
+  `TRAIT_WORKS`. Meshes are made one a frame when the camera is near, freed
+  after `KEEP` seconds away, and keyed by type and level, never by object
+  (snapshots replace `b.structures`). Work in progress is solid as far as it
+  has got (draw range) and a hologram for the rest. Works in orbit stand still
+  at angles chosen to miss rings, megaprojects and parked ships. Sun shadows
+  (`gfx/shadow.js`) run only close to a world with works on it.
 - Win option `winBy: 'ark'`: the Ark is built at any capital (not only gas
   giants: that would favour the Holds), held for a count everyone sees.
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
+import { NOISE, GROUND_DETAIL, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 import { rng } from '../sim.js';
 import { SHADOW_GLSL, addShadowUniforms } from './shadow.js';
 import { whenModel, sized } from './models.js';
@@ -902,6 +902,8 @@ export function shipGeometries() {
   return ships;
 }
 
+/** How much skylight reaches the side of a hull away from the sun (1 is ordinary; the fight camera asks for more). */
+export const fill = { value: 1 };
 /** Hull material: PBR plating lit by the sun and the sky, with tags for paint and lights. */
 /** A white texel: the ground texture for buildings on worlds that have none. */
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -910,44 +912,71 @@ white.needsUpdate = true;
  * The hull material. `groundTex` (a world's baked surface map) is what a
  * building's earthworks on that world are painted with.
  */
-export function hullMaterial(uT, groundTex = null, bakeTex = null) {
+export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false) {
   const pl = platingTex();
   const mat = new THREE.MeshStandardMaterial({ color: '#d4d8de', map: pl, roughnessMap: pl, metalness: 0.35, roughness: 0.62, emissive: '#06070a' });
   // A Blender-made model brings a shade map (`gnd.xy` on it): red is how open
   // each spot is to the sky (dark in joints and recesses), green its weathering.
   if (bakeTex) mat.defines = { ...mat.defines, BAKED: '' };
+  // A piece of a broken ship: cut across the hull (`iGround`: from, to along its length, and how hot the cut still is).
+  if (wreck) { mat.defines = { ...mat.defines, WRECK: '' }; mat.side = THREE.DoubleSide; }
+  mat.userData.bake = bakeTex;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tBake = { value: bakeTex };
     sh.uniforms.uT = uT;
-    sh.uniforms.uPxK = hullPx;
+    sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill;
     sh.uniforms.tGround = { value: groundTex || white };
     sh.uniforms.uGroundTex = { value: groundTex ? 1 : 0 };
+    sh.uniforms.uGroundR = { value: groundTex ? groundTex.userData.R || 1 : 1 };
+    sh.uniforms.uBare = { value: groundTex && groundTex.userData.bare ? 1 : 0 };
     addShadowUniforms(sh.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float kind; attribute float tint; attribute vec3 iPaint; attribute float iSun; attribute float iSeed; attribute float iHull; attribute float iLit; attribute vec3 iGround; attribute vec3 gnd;
         varying vec3 vGnd;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying vec3 vGround;
-        uniform float uPxK; varying float vPx; varying vec3 vLocal; varying vec3 vShW;`)
+        uniform float uPxK; varying float vPx; varying vec3 vLocal; varying vec3 vShW; varying float vDmg;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLocal = position;
-        vKind = kind; vTint = tint; vPaint = iPaint; vSun = iSun; vSeed = iSeed; vHull = iHull; vLit = iLit; vGround = iGround; vGnd = gnd;`)
+        vKind = kind; vTint = tint; vPaint = iPaint; vSun = iSun; vSeed = iSeed; vLit = iLit; vGround = iGround; vGnd = gnd;
+        // (whole numbers of iHull are damage in tenths; what is left is the hull's grey)
+        vDmg = floor(iHull + 0.001) * 0.1; vHull = iHull - floor(iHull + 0.001);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         // How big the whole vessel is on screen, in pixels.
         vPx = uPxK * length((modelMatrix * instanceMatrix)[0].xyz) * 0.6 / max(-mvPosition.z, 1e-3);
         vShW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uT;
+        uniform float uT; uniform float uFill;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying float vPx; varying vec3 vLocal; varying vec3 vGround;
         varying vec3 vGnd; uniform sampler2D tGround; uniform float uGroundTex;
-        varying vec3 vShW;
+        varying vec3 vShW; varying float vDmg; float gHot = 0.0;
+        ${NOISE}
+        ${GROUND_DETAIL}
+        uniform float uGroundR, uBare; vec3 gGp; float gFine;
         #ifdef BAKED
         uniform sampler2D tBake;
         #endif
         ${SHADOW_GLSL}
         float isK(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (gFine > 0.0) {
+          // Its relief, from how the height changes across the screen.
+          float gh = groundBumps(gGp) * 0.012;
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+          float det = dot(px, r1);
+          vec3 grd = sign(det) * (dFdx(gh) * r1 + dFdy(gh) * r2);
+          normal = normalize(max(abs(det), 1e-12) * normal - clamp(grd / max(abs(det), 1e-12), -0.45, 0.45) * max(abs(det), 1e-12));
+        }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+        #ifdef WRECK
+        {
+          float jag = snoise(vec3(vLocal.xy * 14.0, vSeed * 9.0)) * 0.05 + snoise(vec3(vLocal.xy * 45.0, vSeed * 3.0)) * 0.02;
+          float a = vLocal.z + jag - vGround.x, b = vGround.y - vLocal.z - jag;
+          if (a < 0.0 || b < 0.0) discard;
+          gHot = exp(-min(a, b) * 22.0) * vGround.z;
+        }
+        #endif
         // Radiators and solar cells aren't armour plate: no plating pattern.
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, isK(8.0) + isK(9.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), isK(10.0));`)
@@ -983,8 +1012,34 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null) {
           // the shade at the foot of the structures standing on it.
           vec3 gmap = (uGroundTex > 0.5 ? pow(texture2D(tGround, vGnd.xy).rgb, vec3(2.2)) : vec3(1.0)) * vGnd.z;
           float mot = (sin(vLocal.x * 9.0 + vLocal.z * 3.1) + sin(vLocal.z * 11.0 - vLocal.x * 4.3) + sin((vLocal.x + vLocal.z) * 23.0)) * (1.0 - uGroundTex);
+          // The same fine ground as the world round it (see surfaceMaterial).
+          gFine = 0.0; gGp = vec3(0.0);
+          if (gnd > 0.5 && uGroundTex > 0.5) {
+            float th = (1.0 - vGnd.y) * 3.14159265, ph = vGnd.x * 6.2831853;
+            gGp = vec3(-cos(ph) * sin(th), cos(th), sin(ph) * sin(th)) * uGroundR;
+            gFine = groundNear(length(vViewPosition));
+            gmap *= 1.0 + groundBumps(gGp) * 0.32 * gFine;
+            // Dug and driven over: bare earth where the land is green or white.
+            float lum = dot(gmap, vec3(0.3, 0.55, 0.15));
+            gmap = mix(gmap, vec3(1.32, 0.98, 0.68) * clamp(lum, 0.07, 0.3), 0.6 * uBare);
+          }
+          #ifndef WRECK
           diffuseColor.rgb = mix(diffuseColor.rgb, vGround * gmap * vTint * (0.9 + grit * 0.2 * fine) * (1.0 + mot * 0.06), gnd);
-        }`)
+          #endif
+        }
+        // Battle damage: scorched and torn plating, spreading as the hull goes, with hot edges where it is worst.
+        if (vDmg > 0.05 && vPx > 14.0) {
+          vec3 q = vLocal * vec3(5.0, 5.0, 3.2) + vSeed * 31.0;
+          float n = snoise(q) * 0.6 + snoise(q * 2.7) * 0.28 + snoise(q * 8.0) * 0.14 * smoothstep(40.0, 120.0, vPx);
+          float th = mix(0.5, -0.02, vDmg);
+          float burnt = smoothstep(th - 0.3, th + 0.08, n), torn = smoothstep(th + 0.12, th + 0.17, n);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.16, 0.14, 0.13), burnt * 0.9);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), torn);
+          gHot = max(gHot, torn * (1.0 - smoothstep(th + 0.15, th + 0.24, n)) * smoothstep(0.35, 0.9, vDmg) * 0.42 * smoothstep(0.05, 0.6, snoise(q * 0.7 + 7.0)));
+        }
+        #ifdef WRECK
+        if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.03);
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // Bare structure is worked metal (it catches the sun), radiators are
         // matte ceramic, solar cells glassy.
@@ -1017,6 +1072,11 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null) {
           totalEmissiveRadiance += isK(6.0) * vec3(2.2) * flash * vLit * near;
           totalEmissiveRadiance += isK(7.0) * vec3(0.6, 0.9, 1.6) * vLit * near;
           totalEmissiveRadiance += paint * vPaint * 0.05;
+          float flick = 0.85 + 0.15 * snoise(vec3(vLocal.xy * 6.0, uT * 0.8 + vSeed * 9.0));
+          totalEmissiveRadiance += (vec3(1.0, 0.24, 0.035) * gHot * 3.0 + vec3(1.0, 0.7, 0.35) * pow(gHot, 4.0) * 3.0) * flick;
+          #ifdef WRECK
+          if (!gl_FrontFacing) totalEmissiveRadiance += vec3(1.0, 0.22, 0.03) * vGround.z * (0.12 + gHot * 1.6);
+          #endif
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // In the sun's eye (an eclipse: vSun) and out of other buildings' shadows.
@@ -1029,7 +1089,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null) {
           // sun stays the one strong, directional light.
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.05 + rim * 0.3);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.075 + rim * 0.42) * uFill;
         }
         #ifdef BAKED
         // Recesses see less of the sky, and less of the sun's glint.
@@ -1197,7 +1257,7 @@ export function createShipRenderer(scene, max) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const attr = (n, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; };
     m.userData = { paint: attr('iPaint', 3), sun: attr('iSun', 1), seed: attr('iSeed', 1), hull: attr('iHull', 1), n: 0 };
-    attr('iLit', 1).array.fill(1);
+    m.userData.lit = attr('iLit', 1);
     m.frustumCulled = false;
     m.count = 0;
     scene.add(m);
@@ -1210,6 +1270,30 @@ export function createShipRenderer(scene, max) {
   // Far-off ships draw a coarse version (same silhouette, no small parts).
   const coarse = types.map((g) => (g.userData.coarse ? instanced(g.userData.coarse) : null));
   const all = [...meshes, ...rotors.filter(Boolean), ...coarse.filter(Boolean)];
+  // Pieces of broken ships: the hull's own geometry, cut by the shader. A mesh per hull type, made when first needed.
+  const wrecks = new Map(), WMAX = 24;
+  const wreckMats = new Map();
+  function wreckMesh(type) {
+    const src = meshes[type];
+    let w = wrecks.get(type);
+    if (w && w.src === src.geometry) return w.mesh;
+    if (w) { scene.remove(w.mesh); w.mesh.geometry.dispose(); }
+    const geo = new THREE.BufferGeometry();
+    for (const [n, a] of Object.entries(src.geometry.attributes)) if (!a.isInstancedBufferAttribute) geo.setAttribute(n, a);
+    geo.setIndex(src.geometry.index);
+    const bake = src.material.userData.bake || null;
+    if (!wreckMats.has(bake)) wreckMats.set(bake, hullMaterial(uT, null, bake, true));
+    const m = new THREE.InstancedMesh(geo, wreckMats.get(bake), WMAX);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const attr = (n, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(WMAX * size), size); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; };
+    m.userData = { paint: attr('iPaint', 3), sun: attr('iSun', 1), seed: attr('iSeed', 1), hull: attr('iHull', 1), lit: attr('iLit', 1), cut: attr('iGround', 3), n: 0 };
+    m.frustumCulled = false; m.count = 0;
+    src.geometry.computeBoundingBox();
+    m.userData.z0 = src.geometry.boundingBox.min.z; m.userData.z1 = src.geometry.boundingBox.max.z;
+    scene.add(m);
+    wrecks.set(type, { mesh: m, src: src.geometry });
+    return m;
+  }
   const rz = new THREE.Matrix4();
   // A faction's models are fetched the first time one of its ships is drawn.
   const asked = new Set();
@@ -1291,15 +1375,18 @@ export function createShipRenderer(scene, max) {
       uT.value = t;
       gMat.uniforms.uPR.value = pr;
       for (const m of all) m.userData.n = 0;
+      for (const w of wrecks.values()) w.mesh.userData.n = 0;
       nPlume = nGlint = total = 0;
     },
     /**
      * One ship. type: a hull, or probeType + n for a probe. p position, n facing (unit),
      * scale [x,y,z], paint colour (hex or Color), hull grey, burning,
      * plume length factor, glint [size px, brightness] (size 0 for none),
-     * px: on-screen size of the ship in pixels (for level of detail), sun: 0..1 lit.
+     * px: on-screen size of the ship in pixels (for level of detail), sun: 0..1 lit,
+     * dmg: 0..1 how badly damaged it looks, lit: its lights are on.
      */
-    add(type, p, n, s, paint, hull, seed, burning, plume, glint, px, sun) {
+    add(type, p, n, s, paint, hull, seed, burning, plume, glint, px, sun, dmg = 0, lit = true) {
+      hull = Math.min(0.98, hull) + Math.round(Math.min(1, dmg) * 10);
       if (total >= max) return;
       total++;
       tgt.copy(p).add(n);
@@ -1317,7 +1404,7 @@ export function createShipRenderer(scene, max) {
         m.userData.paint.setXYZ(i, col.r, col.g, col.b);
         m.userData.sun.setX(i, sun);
         m.userData.seed.setX(i, (seed * 0.137) % 1);
-        m.userData.hull.setX(i, hull);
+        m.userData.hull.setX(i, hull); m.userData.lit.setX(i, lit ? 1 : 0);
         const rm = rotors[type];
         if (rm) {
           const j = rm.userData.n++;
@@ -1325,7 +1412,7 @@ export function createShipRenderer(scene, max) {
           rm.userData.paint.setXYZ(j, col.r, col.g, col.b);
           rm.userData.sun.setX(j, sun);
           rm.userData.seed.setX(j, (seed * 0.137) % 1);
-          rm.userData.hull.setX(j, hull);
+          rm.userData.hull.setX(j, hull); rm.userData.lit.setX(j, lit ? 1 : 0);
         }
       }
       if (burning) {
@@ -1358,6 +1445,20 @@ export function createShipRenderer(scene, max) {
         gSize[i] = glint[0];
       }
     },
+    /** How long a hull of this type is, from tail to nose, in its own units. */
+    span(type) { const g = meshes[type].geometry; if (!g.boundingBox) g.computeBoundingBox(); return [g.boundingBox.min.z, g.boundingBox.max.z]; },
+    /** One piece of a broken ship: from..to along its length (0 the tail, 1 the nose), turned by `quat`, `heat` 0..1. */
+    piece(type, p, quat, s, paint, seed, from, to, heat, sun) {
+      const m = wreckMesh(type), U = m.userData, i = U.n;
+      if (i >= WMAX) return;
+      U.n++;
+      m4.compose(p, quat, sc.set(s, s, s));
+      m.setMatrixAt(i, m4);
+      col.set(paint);
+      const L = U.z1 - U.z0;
+      U.paint.setXYZ(i, col.r, col.g, col.b); U.sun.setX(i, sun); U.seed.setX(i, (seed * 0.137) % 1); U.hull.setX(i, 0.8 + 9); U.lit.setX(i, 0);
+      U.cut.setXYZ(i, from <= 0 ? -1e3 : U.z0 + L * from, to >= 1 ? 1e3 : U.z0 + L * to, heat);
+    },
     /**
      * An attitude jet: a short puff from point o, exhaust along unit d
      * (the ship is pushed the other way). len and wid in world units, pow 0..1.
@@ -1380,7 +1481,13 @@ export function createShipRenderer(scene, max) {
         m.count = m.userData.n;
         if (!m.count) continue;
         m.instanceMatrix.needsUpdate = true;
-        for (const k of ['paint', 'sun', 'seed', 'hull']) m.userData[k].needsUpdate = true;
+        for (const k of ['paint', 'sun', 'seed', 'hull', 'lit']) m.userData[k].needsUpdate = true;
+      }
+      for (const { mesh: m } of wrecks.values()) {
+        m.count = m.userData.n;
+        if (!m.count) continue;
+        m.instanceMatrix.needsUpdate = true;
+        for (const k of ['paint', 'sun', 'seed', 'hull', 'lit', 'cut']) m.userData[k].needsUpdate = true;
       }
       plumes.count = nPlume;
       if (nPlume) { plumes.instanceMatrix.needsUpdate = true; pPow.needsUpdate = pSeed.needsUpdate = pTint.needsUpdate = true; }
