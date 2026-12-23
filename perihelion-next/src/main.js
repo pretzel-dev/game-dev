@@ -124,6 +124,7 @@ function start(g, opts = {}) {
     const reach = Math.max(12, ...game.bodies.filter((b) => b.parent === home.id).map((b) => b.r), home.parent !== null ? home.r * 1.6 : 0);
     view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.dist = reach * 5.5; view.orbit.pol = 0.8;
   }
+  ui.fight = null; $('fight').hidden = true;
   $('hud').hidden = mode === 'demo'; $('date').hidden = mode === 'demo';
   tut = null; ui.tutWorld = null; $('tutglow').textContent = '';
   if (opts.tutorial) startTutorial();
@@ -165,6 +166,8 @@ function apply(owner, c) {
       return;
     }
     case 'stance': return S.setStance(game, owner, ids, c.st || {});
+    case 'perk': return S.choosePerk(game, owner, c.id, c.key);
+    case 'refit': return S.refit(game, owner, c.id, c.key);
     case 'salvo': { const T = c.ship != null ? S.shipById(game, c.ship) : null; if (T && T.seen[owner]) S.salvo(game, owner, ids, { ship: T.id }); else if (game.bodies[c.at]) S.salvo(game, owner, ids, { body: c.at }); return; }
     case 'build': return b && S.buildStructure(game, b, c.type);
     case 'upgrade': { const x = b && S.structure(b, c.type, c.i ?? null); return x && S.upgrade(game, b, x); }
@@ -190,7 +193,7 @@ function fleetOf(s) {
   const root = s.order && s.order.type === 'form' ? S.shipById(game, s.order.lead) || s : s;
   return game.ships.filter((x) => mine(x) && !x.st.civil && x.at === null && (x === root || x === s || x.grp === root.grp || (x.order && x.order.type === 'form' && x.order.lead === root.id)));
 }
-function clearSel() { ui.armed = null; ui.struct = null; ui.sel = new Set(); ui.target = null; ui.targetShip = null; ui.routes = null; ui.routeKey = null; ui.build = false; ui.plotMode = false; ui.plot = null; }
+function clearSel() { ui.armed = null; ui.refits = false; ui.struct = null; ui.sel = new Set(); ui.target = null; ui.targetShip = null; ui.routes = null; ui.routeKey = null; ui.build = false; ui.plotMode = false; ui.plot = null; }
 function selectShips(list) { clearSel(); ui.selBody = null; for (const s of list) ui.sel.add(s.id); sfx('select'); }
 /** The ways to catch a ship (time and fuel per drive), worked out again every few game seconds. */
 function icptFor(ships, T) {
@@ -285,7 +288,7 @@ const SYSTEMS = ['drive', 'reactor', 'weapons', 'sensors'];
 const SYS_NAME = { drive: 'Drive', reactor: 'Reactor', weapons: 'Weapons', sensors: 'Sensors' };
 function chip(s, on = true) {
   const hurt = SYSTEMS.some((k) => s.out[k] > 0);
-  return `<button class="chip ${on ? 'on' : ''}" data-a="chip" data-v="${s.id}" title="${esc(s.name)}">${glyph(s.cls, ui.colors[s.owner])}<em>${esc(s.name)}</em><small>${CLASSES[s.cls].name}</small><span class="bars"><i class="${s.hull < s.st.hull * 0.35 ? 'low' : ''}" ${bar(s.hull / s.st.hull)}></i><i class="f" ${bar(s.dv / s.st.dv)}></i></span>${hurt ? '<span class="dmg"></span>' : ''}${S.rankOf(s) ? `<span class="rk">${'<i></i>'.repeat(S.rankOf(s))}</span>` : ''}</button>`;
+  return `<button class="chip ${on ? 'on' : ''}" data-a="chip" data-v="${s.id}" title="${esc(s.name)}">${glyph(s.cls, ui.colors[s.owner])}<em>${esc(s.name)}</em><small>${CLASSES[s.cls].name}</small><span class="bars"><i class="${s.hull < s.st.hull * 0.35 ? 'low' : ''}" ${bar(s.hull / s.st.hull)}></i><i class="f" ${bar(s.dv / s.st.dv)}></i></span>${hurt ? '<span class="dmg"></span>' : ''}${S.rankOf(s) ? `<span class="rk">${'<i></i>'.repeat(S.rankOf(s))}</span>` : ''}${S.perkChoice(s) ? '<span class="new"></span>' : ''}</button>`;
 }
 const L = (ic, word) => `${ic}<em>${word}</em>`;
 const ROUTE_NAME = { hard: 'Hard burn', cruise: 'Cruise', dark: 'Dark', sling: 'Slingshot' };
@@ -338,6 +341,17 @@ const HINT = {
   'formation:column': 'One behind another.',
   'formation:loose': 'Each ship at its own speed.',
 };
+const PERK = Object.fromEntries(S.PERKS.flat().map((p) => [p.key, p]));
+const PERK_ICON = { marksman: 'fire', helm: 'evade', engineer: 'wrench', navigator: 'fuel', loader: 'salvo', marines: 'flag' };
+const REFIT_ICON = { plating: 'shield', coils: 'weapons', rack: 'torp', mounts: 'fire', tanks: 'fuel', baffles: 'dark' };
+/** What the rails go for: the hull, or one system. */
+const AIM_HINT = { hull: 'Rails do full damage.', drive: 'Stops it running. Fewer hits, less damage.', weapons: 'Stops it shooting. Fewer hits, less damage.', reactor: 'Stops it. Then you can board it. Fewer hits, less damage.' };
+const aimRow = (ships) => {
+  const guns = ships.filter((s) => s.st.rails.length);
+  if (!guns.length) return '';
+  const cur = guns.every((s) => (s.aim || 'hull') === (guns[0].aim || 'hull')) ? guns[0].aim || 'hull' : null;
+  return `<div class="segl"><i>Aim</i><div class="seg">${S.AIMS.map((k) => `<button class="${k === cur ? 'on' : ''}" data-a="aim" data-v="${k}" title="${esc(AIM_HINT[k])}">${k === 'hull' ? 'Hull' : SYS_NAME[k]}</button>`).join('')}</div></div>`;
+};
 const SHAPE = { wedge: 'Wedge', column: 'Column', loose: 'Off' };
 /** A selection's formation: each fleet keeps its own (stored on the ships). */
 const shapeOf = (ships) => (ships[0] && ships[0].shape) || 'wedge';
@@ -368,7 +382,7 @@ function gauge(label, value, f = null, cls = '') {
 /** The name plate at the top of the panel: the name, a line under it, a few gauges and the close button. */
 const plate = (name, sub, color, gauges = '') => `<div class="head"><span class="nm"><b${color ? ` style="color:${color}"` : ''}>${name}</b><small>${sub}</small></span>${gauges}<button class="x" data-a="clear">${icon('close')}</button></div>`;
 // What the big button says once a button is picked.
-const VERB = { build: 'Build', ship: 'Build', go: 'Send', chase: 'Send', upgrade: 'Upgrade', demolish: 'Remove', cancel: 'Cancel', buy: 'Buy', agent: 'Send', recall: 'Recall', join: 'Join', retreat: 'Retreat', cut: 'Stop', salvo: 'Fire', board: 'Board', mega: 'Start', mstrike: 'Fire', dark: 'Go dark', strike: 'Attack', sab: 'Do it', op: 'Do it' };
+const VERB = { perk: 'Choose', refit: 'Refit', build: 'Build', ship: 'Build', go: 'Send', chase: 'Send', upgrade: 'Upgrade', demolish: 'Remove', cancel: 'Cancel', buy: 'Buy', agent: 'Send', recall: 'Recall', join: 'Join', retreat: 'Retreat', cut: 'Stop', salvo: 'Fire', board: 'Board', mega: 'Start', mstrike: 'Fire', dark: 'Go dark', strike: 'Attack', sab: 'Do it', op: 'Do it' };
 /** What a structure gives on this world at a level, as [label, value] pairs. */
 function structStats(type, b, level = 1) {
   const K = (k) => S.knows(game, me, k), t = b.trait, R = RULES.structures[type];
@@ -430,6 +444,10 @@ function infoOf(a, v) {
   if (a === 'sab') return { text: HINT[`sab:${v}`], stats: [[v === 'battery' ? 'Off for' : 'Delay', mmss(v === 'battery' ? 90 : 60)], ['Risk', `${Math.round(AGENT.opRisk * 100)}%`]] };
   if (a === 'op' && v === 'steal') return { text: HINT['op:steal'], stats: [['Share', `${Math.round(AGENT.skim * 100)}%`]] };
   if (a === 'op' && v === 'incite') return { text: HINT['op:incite'], stats: [['Yield', '×2']] };
+  if (a === 'aim') return { text: AIM_HINT[v], stats: [] };
+  if (a === 'perk') return { text: PERK[v].text, stats: [] };
+  if (a === 'refit') { const s = selShips()[0]; return { text: S.REFITS[v].text, stats: s ? [['Cost', S.refitCost(game, s)], ['Takes', mmss(S.REFIT_TIME)], ...(s.mod ? [['Replaces', S.REFITS[s.mod].name]] : [])] : [] }; }
+  if (a === 'refits') return { text: ui.refits ? 'One module a ship.' : '', stats: [] };
   if (a === 'formation') return { text: HINT[`formation:${shapeOf(selShips())}`], stats: [] };
   if (a === 'chase') return { text: HINT[`go:${v}`], stats: [] };
   if (a === 'amode') return { text: HINT[v], stats: [] };
@@ -440,7 +458,7 @@ const infoHTML = (i) => `${i.text ? `<p>${esc(i.text)}</p>` : ''}${statsHTML(i.s
 /** The same as plain text, for a mouse tooltip. */
 function hintOf(a, v) { const i = infoOf(a, v); return [i.text, ...i.stats.map(([l, x]) => `${l} ${x}`)].filter(Boolean).join(' · '); }
 // Buttons that spend something or cannot be undone ask for a second tap. The rest act at once.
-const TWO_STEP = new Set(['chase', 'mega', 'mstrike', 'dark', 'go', 'strike', 'pass', 'match', 'board', 'salvo', 'join', 'retreat', 'cut', 'build', 'ship', 'upgrade', 'demolish', 'agent', 'recall', 'buy', 'sab', 'op', 'cancel']);
+const TWO_STEP = new Set(['chase', 'mega', 'mstrike', 'dark', 'go', 'strike', 'pass', 'match', 'board', 'salvo', 'join', 'retreat', 'cut', 'build', 'ship', 'upgrade', 'demolish', 'agent', 'recall', 'buy', 'sab', 'op', 'cancel', 'perk', 'refit']);
 let touchInput = false;
 let shiftDown = false;
 window.addEventListener('pointerdown', (e) => { touchInput = e.pointerType !== 'mouse'; shiftDown = e.shiftKey; }, true);
@@ -484,12 +502,18 @@ function stripHTML() {
   if (ships.length) {
     const one = ships.length === 1 ? ships[0] : null;
     const fuelF = Math.min(...ships.map((s) => s.dv / s.st.dv)), mag = ships.reduce((n, s) => n + s.st.mag, 0), torps = ships.reduce((n, s) => n + s.torps, 0);
-    const gg = (one ? gauge('Hull', `${Math.round(one.hull / 5) * 5}/${one.st.hull}`, one.hull / one.st.hull, one.hull < one.st.hull * 0.35 ? 'bad' : '') : '')
+    const gg = (one ? gauge('Hull', `${Math.min(one.st.hull, Math.round(one.hull / 5) * 5)}/${one.st.hull}`, one.hull / one.st.hull, one.hull < one.st.hull * 0.35 ? 'bad' : '') : '')
       + gauge('Fuel', `${Math.round(fuelF * 20) * 5}%`, fuelF) + (!one && mag ? gauge('Torp', `${torps}/${mag}`, torps / mag, 'acc') : '');
     let h = plate(one ? esc(one.name) : `${ships.length} ships`, one ? [CLASSES[one.cls].name, RANKS[S.rankOf(one)]].filter(Boolean).join(' · ') : SHAPE[shapeOf(ships)], '', gg);
     // The fleet's squares, then (dim) your other warships in the same place: tap one to add it; hold a lit one to drop it.
     const others = game.ships.filter((x) => mine(x) && !x.st.civil && !ui.sel.has(x.id) && ships.some((s) => (s.at !== null ? x.at === s.at : x.at === null && x.grp != null && x.grp === s.grp)));
     if (ships.length > 1 || others.length) h += `<div class="row ships ${ships.length + others.length > 6 ? 'many' : ''}">${ships.map((s) => chip(s)).join('')}${others.map((s) => chip(s, false)).join('')}</div>`;
+    if (one && ui.target == null && ui.targetShip == null) {
+      const about = [...(one.perks || []).map((k) => PERK[k].name)], pc = S.perkChoice(one);
+      if (about.length || one.mod || one.kills || one.refit) h += `<div class="sts">${one.kills ? stat('Kills', one.kills) : ''}${about.length ? stat('Crew', about.join(', ')) : ''}${one.mod ? stat('Module', S.REFITS[one.mod].name) : ''}${one.refit ? stat('Refit', `${S.REFITS[one.refit.key].name} ${mmss(Math.ceil(one.refit.left / 4) * 4)}`) : ''}</div>`;
+      if (pc) h += `<div class="segl"><i>Pick one</i><div class="row">${pc.map((p) => tile('perk', p.key, L(icon(PERK_ICON[p.key]), p.name), '', 'wide')).join('')}</div></div>`;
+    }
+    if (ui.targetShip != null || (ui.target == null && ships.some((s) => ui.fighting && ui.fighting(s.id)))) { const T = ui.targetShip != null ? S.shipById(game, ui.targetShip) : null; if (!T || (T.owner !== me && !T.st.civil && !T.derelict)) h += aimRow(ships); }
     if (ui.target != null) {
       const b = game.bodies[ui.target];
       const tank = Math.min(...ships.map((s) => s.dv));
@@ -519,15 +543,24 @@ function stripHTML() {
       } else ui.targetShip = null;
     } else {
       const all = (k) => ships.every((s) => s[k]);
+      const dock = one && one.at !== null ? game.bodies[one.at] : null;
+      const yard = dock && dock.owner === me && S.has(dock, 'yard') && !one.refit;
+      if (yard && ui.refits) {
+        // The modules take the place of the orders while you choose one.
+        return `${h}<div class="row g4">${S.REFIT_KEYS.filter((k) => S.cantRefit(game, one, k) !== 'Not for this ship').map((k) => tile('refit', k, L(icon(REFIT_ICON[k]), S.REFITS[k].name), one.mod === k ? 'Fitted' : S.refitCost(game, one), `wide ${one.mod === k ? 'on' : S.cantRefit(game, one, k) ? 'no' : ''}`)).join('')}${tile('refits', '', L(icon('back'), 'Back'), '')}</div>`;
+      }
       h += '<div class="row g4">';
       if (ships.some((s) => s.st.tubes)) h += tile('torps', '', L(icon('torp'), 'Torpedoes'), all('torpsFree') ? 'Free' : 'Held', all('torpsFree') ? 'on' : '');
       h += tile('fire', '', L(icon('fire'), 'Guns'), all('fireFree') ? 'Free' : 'Held', all('fireFree') ? 'on' : '');
       h += tile('evade', '', L(icon('evade'), 'Evade'), all('evade') ? 'On' : 'Off', all('evade') ? 'on' : '');
+      const watching = view.watching != null; // (the fight camera keeps the panel to one row of orders)
+      if (watching) return h + tile('retreat', '', L(icon('retreat'), 'Retreat'), '') + '</div>';
       h += tile('plot', '', L(icon('plot'), 'Plot burn'), '', ui.plotMode ? 'on' : '');
       if (ships.some((s) => s.order)) h += tile('cut', '', L(icon('cut'), 'Stop'), '');
       h += tile('retreat', '', L(icon('retreat'), 'Retreat'), '');
       if (ships.length > 1) h += tile('formation', '', L(icon('match'), 'Formation'), SHAPE[shapeOf(ships)], shapeOf(ships) === 'loose' ? '' : 'on');
       h += tile('follow', '', L(icon('focus'), 'Follow'), '');
+      if (yard) h += tile('refits', '', L(icon('wrench'), 'Refit'), one.mod ? S.REFITS[one.mod].name : '', ui.refits ? 'on' : '');
       h += '</div>';
     }
     return h;
@@ -667,6 +700,10 @@ function clickStrip(a, v) {
     case 'torps': act({ t: 'stance', ids, st: { torpsFree: !ships.every((s) => s.torpsFree) } }); sfx('tap'); break;
     case 'fire': act({ t: 'stance', ids, st: { fireFree: !ships.every((s) => s.fireFree) } }); sfx('tap'); break;
     case 'evade': act({ t: 'stance', ids, st: { evade: !ships.every((s) => s.evade) } }); sfx('tap'); break;
+    case 'aim': act({ t: 'stance', ids, st: { aim: v } }); sfx('tap'); break;
+    case 'perk': if (ships.length === 1) { act({ t: 'perk', id: ships[0].id, key: v }); sfx('research'); } break;
+    case 'refits': ui.refits = !ui.refits; sfx('tap'); break;
+    case 'refit': if (ships.length === 1 && !S.cantRefit(game, ships[0], v)) { act({ t: 'refit', id: ships[0].id, key: v }); ui.refits = false; sfx('confirm'); } else sfx('deny'); break;
     case 'cut': order(null); break;
     case 'plot': ui.plotMode = !ui.plotMode; ui.plot = null; sfx('tap'); break;
     case 'follow': if (ships[0]) view.followShip(ships[0].id, true); break;
@@ -836,7 +873,7 @@ function drainEvents() {
     const toShip = s ? () => view.followShip(s.id) : null;
     const b = e.at != null ? game.bodies[e.at] : null;
     const toBody = b ? () => view.focus(game, b.id, false) : null;
-    const toPoint = e.x !== undefined ? () => { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
+    const toPoint = e.x !== undefined ? () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
     const mineC = ui.colors[me];
     switch (e.type) {
       case 'contact': if (e.owner === me && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Ship sighted', toShip); sfx('contact'); } break;
@@ -855,7 +892,8 @@ function drainEvents() {
       case 'agentCaught': if (e.owner === me) { notice('agent', HOSTILE, `Agent caught at ${b.name}`, toBody); sfx('lost'); } else if (e.by === me) { notice('agent', mineC, `Caught an agent at ${b.name}`, toBody); sfx('repaired'); } break;
       case 'bought': if (e.owner === me) { notice('captured', mineC, `${b.name} joined you`, toBody); sfx('captured'); } else if (e.owner !== NEUTRAL) notice('captured', ui.colors[e.owner], `${b.name} joined ${game.names[e.owner]}`, toBody); break;
       case 'sabotage': if (e.owner === me) { notice('bolt', HOSTILE, `Sabotage at ${b.name}`, toBody); sfx('alarm'); } break;
-      case 'promoted': if (e.owner === me && s) { notice('star', AMBER, `${s.name}: ${RANKS[e.rank].toLowerCase()}`, toShip); sfx('research'); } break;
+      case 'promoted': if (e.owner === me && s) { notice('star', AMBER, `${s.name}: ${RANKS[e.rank].toLowerCase()}`, () => { selectShips([s]); view.followShip(s.id); refreshUI(); }); sfx('research'); } break;
+      case 'refitted': if (e.owner === me && s) { notice('wrench', mineC, `${s.name}: ${S.REFITS[e.key].name.toLowerCase()}`, toShip); sfx('built'); } break;
       case 'freight': if (e.owner === me) sfx('freight', { gain: 0.5 }); break;
       case 'fuel': if (e.owner === me && s) { notice('fuel', AMBER, `${s.name}: low fuel`, toShip); sfx('fuel'); } break;
       case 'repelled': if (e.owner === me) { notice('flag', HOSTILE, `Boarding of ${e.name} failed`, toShip); sfx('deny'); } else if (e.from === me) notice('flag', mineC, `${e.name} fought off boarders`, toShip); break;
@@ -883,6 +921,7 @@ $('menuBtn').innerHTML = icon('menu');
  */
 function hudCallouts() {
   const out = [];
+  if (view.watching != null) { ui.callouts = out; ui.courseTag = null; const st = $('strip'); ui.panelTop = st.hidden ? window.innerHeight : st.getBoundingClientRect().top; return; }
   const ships = selShips();
   const shown = !$('strip').hidden;
   const card = shown && $('strip').querySelector('.card');
@@ -950,6 +989,8 @@ function refreshUI() {
   rnd.classList.toggle('idle', !tech.project && TECH_KEYS.some((l) => tech[l] < TECH[l].tiers.length && TECH[l].tiers[tech[l]].some((o) => !S.cantResearch(game, me, l, o.key))));
   $('warp').textContent = `${warp}×`;
   $('warp').hidden = mode !== 'solo';
+  $('fight').hidden = ui.fight == null && view.watching == null;
+  $('fight').classList.toggle('on', view.watching != null);
   $('pause').innerHTML = icon(paused ? 'play' : 'pause');
   $('pause').hidden = mode === 'guest';
   for (const b of game.bodies) {
@@ -957,13 +998,14 @@ function refreshUI() {
     else if (b.yt <= 0) b.warnedYield = false;
   }
   let sh = stripHTML();
+  const slim = view.watching != null && !ui.armed;
   // The bar: always there, so the panel does not jump. It says what the picked button does, with OK and cancel when it needs them.
   if (sh) {
     const ask = ui.armed && ui.armedLabel;
     const [aa, ...ar] = (ui.armed || '').split(':');
     const info = ui.armed ? infoOf(aa, ar.join(':')) : null;
     // Picked button: its words beside OK and cancel, its numbers underneath across the full width.
-    sh += !info ? `<div class="bar">${selStats()}</div>`
+    sh += !info ? (slim ? '' : `<div class="bar">${selStats()}</div>`)
       // (Its numbers float in a card just above the panel, so the panel keeps its height.)
       : `<div class="bar" ${ask ? '' : 'data-a="disarm"'}>${info.stats.length ? `<div class="card">${statsHTML(info.stats)}</div>` : ''}<div class="b1"><p>${esc(info.text)}</p>${ask ? `<button class="bx" data-a="disarm">${icon('close')}</button><button class="bok" data-a="confirm">${esc(ui.armedLabel)}</button>` : ''}</div></div>`;
   }
@@ -1023,7 +1065,21 @@ function syncTutorial() {
 }
 $('purse').onclick = () => { const open = !$('sheet').hidden && ui.sheet === 'income'; ui.sheet = 'income'; $('sheet').hidden = open; sfx(open ? 'close' : 'open'); refreshUI(); };
 $('rnd').onclick = () => { const open = !$('sheet').hidden && ui.sheet !== 'income'; ui.sheet = 'research'; $('sheet').hidden = open; sfx($('sheet').hidden ? 'close' : 'open'); refreshUI(); };
-$('sys').onclick = () => { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
+/** The fight camera: goes to the ship of yours that is fighting, with its fleet selected so its orders are to hand. */
+function toggleWatch() {
+  if (view.watching != null) { const id = view.watching; view.endWatch(); view.followShip(id, true); } else if (ui.fight != null) {
+    const s = S.shipById(game, ui.fight);
+    if (!s) return;
+    if (!ui.sel.has(s.id)) selectShips(fleetOf(s));
+    if (mode === 'solo') warp = 1;
+    view.watchFight(s.id);
+  }
+  sfx('tap'); refreshUI();
+}
+$('fight').innerHTML = `${icon('watch')}<span>Fight</span>`;
+$('fight').title = 'Watch the fight (V)';
+$('fight').onclick = toggleWatch;
+$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
 $('warp').onclick = () => { warp = warp >= 8 ? 1 : warp * 2; sfx('tap'); refreshUI(); };
 $('pause').onclick = () => { if (mode === 'guest') return; paused = !paused; if (mode === 'host') room.broadcast({ t: 'paused', paused }); sfx('tap'); refreshUI(); };
 $('menuBtn').onclick = () => pauseMenu();
@@ -1094,12 +1150,15 @@ function manualPanel() {
     ${k('match', 'Ships sent together fly in formation. Tap one ship\'s square to order it alone.')}
     ${k('strike', 'Shots do more damage the faster the ships close.')}
     ${k('dark', 'A burning drive is easy to see. A coasting ship is not. Planets block the view.')}
+    ${k('fire', 'Aim picks what your rails go for. A ship with its reactor out can be boarded.')}
+    ${k('watch', 'Fight shows your ship in battle.')}
+    ${k('wrench', 'Refit a ship at a yard. One module a ship.')}
     ${k('battery', 'A world yields when its battery is down and only your ships are in orbit.')}
     ${k('freight', 'Freighters carry income to the capital. A ship in orbit blocks a world\'s income.')}
     ${k('habitat', 'Each habitat level allows one more ship.')}
-    ${k('star', 'Gold marks a world with a bonus.')}
+    ${k('star', 'Gold marks a world with a bonus. A ship picks a crew skill at each rank.')}
     ${k('agent', 'Agents need Intelligence research.')}
-    <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, Esc back.</p></div>`);
+    <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, F follow, V fight, Esc back.</p></div>`);
 }
 const END_ROWS = [['Ships built', 'built'], ['Ships lost', 'lost'], ['Ships destroyed', 'killed'], ['Worlds taken', 'captured'], ['Worlds lost', 'worldsLost'], ['Freighters home', 'hauled'], ['Freighters raided', 'raided'], ['Research', 'research']];
 let endWon = false, endWhy = '';
@@ -1163,7 +1222,7 @@ async function shareReport() {
 function endPanel(won, why) {
   if (mode === 'solo' && !scn && !keepOld) { saved.clear(); titleNav(); }
   ended = true; endWon = won; endWhy = why || '';
-  $('strip').hidden = true; $('sheet').hidden = true; $('hud').hidden = true; $('date').hidden = true; $('brief').hidden = true; if (tut) endTutorial(true);
+  $('strip').hidden = true; $('sheet').hidden = true; $('hud').hidden = true; $('fight').hidden = true; $('date').hidden = true; $('brief').hidden = true; if (tut) endTutorial(true);
   sfx(won ? 'won' : 'defeat');
   const N = game.players, cols = Array.from({ length: N }, (_, o) => o);
   // Who led each row (from the first game): ties share it, nobody leads a row of zeros, and fewer is better for losses.
@@ -1470,6 +1529,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === ' ') { e.preventDefault(); $('pause').click(); }
   else if (e.key >= '1' && e.key <= '4' && mode === 'solo') { warp = 2 ** (+e.key - 1); refreshUI(); }
   else if (k === 'h') $('sys').click();
+  else if (k === 'v') toggleWatch();
   else if (k === 'r') $('rnd').click();
   else if (k === 'f') { const s = selShips()[0]; if (s) view.followShip(s.id, true); else if (ui.selBody != null) view.focus(game, ui.selBody, true); }
 });
@@ -1517,6 +1577,7 @@ function frame(nowMs) {
   if (!inGame()) view.orbit.az += dt * 0.015;
   ui.warp = warp;
   const rep = view.render(game, ui, gdt, t);
+  ui.fight = inGame() ? rep.fight : null; ui.fighting = view.fighting;
   drainEvents();
   watchCapital();
   if (live()) {

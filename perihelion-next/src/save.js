@@ -5,7 +5,7 @@ import { createAI } from './ai.js';
 
 const KEY = 'perihelion2-game';
 /** Raise when a change to the game's data would break an older save: older ones are then dropped. */
-export const SAVE_V = 1;
+export const SAVE_V = 2;
 // Worked out again on loading, or only for drawing.
 const DERIVED = new Set(['rand', 'homes', 'bp', 'bv', 'fx', 'planets', 'moons', 'blockers', 'placedAt']);
 const RECENT = 120; // seconds of events worth keeping

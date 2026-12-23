@@ -5,7 +5,7 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, intercepts, placesOf, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
   fleetCap, fleetSize, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
 } from './sim.js';
@@ -101,6 +101,7 @@ function think(game, ai) {
   for (const [id, k] of ai.known) if (t - k.t > 300 || !game.ships.some((s) => s.id === id)) ai.known.delete(id);
   const enemyStr = (owner) => { let v = 0; for (const k of ai.known.values()) if (owner === undefined || k.owner === owner) v += k.str; return v; };
 
+  crews(game, ai, fleet);
   spend(game, ai, home, mine, fleet, will);
 
   // ---- The fleet ----
@@ -314,6 +315,28 @@ function think(game, ai) {
   if (best.home && best.owner !== NEUTRAL) { ai.siege = best.id; ai.siegeGrp = main[0].grp; } // (ships on their way to a siege are not called off to chase raiders)
 }
 
+/** Specialities as crews earn them, and what the rails go for: guns first when the other side is the stronger. */
+const MODULE = { battleship: 'plating', frigate: 'coils', escort: 'mounts', corvette: 'rack', tender: 'tanks' };
+function crews(game, ai, fleet) {
+  for (const s of fleet) {
+    const c = perkChoice(s);
+    if (!c) continue;
+    const small = s.cls === 'corvette', guns = s.st.rails.length > 0;
+    choosePerk(game, ai.owner, s.id, [guns && !small ? 'marksman' : 'helm', small ? 'navigator' : 'engineer', small || !guns ? 'marines' : 'loader'][(s.perks || []).length]);
+  }
+  if (!ai.d.smart) return;
+  for (const s of fleet) {
+    if (!armed(s)) continue;
+    let foes = 0, own = 0, big = 0;
+    for (const x of game.ships) {
+      if (x.st.civil || x.derelict || dist2(x, s) > 25) continue;
+      if (x.owner === s.owner) own += strength(x); else if (x.seen[s.owner]) { foes += strength(x); big = Math.max(big, x.st.power); }
+    }
+    const aim = big >= 6 && foes > own ? 'weapons' : 'hull';
+    if ((s.aim || 'hull') !== aim) setStance(game, ai.owner, [s.id], { aim });
+  }
+}
+
 /** Money: ships first until there's a fleet, then mines, research and more ships in turn. */
 function spend(game, ai, home, mine, fleet, will) {
   const o = ai.owner, f = game.factions[o];
@@ -363,6 +386,11 @@ function spend(game, ai, home, mine, fleet, will) {
     if (y.queue.length < 2 && !cantOrderShip(game, y, cls) && (size < 4 || credits() > shipCost(game, o, cls) + 100)) { orderShip(game, y, cls); return; }
   }
   if (!will()) return;
+  // The fleet is about full: refit what is sitting at a yard with nothing to do.
+  if (size >= cap - 1) {
+    const s = fleet.find((x) => !x.mod && !x.refit && x.at !== null && !x.order && !cantRefit(game, x, MODULE[x.cls]) && credits() > refitCost(game, x) + 400);
+    if (s) { refit(game, o, s.id, MODULE[s.cls]); return; }
+  }
   // Megaprojects: once the fleet is about full, the bank goes on one. In the Ark mode the Ark comes first.
   const arkMode = game.winBy === 'ark', building = (key) => game.bodies.some((b) => b.owner === o && b.mega && b.mega.key === key);
   if (arkMode || size >= cap - 1) {

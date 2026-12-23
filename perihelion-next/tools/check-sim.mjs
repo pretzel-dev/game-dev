@@ -545,5 +545,52 @@ for (const k of SCENARIO_KEYS) {
   ok(unpack('{"v":0}') === null && unpack('nonsense') === null, 'an unreadable save is refused');
   ok(text.length < 1.5e6, `a save fits in the browser (${(text.length / 1024).toFixed(0)} KB)`);
 }
+{
+  // Specialities: one of two at each promotion, kept for good, and felt in the ship's numbers.
+  const g = S.createGame({ seed: 12, players: two });
+  const s = S.spawnShip(g, 0, 'frigate', g.homes[0]);
+  ok(S.perkChoice(s) === null && !S.choosePerk(g, 0, s.id, 'helm'), 'a new crew has nothing to choose');
+  s.xp = 20;
+  ok(!S.choosePerk(g, 1, s.id, 'helm') && !S.choosePerk(g, 0, s.id, 'engineer'), 'only the owner chooses, and in order');
+  const dv0 = s.st.dv;
+  ok(S.choosePerk(g, 0, s.id, 'helm') && s.st.dodge < 1 && !S.choosePerk(g, 0, s.id, 'marksman'), 'one of the first two');
+  ok(S.choosePerk(g, 0, s.id, 'navigator') && s.st.dv > dv0 * 1.2 && S.perkChoice(s) === null, 'then one of the next two, and no more until the next rank');
+  // Refits: at a yard, one at a time, the new one in place of the old.
+  g.credits[0] = 5000;
+  const hull0 = s.st.hull, cost = S.refitCost(g, s);
+  ok(S.refit(g, 0, s.id, 'plating') && g.credits[0] === 5000 - cost && !S.refit(g, 0, s.id, 'coils'), 'a refit is paid for and takes the ship');
+  run(g, S.REFIT_TIME + 2);
+  ok(s.mod === 'plating' && s.st.hull === Math.round(hull0 * 1.3) && s.st.dodge < 1, 'the plating is on and the crew kept its speciality');
+  const c0 = g.credits[0];
+  S.refit(g, 0, s.id, 'coils');
+  s.ready = 0; S.setOrder(g, 0, [s.id], { type: 'orbit', body: g.bodies.find((b) => b.parent === g.homes[0].id).id, profile: 'cruise' }); run(g, 1);
+  ok(!s.refit && s.mod === 'plating' && g.credits[0] > c0 - 10, 'leaving calls a refit off and pays it back');
+  const tender = S.spawnShip(g, 0, 'tender', g.homes[0]);
+  ok(S.cantRefit(g, tender, 'coils') === 'Not for this ship', 'a tender takes no guns');
+  // A guest sees the same ship.
+  const g2 = S.createGame({ seed: 12, players: two, mp: true });
+  S.applySnapshot(g2, JSON.parse(JSON.stringify(S.snapshot(g, 0))), 0);
+  const s2 = S.shipById(g2, s.id);
+  ok(s2 && s2.mod === 'plating' && s2.st.hull === s.st.hull && s2.st.dodge === s.st.dodge, 'a guest has the same numbers for a refitted ship');
+}
+{
+  // Aiming: going for the reactor stops a ship sooner and leaves more of it than going for the hull.
+  const duel = (aim) => {
+    let alive = 0, out = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const g = S.createGame({ seed: 30 + seed, players: two, empty: true }); g.noEvents = true;
+      const z = g.belt.r + 20;
+      const a = free(g, 0, 'battleship', 0, z), b = free(g, 1, 'battleship', 4, z);
+      a.st.hull = a.hull = 9999; b.fireFree = false; a.torpsFree = false;
+      S.setStance(g, 0, [a.id], { aim });
+      for (let i = 0; i < 90 && !b.dead; i++) S.step(g, 1);
+      if (!b.dead) alive++;
+      if (b.out.reactor > 0) out++;
+    }
+    return { alive, out };
+  };
+  const hull = duel('hull'), core = duel('reactor');
+  ok(core.out > hull.out * 1.5 && core.alive >= hull.alive, `aiming at the reactor stops ships (${core.out} against ${hull.out} of 40) and spares them (${core.alive} against ${hull.alive})`);
+}
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);

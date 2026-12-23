@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, DT, parkedAt, posAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA } from './sim.js';
+import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -11,6 +11,7 @@ import { createSun } from './gfx/sun.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
+import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
 import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights } from './gfx/planets.js';
 
@@ -173,6 +174,7 @@ export function createView(canvas, plot, opts = {}) {
   };
   const shipR = shipLib.createShipRenderer(scene, MAX_SHIPS);
   const fx = createFx(scene);
+  const dmg = createDamage(scene, fx, shipR);
   const hullType = (faction, cls, id) => (shipLib.hullIndex ? shipLib.hullIndex(faction, cls) : id % shipR.hulls);
 
   function build(game) {
@@ -182,7 +184,7 @@ export function createView(canvas, plot, opts = {}) {
     for (const rt of baked) rt.dispose();
     baked.length = 0;
     world.clear();
-    heads.clear(); ghosts.clear(); trails.clear();
+    heads.clear(); ghosts.clear(); trails.clear(); dmg.clear(); fights.clear(); watch = null;
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
       let body, ring = null, atmo = null;
@@ -264,7 +266,7 @@ export function createView(canvas, plot, opts = {}) {
     plot.width = Math.round(w * dpr); plot.height = Math.round(h * dpr);
     plot.style.width = w + 'px'; plot.style.height = h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    camera.aspect = w / h;
+    camera.aspect = w / h; lifted = 0; camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
 
@@ -361,6 +363,9 @@ export function createView(canvas, plot, opts = {}) {
   const ghosts = new Map(); // enemy ship id -> last known { x, y, z, vx, vy, vz, t, owner, cls, known }
   const trails = new Map(); // torpedo id -> recent screen points
   const shipScreen = new Map(); // ship id -> { x, y, r } this frame, for picking
+  const fights = new Map(); // ship id -> { t (game time of its last shot or hit), x, y, z (where the other end was) }
+  let watchK = 0, lifted = 0;
+  let watch = null; // the fight camera: { id, foe, free, lost }
   let W = 1, H = 1, colors = [], heat = 0;
   const sp = { x: 0, y: 0, ok: false };
   /** Project a world point to CSS pixels. */
@@ -505,6 +510,7 @@ export function createView(canvas, plot, opts = {}) {
     }
     for (const id of smooth.keys()) if (!shipPos.has(id)) smooth.delete(id);
     const livePos = (s, out) => { const m = shipPos.get(s.id); return m ? out.set(m.rx, m.ry, m.rz) : out.set(s.x, s.y, s.z); };
+    if (watch) stepWatch(game, me, now, realDt, livePos);
     if (orbit.ship != null) {
       const s = game.ships.find((x) => x.id === orbit.ship);
       if (!s || !sees(s)) orbit.ship = null;
@@ -514,9 +520,11 @@ export function createView(canvas, plot, opts = {}) {
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
     else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40, 160);
+    if (watch && watch.gone) orbit.target.lerp(watch.gone.now || watch.gone.p, Math.min(1, realDt * 8));
     const extent = orbit.maxDist * 0.35;
     const flat = Math.hypot(orbit.target.x, orbit.target.z);
     if (flat > extent) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
+    if (watch && watch.free && !ui.dragging) { orbit.vaz *= 0.9; orbit.vpol *= 0.9; }
     if (!ui.dragging) { orbit.az += orbit.vaz; orbit.pol += orbit.vpol; orbit.vaz *= 0.92; orbit.vpol *= 0.92; }
     if (orbit.goalDist) {
       orbit.dist += (orbit.goalDist - orbit.dist) * Math.min(1, realDt * 4);
@@ -530,6 +538,11 @@ export function createView(canvas, plot, opts = {}) {
     camera.lookAt(orbit.target);
     const near = THREE.MathUtils.clamp(orbit.dist * 0.02, 0.01, 12);
     if (Math.abs(near - camera.near) > camera.near * 0.05) { camera.near = near; camera.far = farClip; camera.updateProjectionMatrix(); }
+    // The fight camera keeps its ship in the middle of what the panel leaves free.
+    watchK += ((watch ? 1 : 0) - watchK) * Math.min(1, realDt * 4);
+    const lift = watchK > 0.01 ? Math.round(((H - Math.min(H, ui.panelTop || H)) / 2) * watchK) : 0;
+    if (lift !== lifted) { lifted = lift; if (lift) camera.setViewOffset(W, H, 0, lift, W, H); else camera.clearViewOffset(); }
+    shipLib.fill.value = 1 + watchK * 1.6;
     camera.updateMatrixWorld();
 
     // ---- Worlds ----
@@ -620,12 +633,27 @@ export function createView(canvas, plot, opts = {}) {
       if (!inSight(e.x, e.y, e.z)) continue;
       const c = colorOf(e.owner);
       const a = tmp.set(e.x, e.y, e.z).clone();
+      const F = e.f != null ? dmg.get(e.f) : null, G = e.g != null ? dmg.get(e.g) : null;
+      if (e.type !== 'launch' && e.type !== 'boom') {
+        if (e.f != null) fights.set(e.f, { t: now, x: e.tx ?? e.x, y: e.ty ?? e.y, z: e.tz ?? e.z, foe: e.g ?? null });
+        if (e.g != null && e.type !== 'torpHit') fights.set(e.g, { t: now, x: e.x, y: e.y, z: e.z, foe: e.f ?? null });
+        else if (e.g != null) { const f = fights.get(e.g); if (f) f.t = now; }
+      }
       if (e.type === 'rail') {
-        const b = new THREE.Vector3(e.tx, e.ty, e.tz);
-        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.2)).lerp(a, -0.6);
-        fx.beam(a, b, '#eaf2ff', 0.35);
+        const b = new THREE.Vector3(e.tx, e.ty, e.tz), hard = Math.min(1.6, 0.6 + (e.d || 8) / 16);
+        if (F) a.copy(F.p).addScaledVector(F.h, F.len * 0.3);
+        if (G) b.copy(G.p);
+        const back = a.clone().sub(b).normalize();
+        if (e.hit && G) { dmg.onHull(G, b, tmp2); b.addScaledVector(back, G.len * 0.04); }
+        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)).lerp(a, -0.6);
+        fx.beam(a, b, '#dfeaff', 0.4);
         fx.bolt(a, b, '#ffffff', 0.12, 1.2, 0.05);
-        if (e.hit) fx.impact(b, '#ffd9a0', true);
+        const w = (F ? F.len : 0.5) * 0.35;
+        if (F) fx.drift.copy(F.v);
+        fx.muzzle(a, back.clone().negate(), w);
+        fx.drift.set(0, 0, 0);
+        dmg.light(a, '#cfe0ff', 5 * hard, 0.16);
+        if (e.hit) { if (G) fx.drift.copy(G.v); fx.strike(b, back, (G ? G.len : 0.6) * 0.22 * hard); fx.drift.set(0, 0, 0); dmg.light(b.addScaledVector(back, 0.15), '#ffc890', 9 * hard, 0.3); }
         sound('rail', e.x, e.y, e.z); if (e.hit) sound('railHit', e.tx, e.ty, e.tz, 0.8);
         heat = Math.min(1, heat + 0.12);
       } else if (e.type === 'pdc') {
@@ -639,8 +667,11 @@ export function createView(canvas, plot, opts = {}) {
         fx.intercept(a); fx.explosion(a, 0.25);
         sound('pdc', e.fx, e.fy, e.fz, 0.7); sound('pdcKill', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.06);
-      } else if (e.type === 'torpHit') { fx.explosion(a, 1.3); fx.ring(a, '#ffd6a8', 2.2, 0.9); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
+      } else if (e.type === 'torpHit') { if (G) { a.copy(G.p); fx.drift.copy(G.v); } dmg.light(a, '#ffd2a0', 30, 0.6);
+        fx.explosion(a, 1.3); fx.ring(a, '#ffd6a8', 2.2, 0.9); fx.drift.set(0, 0, 0); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
       else if (e.type === 'boom') {
+        if (e.id != null) dmg.breakUp(e, now);
+        dmg.light(a, '#ffd9b0', 60 * e.size, 1.1);
         fx.explosion(a, 1.2 + e.size); fx.ring(a, c, 3 + e.size * 2, 1.6);
         for (let k = 0; k < 3; k++) fx.explosion(tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(e.size)), 0.5 + Math.random() * 0.5);
         sound('boom', e.x, e.y, e.z); heat = 1;
@@ -777,11 +808,12 @@ export function createView(canvas, plot, opts = {}) {
       // Names: planets always; moons and the rest once there is room.
       const parent = b.parent !== null ? views[b.parent] : null;
       const crowded = parent && Math.hypot(parent.sx - v.sx, parent.sy - v.sy) < 46;
-      if (!crowded && !(b.kind === 'asteroid' && orbit.dist > 900) && !big) label(b.name, v.sx, v.sy + R + (b.yt > 0 ? 18 : 11), picked ? INK : b.owner === NEUTRAL ? DIM : c, picked ? 1 : 0.8, b.kind === 'planet' ? 10.5 : 9);
+      if (!crowded && !(b.kind === 'asteroid' && (watch || orbit.dist > 900)) && !big) label(b.name, v.sx, v.sy + R + (b.yt > 0 ? 18 : 11), picked ? INK : b.owner === NEUTRAL ? DIM : c, picked ? 1 : 0.8, b.kind === 'planet' ? 10.5 : 9);
     }
 
     // ---- Ships ----
     shipR.begin(t, pixelRatio);
+    dmg.update(now, realDt, bodyPos, (id) => velAt(game, game.bodies[id], now), sunlit, ppuAt);
     shipScreen.clear();
     const names = []; // ship names, drawn after the marks and only where they do not overlap
     let burnSum = 0, drawn = 0;
@@ -816,11 +848,13 @@ export function createView(canvas, plot, opts = {}) {
         drawn++;
         const fade = 1 - THREE.MathUtils.smoothstep(hullPx, 4, 16);
         const glint = fade <= 0 ? null : [s.burn ? 7 : 4.5, (s.burn ? 0.9 : 0.5) * fade, !!s.burn];
-        const hull = 0.85 + ((s.id * 37) % 20) / 100 - (crippled(s) ? 0.3 : 0);
+        const hull = 0.85 + ((s.id * 37) % 20) / 100 - (crippled(s) ? 0.2 : 0);
+        const loss = known && s.st.hull ? THREE.MathUtils.clamp(1 - s.hull / s.st.hull, 0, 1) : 0, dead = s.out.reactor > 0 || s.derelict;
         // (The hulls carry their class size in the model; one made at its true size needs nothing more.)
         const type = hullType(game.factions[s.owner], s.cls, s.id), gU = shipR.geometries[type]?.userData;
         const sc = shipLib.hullIndex ? SHIP_SCALE * (gU?.trueSize ? 1 : CLASS_SIZE[s.cls] || 1) : scale;
-        shipR.add(type, p, h, [sc, sc, sc], c, hull, s.id, !!s.burn, (0.45 + 0.55 * Math.min(1, thrust / (s.st.accel || 0.1))) * (0.8 + Math.sin(t * 40 + s.id) * 0.05), glint, hullPx, sunlit(p));
+        shipR.add(type, p, h, [sc, sc, sc], c, hull, s.id, !!s.burn, (0.45 + 0.55 * Math.min(1, thrust / (s.st.accel || 0.1))) * (0.8 + Math.sin(t * 40 + s.id) * 0.05), glint, hullPx, sunlit(p), Math.max(0, loss - 0.08), !dead);
+        dmg.ship(s, type, p, h, sc, c, hullPx, loss, realDt, now, s.at !== null ? bodyPos[s.at] : null);
         attitudeJets(s.id, p, h, sc * (CLASS_SCALE[s.cls] || 1), now, t, hullPx, gU?.jets, sc);
       } else if (s.burn) shipR.add(0, p, h, [0.01, 0.01, 0.01], c, 1, s.id, true, 1.4, [7, 0.9, true], 0, 1);
       const q = proj(p.x, p.y, p.z);
@@ -859,6 +893,18 @@ export function createView(canvas, plot, opts = {}) {
       // Rank: a short gold bar per step, over the mark.
       const rk = known && !far ? rankOf(s) : 0;
       for (let k = 0; k < rk; k++) { ctx.fillStyle = AMBER; ctx.fillRect(sx - (rk * 4 - 1) / 2 + k * 4, sy - gs - 5, 3, 1.5); }
+      // In the fight camera: a warship's name and hull over it.
+      if (watch && known && !docked && !s.st.civil && s.id !== watch.id && ppu > 14) {
+        const y = sy - Math.max(14, hullPx * 0.5) - 6, w = 44, f = Math.max(0, s.hull / s.st.hull);
+        ctx.globalAlpha = 0.9; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(sx - w / 2 - 1, y - 1, w + 2, 4);
+        ctx.fillStyle = mine ? INK : HOSTILE; ctx.fillRect(sx - w / 2, y, w * f, 2);
+        const down = ['drive', 'reactor', 'weapons', 'sensors'].filter((k) => s.out[k] > 0);
+        names.push([s.name || '', sx, y - 8, mine ? INK : HOSTILE]);
+        if (down.length) names.push([`${down.join(', ')} out`, sx, y - 21, DIM]);
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (watch && s.id === watch.id) return;
       if (picked || aimed) {
         ctx.strokeStyle = aimed && !mine ? HOSTILE : INK; ctx.lineWidth = 1.2;
         const r = Math.max(11, hullPx * 0.7);
@@ -924,7 +970,7 @@ export function createView(canvas, plot, opts = {}) {
       const p = tmp.set(m.x + m.vx * lead, m.y + m.vy * lead, m.z + m.vz * lead).clone();
       const sp2 = Math.hypot(m.vx, m.vy, m.vz) || 1;
       tmp2.set(m.vx / sp2, m.vy / sp2, m.vz / sp2);
-      shipR.add(0, p, tmp2, [0.01, 0.01, 0.01], '#ffd9b0', 1, m.id, !!m.burn, 0.7, [m.burn ? 5 : 2.5, m.burn ? 1 : 0.5, !!m.burn], 0, 1);
+      shipR.add(0, p, tmp2, [0.01, 0.01, 0.01], '#ffd9b0', 1, m.id, !!m.burn, 0.7, [m.burn ? 5 : 2.5, m.burn ? 1 : 0.5, !!m.burn], Math.min(40, ppuAt(p) * 0.3), 1);
       const q = proj(p.x, p.y, p.z);
       if (!q.ok) continue;
       let tr = trails.get(m.id);
@@ -937,7 +983,7 @@ export function createView(canvas, plot, opts = {}) {
     shipR.end();
 
     // Reach of the selected ships: rails (solid), torpedoes (dashed), cold sensors (dotted).
-    if (sel.size && sel.size <= 4 && !zoomedOut) {
+    if (sel.size && sel.size <= 4 && !zoomedOut && !watch) {
       for (const s of game.ships) {
         if (!sel.has(s.id) || s.st.civil) continue;
         const { x, y, z } = livePos(s, tmp);
@@ -986,8 +1032,12 @@ export function createView(canvas, plot, opts = {}) {
     dustMat.uniforms.uBox.value = orbit.dist * 0.9;
     dustMat.uniforms.uPR.value = pixelRatio;
     post.uniforms.uFocus.value = orbit.dist;
-    post.uniforms.uDof.value = quality === 'high' ? 1 - THREE.MathUtils.smoothstep(orbit.dist, 10, 40) : 0;
+    post.uniforms.uDof.value = quality === 'high' ? (watch ? 0 : 1 - THREE.MathUtils.smoothstep(orbit.dist, 10, 40)) : 0;
     report.battle = heat;
+    // A fight of yours to watch: the ship of yours that last fired or was hit.
+    lastNow = now;
+    report.fight = fightOf(game, me, now);
+    report.watching = !!watch;
     report.zoom = 1 - THREE.MathUtils.smoothstep(orbit.dist, 15, 300);
     adapt(t);
     post.render(scene, camera, t);
@@ -1095,8 +1145,52 @@ export function createView(canvas, plot, opts = {}) {
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), orbit.target);
     return ray.intersectPlane(plane, new THREE.Vector3());
   }
-  const release = () => { orbit.follow = null; orbit.ship = null; };
+  // ---- The fight camera ----
+  // Close behind one of your ships, looking past it at what it is fighting. A drag turns it by hand; when the ship
+  // is lost it stays on the wreck a moment and then goes to the next of yours still fighting.
+  const RECENT = 14;
+  let lastNow = 0;
+  function fightOf(game, me, now) {
+    let best = null, bt = now - RECENT;
+    for (const s of game.ships) { if (s.owner !== me || s.st.civil) continue; const f = fights.get(s.id); if (f && f.t > bt) { bt = f.t; best = s.id; } }
+    return best;
+  }
+  function watchFight(id) {
+    orbit.follow = null; orbit.ship = id; orbit.vaz = orbit.vpol = 0;
+    watch = { id, free: false, gone: null, t: 0, foe: null, dist: null };
+  }
+  const fighting = (id) => { const f = fights.get(id); return !!f && lastNow - f.t < RECENT; };
+  function endWatch() { watch = null; }
+  function stepWatch(game, me, now, dt, livePos) {
+    const s = game.ships.find((x) => x.id === watch.id);
+    if (!s || s.owner !== me) {
+      if (!watch.gone && watch.t === 0) { orbit.ship = null; watch.gone = dmg.wrecks.find((w) => w.id === watch.id) || { p: orbit.target.clone() }; }
+      watch.t += dt;
+      if (watch.t > 4) { const n = fightOf(game, me, now); if (n !== null) watchFight(n); else watch = null; }
+      return;
+    }
+    const f = fights.get(s.id), r = dmg.get(s.id);
+    if (f) {
+      const T = f.foe != null ? game.ships.find((x) => x.id === f.foe) : null;
+      const p = T ? livePos(T, tmp3) : tmp3.set(f.x, f.y, f.z);
+      if (!watch.foe) watch.foe = p.clone(); else watch.foe.lerp(p, 1 - Math.exp(-dt * 1.2));
+    }
+    if (watch.dist === null) { watch.dist = (r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1)) * 2.4 + 0.3; orbit.goalDist = watch.dist; }
+    if (watch.free || !watch.foe) return;
+    // Behind the ship, a little above and to one side, so the enemy sits above it on screen.
+    const d = tmp2.copy(watch.foe).sub(orbit.target);
+    if (d.lengthSq() < 0.05) return;
+    d.normalize();
+    const az = Math.atan2(-d.x, -d.z) + (W < H ? 0.05 : 0.13), pol = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp(-d.y, -1, 1)) - 0.13, 0.35, 2.6);
+    let da = (az - orbit.az) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+    const k = 1 - Math.exp(-dt * (watch.settled ? 1.1 : 3));
+    if (Math.abs(da) < 0.1) watch.settled = true;
+    orbit.az += da * k; orbit.pol += (pol - orbit.pol) * k;
+  }
+
+  const release = () => { orbit.follow = null; orbit.ship = null; watch = null; };
   function zoomAt(x, y, factor) {
+    if (watch) { zoomBy(factor); return; }
     release(); orbit.goalDist = null;
     const before = groundAt(x, y);
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
@@ -1112,7 +1206,7 @@ export function createView(canvas, plot, opts = {}) {
     orbit.target.addScaledVector(right, -dx * perPx).addScaledVector(fwd, dy * perPx);
   }
   function focus(game, id, zoom = true) {
-    orbit.ship = null; orbit.follow = id;
+    orbit.ship = null; orbit.follow = id; watch = null;
     if (id === null || !zoom) return;
     orbit.goalDist = Math.max(orbit.minDist, game.bodies[id].size * 9 + 6);
   }
@@ -1124,6 +1218,7 @@ export function createView(canvas, plot, opts = {}) {
   }
   /** Turn the view around a pivot (camera and look-at point both swing). */
   function rotateAround(pivot, daz, dpol) {
+    if (watch) { watch.free = true; orbit.az += daz; orbit.pol = THREE.MathUtils.clamp(orbit.pol + dpol, 0.15, Math.PI - 0.15); return; }
     release(); orbit.goalDist = null;
     const off = new THREE.Vector3().subVectors(camera.position, orbit.target);
     const sph = new THREE.Spherical().setFromVector3(off);
@@ -1136,7 +1231,7 @@ export function createView(canvas, plot, opts = {}) {
     sph.setFromVector3(cam.clone().sub(orbit.target));
     orbit.az = sph.theta; orbit.pol = sph.phi; orbit.dist = sph.radius;
   }
-  function followShip(id, zoom = false) { orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
+  function followShip(id, zoom = false) { watch = null; orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
   const following = () => orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) { orbit.goalDist = null; orbit.dist = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist); }
   function zoomToward(x, y, factor) {
@@ -1176,5 +1271,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
+  return { _debug: { scene, renderer, camera, smooth, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }

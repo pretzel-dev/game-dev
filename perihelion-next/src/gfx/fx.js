@@ -197,6 +197,25 @@ export function createFx(scene, max = 4096) {
       d.subVectors(b, a);
       emit(BEAM, b, null, d.clone().negate(), color, life, 0.045, 0.02, 0, 1.4);
     },
+    /** Gas or fire streaming out of a hole in a hull: p on the hull, dir (unit) out of it, size about the ship's width. */
+    vent(p, dir, size, hot) {
+      v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5).add(dir).multiplyScalar(size * (1 + Math.random() * 1.4));
+      if (hot) {
+        emit(FIRE, p, v, null, '#ffffff', 0.35 + Math.random() * 0.35, size * 0.12, size * 0.5, 0, 1.3);
+        if (Math.random() < 0.3) emit(SPARK, p, v.multiplyScalar(1.6), null, '#ff9a40', 0.4 + Math.random() * 0.5, size * 0.03, size * 0.02, 0, 2.5);
+      } else emit(FLASH, p, v, null, '#a9c4d8', 0.5 + Math.random() * 0.3, size * 0.06, size * 0.45, 0, 0.16);
+    },
+    /** A rail firing: a hard flash at the muzzle and a short spray along the shot. */
+    muzzle(p, dir, size) {
+      emit(FLASH, p, null, null, '#cfe4ff', 0.12, size * 0.5, size * 1.6, 0, 2.2);
+      for (let k = 0; k < 5; k++) emit(SPARK, p, v.copy(dir).multiplyScalar(4 + Math.random() * 5).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)), null, '#bcd8ff', 0.12 + Math.random() * 0.14, size * 0.05, size * 0.02, 0, 2);
+    },
+    /** A slug striking plate: metal thrown back the way it came. */
+    strike(p, from, size) {
+      emit(FLASH, p, null, null, '#ffe2b8', 0.2, size * 0.4, size * 2, 0, 2.6);
+      emit(FIRE, p, null, null, '#ffffff', 0.45, size * 0.2, size * 0.9, 0.02, 1.8);
+      for (let k = 0; k < 14; k++) emit(SPARK, p, v.copy(from).multiplyScalar(1 + Math.random() * 3).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3.2)).multiplyScalar(size * 1.5), null, '#ffb060', 0.35 + Math.random() * 0.7, size * 0.035, size * 0.02, 0, 3);
+    },
     /** An expanding ring (a capture, say). */
     ring(p, color, size, life = 1.2) { emit(RING, p, null, null, color, life, size * 0.3, size, 0, 1.5); },
   };
