@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SHADOW_GLSL, addShadowUniforms } from './shadow.js';
-import { NOISE, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG, FULLSCREEN_VERT } from './glsl.js';
+import { NOISE, GROUND_DETAIL, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG, FULLSCREEN_VERT } from './glsl.js';
 
 /**
  * Worlds, painted on the GPU from noise once per game ("baked") into two
@@ -98,6 +98,7 @@ void main() {
     float cont = fbm(q * 1.25 + w * 0.6, 8);
     float sea = uType == 1 ? -0.32 : uType == 5 ? 0.2 : uType == 2 ? 0.0 : uType == 3 ? 0.02 : uType == 4 ? -0.06 : 0.05;
     float land = cont - sea;
+    float ashore = smoothstep(-0.8, 0.8, land / max(fwidth(land), 1e-5)); // the coast, blended over a texel so it has no steps
     float mtn = ridged(q * 3.2 + w * 1.2, 7);
     float hgt = land + mtn * smoothstep(0.0, 0.2, land) * 0.32;
     float moist = fbm(q * 2.4 + 17.0, 5) * 0.5 + 0.5;
@@ -105,11 +106,12 @@ void main() {
     float iceLine = (uType == 2 ? 0.42 : uType == 1 ? 0.93 : uType == 3 ? 0.9 : 0.8) - hgt * 0.2 + fine * 0.04;
     if (uType == 0 || uType == 5 || uType == 3) {
       // Temperate, ocean and jungle worlds: blue water, green and tan land.
-      if (land < 0.0) {
+      vec3 seaCol; {
         float k = clamp(1.0 + land * 5.0, 0.0, 1.0);
-        col = mix(vec3(0.004, 0.018, 0.055), vec3(0.02, 0.12, 0.17), k * k * k);
-        if (uType == 3) col = mix(vec3(0.004, 0.03, 0.04), vec3(0.03, 0.14, 0.12), k * k * k);
-      } else {
+        seaCol = mix(vec3(0.004, 0.018, 0.055), vec3(0.02, 0.12, 0.17), k * k * k);
+        if (uType == 3) seaCol = mix(vec3(0.004, 0.03, 0.04), vec3(0.03, 0.14, 0.12), k * k * k);
+      }
+      {
         float hot = 1.0 - alat;
         float tropics = smoothstep(0.5, 0.65, hot) * smoothstep(0.92, 0.78, hot); // dry belts either side of the equator
         float dry = clamp(moist * 1.2 - 0.05 - tropics * 0.45 + (uType == 3 ? 0.4 : 0.0), 0.0, 1.0);
@@ -123,6 +125,7 @@ void main() {
         col *= 0.85 + fine * 0.25;
         col = mix(col, vec3(0.68, 0.7, 0.72), smoothstep(0.32, 0.42, hgt - land) * 0.9); // snow on peaks
       }
+      col = mix(seaCol, col, ashore);
     } else if (uType == 1) {
       // Desert: dune seas, dark rock ridges, dry basins and salt pans.
       float dunes = ridged(vec3(d.x * 30.0, d.y * 10.0, d.z * 30.0) + w, 3);
@@ -134,10 +137,9 @@ void main() {
     } else if (uType == 4) {
       // Steppe: a dry, lived-in world. Golden grassland and savanna, ochre
       // uplands, dark scrub along the wetter lowlands, and long inland seas.
-      if (land < 0.0) {
-        float k = clamp(1.0 + land * 5.0, 0.0, 1.0);
-        col = mix(vec3(0.006, 0.022, 0.05), vec3(0.04, 0.13, 0.15), k * k * k);
-      } else {
+      float k = clamp(1.0 + land * 5.0, 0.0, 1.0);
+      vec3 seaCol = mix(vec3(0.006, 0.022, 0.05), vec3(0.04, 0.13, 0.15), k * k * k);
+      {
         float wet = clamp(moist * 1.3 - 0.2 + smoothstep(0.08, 0.0, land) * 0.3, 0.0, 1.0);
         vec3 gold = vec3(0.34, 0.27, 0.11), ochre = vec3(0.40, 0.24, 0.11), scrub = vec3(0.10, 0.11, 0.04);
         col = mix(ochre, gold, smoothstep(0.1, 0.45, wet));
@@ -147,6 +149,7 @@ void main() {
         col *= 0.85 + fine * 0.25;
         col = mix(col, vec3(0.66, 0.66, 0.64), smoothstep(0.34, 0.44, hgt - land) * 0.8); // snow on peaks
       }
+      col = mix(seaCol, col, ashore);
     } else if (uType == 2) {
       // Ice: white sheets, blue crevasses, a few dark frozen seas.
       float cr = lineae(d, uSeed);
@@ -257,16 +260,19 @@ ${DIR_FROM_UV}
 // Each twist fades to nothing well before the next cell, so the cloud
 // field stays continuous (twisting round only the nearest centre left seams).
 vec3 cyclones(vec3 d, float seed) {
-  vec3 p = d * 2.6;
+  vec3 p = d * 2.6, d0 = d;
   vec3 c0 = floor(p);
   for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec3 cell = c0 + vec3(float(x), float(y), float(z));
     vec3 cc = normalize(cell + hash33(cell + seed));
     float la = asin(cc.y);
     float str = smoothstep(0.35, 0.7, abs(la)) * smoothstep(1.35, 1.05, abs(la)) * sign(la);
-    str *= step(0.72, hash33(cell + seed + 7.0).x); // only some cells hold a storm
-    float dd = length(d - cc);
-    float ang = str * 2.3 * exp(-dd * dd / 0.012);
+    str *= step(0.5, hash33(cell + seed + 7.0).x); // only some cells hold a storm
+    // Nothing is left of a storm by the time its cell drops out of the search: measured from where we
+    // started (not where earlier twists led), and only cells near the sphere hold one.
+    float dd = length(d0 - cc);
+    float live = smoothstep(0.6, 0.35, abs(length(cell + hash33(cell + seed)) - 2.6)) * smoothstep(0.25, 0.14, dd);
+    float ang = str * live * 2.3 * exp(-dd * dd / 0.012);
     float c = cos(ang), s = sin(ang);
     d = d * c + cross(cc, d) * s + cc * dot(cc, d) * (1.0 - c);
   }
@@ -475,11 +481,15 @@ float eclipse(vec3 p, vec3 L, float lightDist) {
   return s;
 }`;
 
+/** Fine relief on the ground close up (1), or only its colour (0, on low graphics: it costs a phone most). */
+export const fineRelief = { value: 1 };
+
 export function surfaceMaterial(b, look, maps, ring) {
   const giant = look.kind === 3;
   const uniforms = {
     tAlb: { value: maps.alb }, tAux: { value: maps.aux },
     uStarPos: starLights.pos, uStarCol: starLights.col,
+    uRelief: fineRelief,
     uCity: { value: 0 }, uCityCol: { value: new THREE.Vector3(2.4, 1.5, 0.7) },
     uCloudShift: { value: 0 }, uCloudK: { value: look.clouds ? 0.55 : 0 },
     uOcean: { value: look.kind === 0 && look.type !== 1 ? 1 : 0 },
@@ -495,11 +505,12 @@ export function surfaceMaterial(b, look, maps, ring) {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `${LD_VERT_PARS}
-      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN;
+      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
       void main() {
         vUv = uv;
         // Tangent frame on the sphere (east, north, up), in world space.
         vec3 n = normalize(position);
+        vDir = n;
         vec3 t = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0));
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
@@ -512,16 +523,20 @@ export function surfaceMaterial(b, look, maps, ring) {
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
       ${ECLIPSE}
       ${SHADOW_GLSL}
+      ${NOISE}
+      ${GROUND_DETAIL}
+      uniform float uRelief;
       uniform sampler2D tAlb, tAux, tRing;
       uniform vec3 uStarPos[2], uStarCol[2];
       uniform float uCity, uCloudShift, uCloudK, uOcean, uAirless, uAtmoK, uT, uFlow, uRingIn, uRingOut, uRadius;
       uniform vec3 uCityCol, uAtmo, uRingN, uCenter;
-      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN;
+      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
       vec3 fromS(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
       void main() {
         ${LD_FRAG}
         vec2 uv = vUv;
         vec4 alb, aux;
+        float fine = 0.0; vec3 gp = vec3(0.0);
         if (uFlow > 0.0) {
           // Bands flow at their own speeds (jets): two samples half a cycle
           // apart, cross-faded, so the shear never builds up into a smear.
@@ -534,15 +549,32 @@ export function surfaceMaterial(b, look, maps, ring) {
           alb = mix(texture2D(tAlb, uv + o0), texture2D(tAlb, uv + o1), 1.0 - w);
           aux = texture2D(tAux, uv);
         } else {
+          // Low over the ground: the map is nudged by fine noise, so its texels never show as steps.
+          fine = groundNear(length(cameraPosition - vWorld));
+          gp = vDir * uRadius;
+          if (fine > 0.0) uv += vec2(snoise(gp * 34.0), snoise(gp * 34.0 + 5.0)) * fine * 0.0005;
           alb = texture2D(tAlb, uv);
           aux = texture2D(tAux, uv);
         }
         vec3 albedo = fromS(alb.rgb);
         vec2 nxy = aux.xy * 2.0 - 1.0;
+        float sea = uOcean * smoothstep(0.502, 0.497, alb.a);
+        if (fine > 0.0) {
+          // Fine relief and patches of lighter and darker soil on land; small waves at sea.
+          float e = 0.0022, k = mix(1.0, 0.16, sea);
+          vec3 oT = normalize(vec3(vDir.z, 0.0, -vDir.x) + vec3(1e-5, 0.0, 0.0)), oB = cross(vDir, oT);
+          float b0 = groundBumps(gp);
+          if (uRelief > 0.5) {
+            vec2 sl = vec2(groundBumps(gp + oT * e), groundBumps(gp + oB * e)) - b0;
+            nxy -= sl / e * 0.02 / (1.0 + length(sl) / e * 0.03) * fine * k;
+          }
+          albedo *= 1.0 + b0 * 0.32 * fine * (1.0 - sea);
+          float l = length(nxy); if (l > 0.9) nxy *= 0.9 / l;
+        }
         vec3 Ng = normalize(vWN);
         vec3 N = normalize(normalize(vWT) * nxy.x + normalize(vWB) * nxy.y + Ng * sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
         vec3 V = normalize(cameraPosition - vWorld);
-        float water = uOcean * smoothstep(0.502, 0.497, alb.a);
+        float water = sea;
         float clouds = uCloudK > 0.0 ? texture2D(tAux, uv + vec2(uCloudShift, 0.0)).a : 0.0;
         vec3 col = vec3(0.0);
         float dayAll = 0.0;
@@ -585,9 +617,9 @@ export function surfaceMaterial(b, look, maps, ring) {
           // Sun glitter on open water.
           if (water > 0.0) {
             vec3 Hh = normalize(L + V);
-            float nh = max(dot(Ng, Hh), 0.0);
+            float nh = max(dot(normalize(mix(Ng, N, 0.5 * fine)), Hh), 0.0);
             float fres = 0.02 + 0.98 * pow(max(1.0 - dot(Ng, V), 0.0), 5.0);
-            float spec = (pow(max(nh, 0.0), 600.0) * 0.9 + pow(max(nh, 0.0), 60.0) * 0.03) * (0.4 + fres);
+            float spec = (pow(max(nh, 0.0), 260.0) * 0.22 + pow(max(nh, 0.0), 40.0) * 0.05) * (0.4 + fres);
             spec *= clamp(1.0 - length(fwidth(Ng)) * 25.0, 0.0, 1.0); // fade on small, distant worlds
             col += sc * spec * water * sh * smoothstep(0.0, 0.1, ngl);
           }

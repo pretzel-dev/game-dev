@@ -15,7 +15,7 @@ import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
 import { createWorks } from './gfx/structures.js';
 import { createShadows } from './gfx/shadow.js';
-import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights } from './gfx/planets.js';
+import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights, fineRelief } from './gfx/planets.js';
 
 export const INK = '#eceff0'; // the plot's white
 export const AMBER = '#ff7a2e';
@@ -219,7 +219,7 @@ export function createView(canvas, plot, opts = {}) {
         look = lookOf(b);
         const maps = bake(b, look);
         baked.push(...maps.rts);
-        alb = maps.rts[0];
+        alb = maps.rts[0]; alb.texture.userData = { R: b.size, bare: look.kind === 0 }; // (for the fine ground of the sites on it)
         const tilt = 0.2 + b.hue * 0.3;
         if (b.giant && b.hue > 0.4) {
           ring = ringMesh(b);
@@ -1267,7 +1267,7 @@ export function createView(canvas, plot, opts = {}) {
   /** The point on the plane of the orbits under a screen position (for plotting burns by hand). */
   function worldAt(x, y) { const p = groundAt(x, y); return p ? { x: p.x, y: p.y, z: p.z } : null; }
 
-  function setQuality(q) {
+  function setQuality(q) { fineRelief.value = q === 'high' ? 1 : 0;
     quality = q;
     pixelRatio = maxPR();
     post.setSamples(4);
@@ -1289,6 +1289,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, get watching() { return watch ? watch.id : null; }, damage: dmg };
-  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround };
+  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }

@@ -100,3 +100,16 @@ export const FULLSCREEN_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
+
+/**
+ * Fine ground, seen only from low over a world (the baked map is too coarse there): `p` is a place on the
+ * world in world units. Used by the ground itself and by the worked ground of the sites on it, so they match.
+ */
+export const GROUND_DETAIL = /* glsl */ `
+float groundBumps(vec3 p) {
+  // Winding ridges, then smaller and smaller grain; rougher in some places than others.
+  float r = 1.0 - abs(snoise(p * 6.5)), rough = 0.35 + 0.65 * smoothstep(-0.4, 0.6, snoise(p * 2.1 + 3.0));
+  return ((r * r - 0.45) * 0.6 + snoise(p * 21.0 + 4.0) * 0.17 + snoise(p * 57.0 + 9.0) * 0.08 + snoise(p * 150.0) * 0.045) * rough;
+}
+float groundNear(float dist) { return 1.0 - smoothstep(1.2, 3.6, dist); }
+`;

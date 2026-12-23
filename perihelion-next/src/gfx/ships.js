@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NOISE, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
+import { NOISE, GROUND_DETAIL, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 import { rng } from '../sim.js';
 import { SHADOW_GLSL, addShadowUniforms } from './shadow.js';
 import { whenModel, sized } from './models.js';
@@ -927,6 +927,8 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
     sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill;
     sh.uniforms.tGround = { value: groundTex || white };
     sh.uniforms.uGroundTex = { value: groundTex ? 1 : 0 };
+    sh.uniforms.uGroundR = { value: groundTex ? groundTex.userData.R || 1 : 1 };
+    sh.uniforms.uBare = { value: groundTex && groundTex.userData.bare ? 1 : 0 };
     addShadowUniforms(sh.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -950,11 +952,22 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         varying vec3 vGnd; uniform sampler2D tGround; uniform float uGroundTex;
         varying vec3 vShW; varying float vDmg; float gHot = 0.0;
         ${NOISE}
+        ${GROUND_DETAIL}
+        uniform float uGroundR, uBare; vec3 gGp; float gFine;
         #ifdef BAKED
         uniform sampler2D tBake;
         #endif
         ${SHADOW_GLSL}
         float isK(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (gFine > 0.0) {
+          // Its relief, from how the height changes across the screen.
+          float gh = groundBumps(gGp) * 0.012;
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+          float det = dot(px, r1);
+          vec3 grd = sign(det) * (dFdx(gh) * r1 + dFdy(gh) * r2);
+          normal = normalize(max(abs(det), 1e-12) * normal - clamp(grd / max(abs(det), 1e-12), -0.45, 0.45) * max(abs(det), 1e-12));
+        }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         #ifdef WRECK
         {
@@ -999,6 +1012,17 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // the shade at the foot of the structures standing on it.
           vec3 gmap = (uGroundTex > 0.5 ? pow(texture2D(tGround, vGnd.xy).rgb, vec3(2.2)) : vec3(1.0)) * vGnd.z;
           float mot = (sin(vLocal.x * 9.0 + vLocal.z * 3.1) + sin(vLocal.z * 11.0 - vLocal.x * 4.3) + sin((vLocal.x + vLocal.z) * 23.0)) * (1.0 - uGroundTex);
+          // The same fine ground as the world round it (see surfaceMaterial).
+          gFine = 0.0; gGp = vec3(0.0);
+          if (gnd > 0.5 && uGroundTex > 0.5) {
+            float th = (1.0 - vGnd.y) * 3.14159265, ph = vGnd.x * 6.2831853;
+            gGp = vec3(-cos(ph) * sin(th), cos(th), sin(ph) * sin(th)) * uGroundR;
+            gFine = groundNear(length(vViewPosition));
+            gmap *= 1.0 + groundBumps(gGp) * 0.32 * gFine;
+            // Dug and driven over: bare earth where the land is green or white.
+            float lum = dot(gmap, vec3(0.3, 0.55, 0.15));
+            gmap = mix(gmap, vec3(1.32, 0.98, 0.68) * clamp(lum, 0.07, 0.3), 0.6 * uBare);
+          }
           #ifndef WRECK
           diffuseColor.rgb = mix(diffuseColor.rgb, vGround * gmap * vTint * (0.9 + grit * 0.2 * fine) * (1.0 + mot * 0.06), gnd);
           #endif

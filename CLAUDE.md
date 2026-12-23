@@ -332,6 +332,13 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   seeing again goes in `filmNote` and in the painter's captions. Guests get the
   film once, as its own message (a string), after `game.over` (`filmFor`); never put it in
   `snapshot()`. `game.noFilm` turns recording off (tests).
+- The owner once had visible buildings removed because they looked bad: they
+  stay only while they look really good. What made them good was the ground:
+  the same fine relief close up on worlds, rocks and worked ground
+  (`GROUND_DETAIL` in `gfx/glsl.js`), smooth coasts, sites wholly on dry land,
+  bare earth where a living world is dug, decks where there is no ground.
+  Photograph any new one close up on a living world, a moon, an asteroid and a
+  gas giant before merging.
 - Buildings (`gfx/structures.js`, ported from the first game; `render.js` only
   calls `createWorks`): a new structure type needs an entry in `SITES` (on the
   ground), `ORBITS` (round the world) or `MODULES` (on a truss off a station's

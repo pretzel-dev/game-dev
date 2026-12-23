@@ -161,7 +161,7 @@ export function createWorks(renderer, uT) {
 /** What a site needs to know of its world: the ground's map and brightness, air, and where the sea is. */
 function siteEnv(v, renderer) {
   if (v.env) return v.env;
-  const look = v.look || {}, env = { body: v.body, air: !!look.atmo };
+  const look = v.look || {}, env = { body: v.body, air: !!look.atmo, cloudy: look.kind === 1 && look.type === 2 };
   if (v.alb && !v.b.giant) {
     env.tex = v.alb.texture;
     env.groundK = GROUND_K;
@@ -251,7 +251,9 @@ function makeWork({ id, type, level, slot, old }, v, w, uT, renderer) {
   const env = siteEnv(v, renderer), site = siteOn(b, slot, env);
   const U = site.U, siteR = def.r[Math.min(level, def.r.length) - 1] * U;
   const ctx = { rock: b.kind === 'asteroid', deck: site.deck, air: env.air, sink: site.sink / U, rise: Math.min(1, (0.42 * b.size) / (EX_TOP * U)), spins: [] };
-  def.build(siteKit(K, ctx), K, level, ctx);
+  const S = siteKit(K, ctx);
+  if (ctx.deck && !OWN_DECK.has(type)) S.deck(def.r[Math.min(level, def.r.length) - 1] * 0.92);
+  def.build(S, K, level, ctx);
   // Two levels of detail: everything up close, and from further out only the
   // parts big enough to see (the rest would be under a pixel).
   const fine = K.build(1, 7 * U, SITE_COARSE, true), coarse = fine.userData.coarse;
@@ -312,6 +314,8 @@ const SITE_U = 0.09;
 const siteUnit = (b) => (b.kind === 'planet' ? 0.12 : SITE_U);
 /** The biggest footprint radius of any site, in U (a slot's spot is chosen for it). */
 const SITE_MAX_R = 1.4;
+/** These lay their own deck where there is no ground. */
+const OWN_DECK = new Set(['battery', 'lab', 'habitat']);
 /** Parts smaller than this (radius, in U) are left off the far-off version. */
 const SITE_COARSE = 0.045;
 
@@ -338,35 +342,35 @@ function siteOn(b, k, env) {
   const field = rock && rockField(rock);
   const others = [...sites.values()].filter((o) => o.bid === b.id);
   let best = null;
-  for (let i = 0; i < (field ? 6 : 24); i++) {
+  for (let i = 0; i < (field ? 6 : env && env.wet ? 600 : 24); i++) {
     const dir = new THREE.Vector3(rr() - 0.5, (rr() - 0.5) * 0.9, rr() - 0.5).normalize();
     const st = field ? probeRock(field, dir, R) : { p: dir.clone().multiplyScalar(b.size), n: dir, rough: 0 };
     // Keep clear of the other buildings here, and (on a world with seas) off the water.
-    let score = st.rough;
+    let score = st.rough, wet = 0;
     for (const o of others) if (o.p.distanceTo(st.p) < R * 2.1) score += 100;
     if (env && env.wet) {
-      if (env.wet(dir)) score += 1000;
-      // The shore too: as little of it over water as can be.
+      if (env.wet(dir)) { score += 1000; if (best) continue; }
+      // All of it on dry land, out to its shore.
       const ax = new THREE.Vector3().crossVectors(dir, UP).normalize(), az = new THREE.Vector3().crossVectors(dir, ax);
-      for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2; if (env.wet(edge.copy(st.p).addScaledVector(ax, Math.cos(a) * R * 0.7).addScaledVector(az, Math.sin(a) * R * 0.7).normalize())) score += 60; }
+      for (const f of [1.05, 0.7, 0.35]) for (let j = 0; j < 12; j++) { const a = ((j + f) / 12) * Math.PI * 2; if (env.wet(edge.copy(st.p).addScaledVector(ax, Math.cos(a) * R * f).addScaledVector(az, Math.sin(a) * R * f).normalize())) { score += 60; wet++; } }
     }
     // Clear of where a megaproject on the ground stands (gfx/megastructures.js puts it in this direction).
     if (b.kind === 'planet' && !b.giant && dir.angleTo(megaDir.set(Math.sin(b.id * 1.7), 0.3 * Math.cos(b.id * 2.3), Math.cos(b.id * 1.7))) < 1.45 / b.size) score += 50;
-    if (!best || score < best.score) best = { ...st, score };
+    if (!best || score < best.score) best = { ...st, score, wet };
     if (!field && score === 0) break;
   }
   best.bid = b.id;
   best.U = U;
   const rU = b.size / U;
-  if (b.giant) {
-    // No ground on a gas giant: a floating deck just over the cloud tops.
+  if (b.giant || (env && env.cloudy) || best.wet > 9) {
+    // No ground on a gas giant or under thick cloud: a floating deck just over the cloud tops. At sea, a platform.
     best.deck = true;
-    best.p.multiplyScalar((b.size + 0.05) / b.size);
+    best.p.multiplyScalar((b.size + (best.wet > 9 ? 0.012 : 0.05)) / b.size);
     best.lift = () => 0;
     best.sink = 0;
   } else if (field) {
     Object.assign(best, liftOver(field, best.p, best.n, R * 1.3));
-    best.sink = 0.004;
+    best.sink = 0.03; // (deep: a rock is lumpier than the grid it is probed on)
   } else {
     best.lift = (x, z) => -(rU - Math.sqrt(Math.max(0, rU * rU - x * x - z * z)));
     best.sink = 0.0015;
@@ -375,7 +379,7 @@ function siteOn(b, k, env) {
   best.key = key;
   // The earthworks' colour: the world's own map (and a brightness to match
   // its lighting), or the rock's colours (per point, colAt), or a plain grey.
-  if (env && env.tex && !b.giant) {
+  if (env && env.tex && !best.deck) {
     best.tex = env.tex;
     best.ground = env.groundK;
     best.u0 = Math.atan2(best.n.z, -best.n.x) / (2 * Math.PI);
@@ -669,7 +673,8 @@ function siteKit(K, ctx) {
       }
       const H = n * hb;
       // A low berm at the rim, then a long apron of spoil fading into the ground.
-      pts.push(new THREE.Vector2(R * 1.04, H + 0.004), new THREE.Vector2(R * 1.14, H * 0.6), new THREE.Vector2(R * 1.3, H * 0.15), new THREE.Vector2(R * 1.4, -sink));
+      if (ctx.rock) pts.push(new THREE.Vector2(R * 1.04, H + 0.004), new THREE.Vector2(R * 1.12, H * 0.2), new THREE.Vector2(R * 1.26, -sink * 0.5), new THREE.Vector2(R * 1.4, -sink * 1.2)); // (straight down into the lumps)
+      else pts.push(new THREE.Vector2(R * 1.04, H + 0.004), new THREE.Vector2(R * 1.14, H * 0.6), new THREE.Vector2(R * 1.3, H * 0.15), new THREE.Vector2(R * 1.4, -sink));
       // Lathe profiles run bottom to top; outward and down needs the faces flipped.
       const geo = new THREE.LatheGeometry(pts.reverse(), 30).scale(1, 1, oval);
       // A ragged edge to the spoil: dumped where the trucks went, not a circle.
@@ -756,7 +761,7 @@ function siteKit(K, ctx) {
      * ground painted outside it reads as a plate.
      */
     worked(x, z, r, tint = 0.8) {
-      if (deck || ctx.air) return;
+      if (deck || ctx.air || ctx.rock) return;
       K.add(ragged(new THREE.RingGeometry(r * 0.005, r, 48, 14).rotateX(-X), r * 0.6, 0.12).translate(x, 0.004, z), GROUND, tint);
     },
     /** Vehicle tracks: a faint line of compacted ground. */
@@ -837,16 +842,29 @@ function siteKit(K, ctx) {
     },
     /** A floating deck for a gas giant: a platform on a truss, lift envelopes below in the clouds. */
     deck(r) {
-      K.add(new THREE.CylinderGeometry(r, r * 0.96, 0.025, 28).translate(0, -0.0125, 0), HULL, 0.62);
-      for (const f of [0.45, 0.8]) K.add(new THREE.RingGeometry(r * f, r * (f + 0.02), 28).rotateX(-X).translate(0, 0.002, 0), DARK, 0.9); // seams in the plating
-      K.add(new THREE.CylinderGeometry(r * 1.005, r * 1.005, 0.01, 28, 1, true).translate(0, -0.005, 0), PAINT);
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; K.strut(Math.cos(a) * r * 0.9, -0.025, Math.sin(a) * r * 0.9, Math.cos(a) * r * 0.3, -0.18, Math.sin(a) * r * 0.3, 0.012, DARK); }
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 + 0.5, ex = Math.cos(a) * r * 0.55, ez = Math.sin(a) * r * 0.55;
-        K.add(new THREE.SphereGeometry(r * 0.32, 16, 10).scale(1.6, 0.8, 1).rotateY(-a).translate(ex, -0.22, ez), HULL, 1.05);
-        K.strut(ex, -0.16, ez, ex * 0.5, -0.025, ez * 0.5, 0.008, DARK);
+      // Plates in two rings with gaps between, on a rim girder; a raised walkway; lights round the edge.
+      const n = 12;
+      K.add(new THREE.CylinderGeometry(r * 1.0, r * 0.94, 0.035, 36).translate(0, -0.03, 0), DARK, 0.45);
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2, da = (Math.PI * 2) / n - 0.035;
+        for (const [r0, r1, y, tint] of [[r * 0.08, r * 0.52, 0, 0.62], [r * 0.54, r * 0.97, -0.004, i % 3 ? 0.8 : 0.7]]) {
+          K.add(new THREE.RingGeometry(r0, r1, 6, 1, a0, da).rotateX(-X).translate(0, y, 0), HULL, tint);
+        }
+        if (i % 3 === 0) K.add(new THREE.RingGeometry(r * 0.88, r * 0.95, 6, 1, a0 + 0.03, da - 0.06).rotateX(-X).translate(0, 0.002, 0), PAINT);
+        const a = a0 + da / 2, c = Math.cos(a), sn = Math.sin(a);
+        K.box(0.012, 0.012, 0.012, c * r, 0.004, sn * r, i % 2 ? NAV_G : WINDOW);
       }
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; K.box(0.012, 0.012, 0.012, Math.cos(a) * r * 0.98, 0.006, Math.sin(a) * r * 0.98, i % 2 ? NAV_G : NAV_R); }
+      K.add(new THREE.TorusGeometry(r * 1.01, 0.014, 5, 40).rotateX(X), HULL, 0.95);
+      K.add(new THREE.TorusGeometry(r * 1.03, 0.005, 4, 40).rotateX(X).translate(0, 0.045, 0), DARK, 0.8);
+      for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; K.strut(Math.cos(a) * r * 1.01, 0, Math.sin(a) * r * 1.01, Math.cos(a) * r * 1.03, 0.045, Math.sin(a) * r * 1.03, 0.004, DARK); }
+      // Four outriggers with lift envelopes, which show past the edge.
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4 + 0.125) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), d = r * 1.28;
+        for (const e of [-0.09, 0.09]) K.strut(Math.cos(a + e) * r, -0.02, Math.sin(a + e) * r, c * d, -0.05, sn * d, 0.012, DARK);
+        K.add(new THREE.SphereGeometry(r * 0.24, 16, 10).scale(1, 0.72, 1).translate(c * d, -0.09, sn * d), HULL, 1.02);
+        K.add(new THREE.CylinderGeometry(r * 0.243, r * 0.243, r * 0.06, 20, 1, true).translate(c * d, -0.09, sn * d), PAINT);
+        K.add(new THREE.CylinderGeometry(r * 0.06, r * 0.08, 0.03, 10).translate(c * d, -0.09 + r * 0.175, sn * d), DARK, 0.7);
+      }
     },
     /** A part that turns on its own (built in its own kit about its own axle at x, y, z). */
     spinner(x, y, z, axis, rate, build) {
