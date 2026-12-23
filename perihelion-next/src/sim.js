@@ -29,9 +29,11 @@ export const SYSTEMS = {
   dust: { name: 'Young system', text: 'Ships in dust are harder to see, and see less.', r: SUN_R, gm: GM_SUN, spread: 1, dust: 0.6 },
 };
 export const SYSTEM_KEYS = Object.keys(SYSTEMS);
+/** Those on the menu and in Random. The white dwarf waits until the Holds stop winning nearly every match there. */
+export const LISTED = SYSTEM_KEYS.filter((k) => k !== 'white');
 export const starOf = (game) => SYSTEMS[game.system] || SYSTEMS.yellow;
 /** A named kind, or for 'random' the one this seed gives. */
-export const pickSystem = (kind, seed) => (SYSTEMS[kind] ? kind : kind === 'random' ? SYSTEM_KEYS[Math.floor(rng(seed ^ 0x2545f491)() * SYSTEM_KEYS.length)] : 'yellow');
+export const pickSystem = (kind, seed) => (SYSTEMS[kind] ? kind : kind === 'random' ? LISTED[Math.floor(rng(seed ^ 0x2545f491)() * LISTED.length)] : 'yellow');
 /** Game seconds in a day. The calendar is only how time is shown: a living world's year comes out near 365 days. */
 export const DAY = 8;
 

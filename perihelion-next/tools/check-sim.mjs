@@ -639,7 +639,7 @@ for (const k of SCENARIO_KEYS) {
   ok(plain.system === 'yellow' && !plain.flare && !plain.lanes, 'a yellow star unless asked');
   run(plain, 60); run(y, 60);
   ok(JSON.stringify(plain.bodies) === JSON.stringify(y.bodies) && plain.rand() === y.rand(), 'asking for a yellow star changes nothing');
-  ok(new Set(Array.from({ length: 40 }, (_, i) => S.pickSystem('random', i + 1))).size === 4, 'random gives all four kinds');
+  ok(new Set(Array.from({ length: 40 }, (_, i) => S.pickSystem('random', i + 1))).size === S.LISTED.length && !S.LISTED.includes('white'), 'random gives every kind on the menu');
   ok(S.pickSystem('random', 12) === S.createGame({ seed: 12, players: two, system: 'random' }).system, 'random follows the seed');
   for (const system of S.SYSTEM_KEYS.slice(1)) {
     const a = S.createGame({ seed: 7, players: two, system });

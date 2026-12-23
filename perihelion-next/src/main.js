@@ -1130,12 +1130,12 @@ function titleNav() {
   $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
-const SYS_LABEL = { random: 'Random', yellow: 'Yellow', red: 'Red', white: 'White', dust: 'Young' };
+const SYS_LABEL = { random: 'Random', yellow: 'Yellow', red: 'Red', dust: 'Young' };
 const systemPref = () => (SYS_LABEL[prefs.system] ? prefs.system : 'yellow');
 /** Which kind of system to play in, with the picked one's rule in a line under it. */
 function systemRow() {
   const k = systemPref(), K = S.SYSTEMS[k];
-  return `<p class="lbl">System</p>${seg('system', Object.keys(SYS_LABEL), k, (x) => SYS_LABEL[x])}<p class="hint sysr">${K ? `<b>${K.name}</b> ${K.text}` : 'One of the four.'}</p>`;
+  return `<p class="lbl">System</p>${seg('system', Object.keys(SYS_LABEL), k, (x) => SYS_LABEL[x])}<p class="hint sysr">${K ? `<b>${K.name}</b> ${K.text}` : 'One of the three.'}</p>`;
 }
 function setupPanel(daily = false) {
   showPanel(`${head(daily ? 'Daily system' : 'New game')}<p class="lbl">Side</p>${factionOpts(prefs.faction)}`
@@ -1192,7 +1192,7 @@ function manualPanel() {
     ${k('habitat', 'Each habitat level allows one more ship.')}
     ${k('star', 'Gold marks a world with a bonus. A ship picks a crew skill at each rank.')}
     ${k('agent', 'Agents need Intelligence research.')}
-    ${S.SYSTEM_KEYS.slice(1).map((x) => k('sun', `${S.SYSTEMS[x].name}: ${S.SYSTEMS[x].text}`)).join('')}
+    ${S.LISTED.slice(1).map((x) => k('sun', `${S.SYSTEMS[x].name}: ${S.SYSTEMS[x].text}`)).join('')}
     <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, F view ship, V fight, Esc back.</p></div>`);
 }
 const END_ROWS = [['Ships built', 'built'], ['Ships lost', 'lost'], ['Ships destroyed', 'killed'], ['Worlds taken', 'captured'], ['Worlds lost', 'worldsLost'], ['Freighters home', 'hauled'], ['Freighters raided', 'raided'], ['Research', 'research']];

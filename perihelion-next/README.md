@@ -24,7 +24,7 @@ timed events) are still there to lift back if testing asks for them.
     far, its drive no longer shows across the system, and torpedoes cannot be
     fired at it (those in flight lose their guidance). Ships in orbit are not
     affected.
-  - *White dwarf*: small and very heavy. When a world is on the far side, a
+  - *White dwarf* (built, but off the menu until it is balanced): small and very heavy. When a world is on the far side, a
     *Star pass* is offered with the other courses: down past the star, burning
     at the closest point. It is about as fast as a hard burn for around half
     the fuel. Inside the red *Heat* ring ships lose hull.

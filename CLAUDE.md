@@ -195,6 +195,11 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   carry on under a new leader (`setOrder`). Tapping a ship's square picks it alone.
 - Scenarios are off the menu ("cold storage"): keep `scenarios.js` working but
   unlisted. A tutorial waits until movement and selection stop changing.
+- The white dwarf is off the menu and out of Random (`LISTED` in `sim.js`): in
+  48 AI-only matches the Holds won 11 of 12 duels with the Republic. Tried
+  without success: worlds closer (`spread` 1.0, 1.15: worse), no star pass for
+  the AI, a weaker pull (`gm` 250). Red dwarf (18 a power): Concord 7, Republic
+  9, Holds 8. Young system: 7, 12, 5.
 - Kinds of system (`SYSTEMS` in `sim.js`, December 2026: the owner found maps
   samey). `game.system` is yellow, red, white or dust; one rule each. Read the
   star through `starOf(game)`, never `SUN_R` or `GM_SUN`. Yellow must stay
