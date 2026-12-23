@@ -264,9 +264,9 @@ vec3 cyclones(vec3 d, float seed) {
     vec3 cc = normalize(cell + hash33(cell + seed));
     float la = asin(cc.y);
     float str = smoothstep(0.35, 0.7, abs(la)) * smoothstep(1.35, 1.05, abs(la)) * sign(la);
-    str *= step(0.55, hash33(cell + seed + 7.0).x); // only some cells hold a storm
+    str *= step(0.72, hash33(cell + seed + 7.0).x); // only some cells hold a storm
     float dd = length(d - cc);
-    float ang = str * 3.0 * exp(-dd * dd / 0.008);
+    float ang = str * 2.3 * exp(-dd * dd / 0.012);
     float c = cos(ang), s = sin(ang);
     d = d * c + cross(cc, d) * s + cc * dot(cc, d) * (1.0 - c);
   }
@@ -324,14 +324,18 @@ void main() {
     vec3 dc = cyclones(d, uSeed);
     float lat = asin(d.y);
     vec3 w = vec3(fbm(dc * 2.0 + 5.0, 4), fbm(dc * 2.0 + 8.0, 4), fbm(dc * 2.0 + 11.0, 4));
-    float big = fbm(vec3(dc.x * 2.4, dc.y * 4.5, dc.z * 2.4) + w * 0.7 + uSeed + 50.0, 7);
+    float big = fbm(vec3(dc.x * 2.4, dc.y * 4.5, dc.z * 2.4) + w * 0.7 + uSeed + 50.0, 4);
+    // Fine detail is laid on after the twist: wound up with it, it smears into marbling.
+    vec3 df = normalize(mix(d, dc, 0.35));
+    float fine = fbm(df * 26.0 + w * 1.5 + uSeed, 5), wisp = fbm(vec3(df.x * 60.0, df.y * 95.0, df.z * 60.0) + w * 5.0, 4);
+    big += fine * 0.17 + wisp * 0.07;
     float alat = abs(lat);
     float bias = -0.1 + 0.25 * exp(-pow(abs(lat / 0.12), 2.0))
       + 0.2 * smoothstep(0.6, 0.9, alat) * smoothstep(1.45, 1.1, alat)
       - 0.18 * exp(-pow(abs((alat - 0.4) / 0.14), 2.0));
-    float cov = smoothstep(0.0, 0.22, big + bias);
+    float cov = smoothstep(-0.03, 0.36, big + bias);
     float streak = fbm(vec3(dc.x * 10.0, dc.y * 40.0, dc.z * 10.0) + w * 2.0, 4);
-    cov *= 0.75 + 0.35 * streak;
+    cov *= clamp(0.82 + 0.3 * streak + 0.45 * fine + 0.35 * wisp, 0.0, 1.15);
     float cu = 0.0; // (fair-weather specks read as paint flecks)
     a = clamp(cov + cu, 0.0, 1.0) * uClouds;
     if (uType == 1) a *= 0.35; // desert: thin
