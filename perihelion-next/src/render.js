@@ -647,8 +647,8 @@ export function createView(canvas, plot, opts = {}) {
       const a = tmp.set(e.x, e.y, e.z).clone();
       const F = e.f != null ? dmg.get(e.f) : null, G = e.g != null ? dmg.get(e.g) : null;
       if (e.type !== 'launch' && e.type !== 'boom') {
-        if (e.f != null) fights.set(e.f, { t: now, x: e.tx ?? e.x, y: e.ty ?? e.y, z: e.tz ?? e.z, foe: e.g ?? null });
-        if (e.g != null && e.type !== 'torpHit') fights.set(e.g, { t: now, x: e.x, y: e.y, z: e.z, foe: e.f ?? null });
+        if (e.f != null) inFight(e.f, now, e.g, e.tx ?? e.x, e.ty ?? e.y, e.tz ?? e.z);
+        if (e.g != null && e.type !== 'torpHit') inFight(e.g, now, e.f, e.x, e.y, e.z);
         else if (e.g != null) { const f = fights.get(e.g); if (f) f.t = now; }
       }
       if (e.type === 'rail') {
@@ -1167,6 +1167,14 @@ export function createView(canvas, plot, opts = {}) {
   // Close behind one of your ships, looking past it at what it is fighting. A drag turns it by hand; when the ship
   // is lost it stays on the wreck a moment and then goes to the next of yours still fighting.
   const RECENT = 14;
+  /** Ship `id` fired or was fired on. It keeps one enemy in view while that one is about; a shot at a torpedo names no enemy. */
+  function inFight(id, now, foe, x, y, z) {
+    const f = fights.get(id);
+    if (!f) { fights.set(id, { t: now, foe: foe ?? null, ft: now, x, y, z }); return; }
+    f.t = now;
+    if (foe == null) return;
+    if (f.foe === foe || f.foe === null || now - f.ft > 8) { f.foe = foe; f.ft = now; f.x = x; f.y = y; f.z = z; }
+  }
   let lastNow = 0;
   function fightOf(game, me, now) {
     let best = null, bt = now - RECENT;
