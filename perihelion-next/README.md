@@ -303,7 +303,9 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
   vectors, routes, ship marks, names). Owns the camera.
 - `src/gfx/`: procedural graphics. `ships.js` holds the 18 hulls (three
   powers by six classes; `hullIndex(faction, cls)`).
-- `src/audio.js`: generated sound (a trial: no audio files).
+- `src/audio.js`: plays the sound effects and loops, as heard through the hull.
+  `src/score.js` picks the music from what is happening; `src/sounds.js` finds
+  the files in `src/assets/sound`. How they were made: `tools/sound/README.md`.
 - `src/main.js`: interface, input, the loop, multiplayer glue. Every order
   goes through `act()`.
 - `src/net.js`: WebRTC rooms (PeerJS for the handshake).
@@ -317,4 +319,4 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
 - AI-only matches run long (median about 60 minutes of game time).
 - Buildings on the ground are near real scale, so from the usual distance only yards and refineries show; come in close to see the rest.
 - AI admirals do not use firing passes on batteries or run dark.
-- Sound has only been checked by measurement, not by ear.
+- The recordings and the music were chosen by measurement, not by ear.

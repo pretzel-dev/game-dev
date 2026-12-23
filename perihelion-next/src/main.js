@@ -58,7 +58,7 @@ window.addEventListener('pointerup', () => setTimeout(flush, 300), true);
 window.addEventListener('pointercancel', flush, true);
 
 const prefs = (() => {
-  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, ui: 1, gfx: 'high', conquest: false, winBy: null, dev: false, name: '', done: {} };
+  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, music: true, ui: 1, gfx: 'high', conquest: false, winBy: null, dev: false, name: '', done: {} };
   try { return { ...d, ...JSON.parse(localStorage.getItem('perihelion2') || '{}') }; } catch { return d; }
 })();
 const save = () => { try { localStorage.setItem('perihelion2', JSON.stringify(prefs)); } catch { /* private mode */ } };
@@ -67,13 +67,12 @@ const token = (() => {
 })();
 document.documentElement.style.setProperty('--ui-mult', prefs.ui);
 
-// Sound is a trial: it loads only if the module is there.
-let audio = { unlock() {}, setEnabled() {}, setVolume() {}, update() {}, play() {} };
+let audio = { unlock() {}, setEnabled() {}, setMusic() {}, hasMusic: false, setVolume() {}, update() {}, play() {} };
 {
   const mods = import.meta.glob('./audio.js');
-  if (mods['./audio.js']) mods['./audio.js']().then((m) => { audio = m.createAudio(); audio.setEnabled(prefs.sound); }).catch(() => {});
+  if (mods['./audio.js']) mods['./audio.js']().then((m) => { audio = m.createAudio(); audio.setEnabled(prefs.sound); audio.setMusic(prefs.music); if (audio.hasMusic) titleNav(); }).catch(() => {});
 }
-const sfx = (type, o) => { if (prefs.sound) audio.play(type, o); };
+const sfx = (type, o) => audio.play(type, o); // (the Sound switch is the audio module's: the music still listens for alarms)
 window.addEventListener('pointerdown', () => audio.unlock(), { once: false, capture: true });
 window.addEventListener('touchend', () => audio.unlock(), { capture: true }); // iOS counts the end of a touch, not the start, as the user's say-so
 
@@ -137,7 +136,7 @@ function start(g, opts = {}) {
   $('panel').hidden = true; $('sheet').hidden = true; $('strip').hidden = true;
   $('feed').innerHTML = '';
   $('brief').hidden = !scn && !(tut && !tut.free);
-  window.__perihelion = { game, view, ui, S, act, start, get me() { return me; } };
+  window.__perihelion = { get audio() { return audio; }, game, view, ui, S, act, start, get me() { return me; } };
 }
 function demo() {
   const fs = [...FACTION_KEYS].sort(() => Math.random() - 0.5);
@@ -310,6 +309,7 @@ const HINT = {
   match: 'Pull alongside and fight.',
   board: 'Pull alongside and take the ship.',
   salvo: 'Fire all torpedoes. Needs the target inside the dashed ring.',
+  music: 'Turns the music on or off.',
   cancel: 'Stop building this ship.',
   join: 'Fly to this ship and stay with it.',
   pick: 'Select this ship.',
@@ -1109,7 +1109,7 @@ function titleNav() {
   const day = S.dailySeed().key.slice(5);
   const old = saved.load();
   $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
-  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
+  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 function setupPanel(daily = false) {
   showPanel(`${head(daily ? 'Daily system' : 'New game')}<p class="lbl">Side</p>${factionOpts(prefs.faction)}`
@@ -1290,7 +1290,7 @@ function pauseMenu() {
   if (!live()) return;
   saveGame();
   if (mode === 'solo') paused = true;
-  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
+  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button class="cta ghost" data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
   panel.dataset.screen = 'pause';
   refreshUI();
 }
@@ -1388,6 +1388,7 @@ function clickPanel(a, v) {
     case 'continue': resumeSaved(); break;
     case 'quit': saveGame(); closeRoom(); hidePanel(); demo(); titleNav(); break;
     case 'sound': prefs.sound = !prefs.sound; save(); audio.setEnabled(prefs.sound); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
+    case 'music': prefs.music = !prefs.music; save(); audio.setMusic(prefs.music); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'text': prefs.ui = prefs.ui === 1 ? 1.15 : prefs.ui > 1 ? 0.9 : 1; save(); document.documentElement.style.setProperty('--ui-mult', prefs.ui); titleNav(); break;
     case 'gfx': prefs.gfx = prefs.gfx === 'low' ? 'high' : 'low'; save(); view.setQuality(gfx()); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'tutorial': { const players = [{ faction: 'concord', name: prefs.name || 'You' }, { faction: 'boreal', ai: LEVEL_KEYS[0] }]; start(S.createGame({ seed: 4, players }), { players, mode: 'solo', tutorial: true }); hidePanel(); break; }
@@ -1620,7 +1621,7 @@ function frame(nowMs) {
     else if (!ended && !game.alive[me]) endPanel(false, '');
   }
   if (nowMs - uiT > 220) { uiT = nowMs; refreshUI(); }
-  if (nowMs - audioT > 120) { audioT = nowMs; audio.update({ burn: inGame() ? rep.burn : 0, battle: inGame() ? rep.battle : rep.battle * 0.4, zoom: rep.zoom, paused: hold }); }
+  if (nowMs - audioT > 120) { audioT = nowMs; audio.update({ menu: !inGame() || ended, burn: inGame() ? rep.burn : 0, battle: inGame() ? rep.battle : rep.battle * 0.4, zoom: rep.zoom, paused: hold }); }
 }
 titleNav();
 demo();
