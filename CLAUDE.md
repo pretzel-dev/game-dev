@@ -320,6 +320,15 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Ship numbers come from `setStats(game, s)` (class, faction, research, crew
   skills, module), never `statsFor` directly. Crew skills are `PERKS`, modules
   `REFITS`, what rails go for `AIMS`.
+- **The feeling to aim for** (the owner sent pictures, December 2026): a pale,
+  detailed ship large in the frame, in hard sunlight, with a bright world
+  filling the sky behind it. The ship camera (`watchShip`, `stepShip`, `shot`
+  in `render.js`) makes that picture: a long lens (`NARROW`), about 27 angles
+  scored for sun on the ship and lit ground behind it, map lines cleared away
+  (`plain`), and sunlight thrown back by the world (`shine` in `gfx/ships.js`).
+  The View button, a double tap, F, or zooming right in on a ship opens it;
+  zooming out returns to the map. The title screen uses it (`showcase`).
+  Judge ship and world art in this view, over the day side.
 - The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
   the view directly must call `endWatch()` first. Hull damage and wreckage are
   `gfx/damage.js` and the hull shader (damage rides in the instance colour's

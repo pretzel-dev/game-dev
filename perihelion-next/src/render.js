@@ -559,7 +559,7 @@ export function createView(canvas, plot, opts = {}) {
     lightShips(game);
     const lift = watchK > 0.01 ? Math.round(((H - Math.min(H, ui.panelTop || H)) / 2) * watchK) : 0;
     if (lift !== lifted) { lifted = lift; if (lift) camera.setViewOffset(W, H, 0, lift, W, H); else camera.clearViewOffset(); }
-    shipLib.fill.value = 1 + watchK * 0.5;
+    shipLib.fill.value = 1 + watchK * (watch && !watch.view ? 2.4 : 0.5); // (in a fight the camera cannot choose its light)
     camera.updateMatrixWorld();
 
     // ---- Worlds ----
@@ -1320,7 +1320,10 @@ export function createView(canvas, plot, opts = {}) {
     const d = tmp2.copy(watch.foe).sub(orbit.target);
     if (d.lengthSq() < 0.05) return;
     d.normalize();
-    const az = Math.atan2(-d.x, -d.z) + (W < H ? 0.05 : 0.13), pol = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp(-d.y, -1, 1)) - 0.13, 0.35, 2.6);
+    // (leaning to whichever side has the sun)
+    const base = Math.atan2(-d.x, -d.z), T = orbit.target, lean = W < H ? 0.14 : 0.34;
+    if (!watch.side) watch.side = -(Math.sin(base + 0.5) * T.x + Math.cos(base + 0.5) * T.z) > -(Math.sin(base - 0.5) * T.x + Math.cos(base - 0.5) * T.z) ? 1 : -1;
+    const az = base + watch.side * lean, pol = THREE.MathUtils.clamp(Math.acos(THREE.MathUtils.clamp(-d.y, -1, 1)) - 0.13, 0.35, 2.6);
     let da = (az - orbit.az) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
     const k = 1 - Math.exp(-dt * (watch.settled ? 1.1 : 3));
     if (Math.abs(da) < 0.1) watch.settled = true;
@@ -1374,7 +1377,14 @@ export function createView(canvas, plot, opts = {}) {
     if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
     watch = null; orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
   const following = () => orbit.follow !== null || orbit.ship != null;
-  function zoomBy(factor) { orbit.goalDist = null; orbit.dist = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist); }
+  function zoomBy(factor) {
+    orbit.goalDist = null;
+    const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
+    // Coming right in on a ship slides into the ship camera; backing well out of it returns to the map.
+    if (!watch && orbit.ship != null && factor < 1 && next < 3.5) { watchShip(orbit.ship); return; }
+    if (watch && watch.view && factor > 1 && watch.dist && next > watch.dist * 3) { const id = watch.id; watch = null; orbit.ship = id; orbit.goalDist = 9; return; }
+    orbit.dist = next;
+  }
   function zoomToward(x, y, factor) {
     if (following()) { zoomBy(factor); return; }
     const h = pick(x, y, false);

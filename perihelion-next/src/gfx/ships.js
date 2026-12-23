@@ -1091,7 +1091,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // sun stays the one strong, directional light.
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.075 + rim * 0.42) * uFill;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.1 + rim * 0.42) * uFill;
         }
         {
           // Close to, the sun is as hard as it is in orbit: a pale hull in it is nearly white.
@@ -1104,7 +1104,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
             float day = clamp(0.5 - 0.62 * dot(tw, normalize(-vShW)), 0.0, 1.0) * 0.96 + 0.04;
             vec3 nw = inverseTransformDirection(normal, viewMatrix);
             float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 3.2 * (1.0 - isK(10.0));
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 4.6 * (1.0 - isK(10.0));
           }
         }
         #ifdef BAKED
@@ -1123,7 +1123,7 @@ function plumeMaterial(uT) {
     uniforms: { uT },
     vertexShader: /* glsl */ `${LD_VERT_PARS}
       attribute float part; attribute float iPow; attribute float iSeed; attribute vec3 iTint;
-      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint;
+      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint; varying float vClose;
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         vec3 origin = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -1132,6 +1132,7 @@ function plumeMaterial(uT) {
         ax /= max(len, 1e-6);
         float wid = length(mat3(m) * vec3(1.0, 0.0, 0.0));
         vec3 toCam = normalize(cameraPosition - origin);
+        vClose = smoothstep(0.004, 0.02, wid / max(distance(cameraPosition, origin), 1e-4));
         vec3 wp;
         if (part < 0.5) {
           // The jet: a ribbon along the drive axis, turned to face the camera.
@@ -1149,7 +1150,7 @@ function plumeMaterial(uT) {
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
       uniform float uT;
-      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint;
+      varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint; varying float vClose;
       void main() {
         ${LD_FRAG}
         if (vPow <= 0.0) discard;
@@ -1165,6 +1166,12 @@ function plumeMaterial(uT) {
           float diam = (0.5 + 0.5 * cos(v * 70.0 - uT * 4.0)) * exp(-v * 9.0);
           float k = core * (1.0 + diam * 2.5) * 5.0 + sheath * 0.9;
           col = mix(vTint, vec3(1.0, 0.97, 0.92), clamp(core * 1.2, 0.0, 1.0)) * k;
+          // Close to: a white-hot root that opens out and thins into a faint blue veil, as a jet does with nothing round it.
+          float wc = 0.13 + v * 0.75, root = exp(-pow(abs(u / (0.10 + v * 0.35)), 2.0)) * exp(-v * 15.0);
+          float veil = exp(-pow(abs(u / wc), 2.0)) * exp(-v * 5.0) * (1.0 - v) * smoothstep(1.0, 0.75, abs(u));
+          float knots = 1.0 + (0.5 + 0.5 * cos(v * 120.0 - uT * 5.0)) * exp(-v * 20.0) * 1.4;
+          vec3 near = mix(vTint, vec3(1.0, 0.97, 0.92), 0.75) * root * knots * 5.5 + mix(vTint, vec3(0.45, 0.65, 1.0), 0.6) * veil * 0.62;
+          col = mix(col, near, vClose);
           col *= smoothstep(0.0, 0.02, v);
         } else {
           float r = length(vQ);

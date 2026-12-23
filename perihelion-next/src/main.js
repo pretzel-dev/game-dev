@@ -1602,6 +1602,7 @@ function frame(nowMs) {
   }
   if (!inGame()) view.orbit.az += dt * 0.015;
   ui.warp = warp;
+  if (ui.showcase) ui.panelTop = $('title').hidden ? window.innerHeight : $('nav').getBoundingClientRect().top;
   const rep = view.render(game, ui, gdt, t);
   ui.fight = inGame() ? rep.fight : null; ui.fighting = view.fighting;
   drainEvents();
