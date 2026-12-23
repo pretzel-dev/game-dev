@@ -16,6 +16,8 @@ import { createView, playerColors, AMBER, INK, HOSTILE, NEUTRAL_COLOR, FACTION_C
 import { hostRoom, joinRoom, MAX_SEATS, cleanName } from './net.js';
 import { SCENARIOS, SCENARIO_KEYS } from './scenarios.js';
 import { STEPS, firstTarget } from './tutorial.js';
+import { filmFor } from './film.js';
+import { createFilm } from './filmview.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -88,6 +90,7 @@ window.addEventListener('resize', () => view.resize());
 let tut = null; // the guided first game, while it runs
 let game = null, ais = [], me = 0, mode = 'demo'; // demo | solo | host | guest
 let paused = false, warp = 1, room = null, scn = null, ended = false, netFx = [], lastSnap = 0, notesT = 0;
+const filmSent = new Set(); // seats that have been sent the film of the finished match
 const ui = { me: 0, sel: new Set(), selBody: null, target: null, targetShip: null, routes: null, routeKey: null, paths: new Map(), colors: [], fx: [], dev: false, plot: null, warp: 1, dragging: false, build: false, amode: 'match', plotMode: false };
 const inGame = () => mode === 'solo' || mode === 'host' || mode === 'guest';
 const live = () => inGame() && game && !ended;
@@ -95,6 +98,7 @@ const mine = (s) => s.owner === me;
 const selShips = () => game.ships.filter((s) => ui.sel.has(s.id) && s.owner === me);
 
 function start(g, opts = {}) {
+  stopFilm(); filmSent.clear();
   game = g;
   inbound.clear(); inboundT = -99;
   me = opts.me ?? 0;
@@ -125,7 +129,7 @@ function start(g, opts = {}) {
   $('panel').hidden = true; $('sheet').hidden = true; $('strip').hidden = true;
   $('feed').innerHTML = '';
   $('brief').hidden = !scn && !(tut && !tut.free);
-  window.__perihelion = { game, view, ui, S, act, get me() { return me; } };
+  window.__perihelion = { game, view, ui, S, act, start, get me() { return me; } };
 }
 function demo() {
   const fs = [...FACTION_KEYS].sort(() => Math.random() - 0.5);
@@ -1030,8 +1034,8 @@ function briefHTML() {
 
 // ---- Menus --------------------------------------------------------------------------------
 const panel = $('panel');
-function showPanel(html) { panel.innerHTML = html; panel.hidden = false; panel.scrollTop = 0; panel.dataset.screen = ''; $('title').hidden = true; }
-function hidePanel() { panel.hidden = true; $('title').hidden = mode !== 'demo'; }
+function showPanel(html) { stopFilm(); panel.innerHTML = html; panel.hidden = false; panel.scrollTop = 0; panel.dataset.screen = ''; $('title').hidden = true; }
+function hidePanel() { stopFilm(); panel.hidden = true; $('title').hidden = mode !== 'demo'; }
 const head = (t, back = 'title') => `<div class="ph"><button class="sq" data-a="${back}">${icon('back')}</button><h2>${t}</h2></div>`;
 const factionOpts = (cur) => `<div class="opts">${FACTION_KEYS.map((k) => `<button class="opt ${k === cur ? 'on' : ''}" data-a="faction" data-v="${k}" style="--c:${FACTION_COLORS[k]}"><i class="sw"></i><div><b>${FACTIONS[k].name}</b><span>${FACTIONS[k].text}</span></div><span class="mark">${icon('check')}</span></button>`).join('')}</div>`;
 const seg = (a, list, cur, lab = (x) => x) => `<div class="seg">${list.map((x) => `<button class="${String(x) === String(cur) ? 'on' : ''}" data-a="${a}" data-v="${x}">${lab(x)}</button>`).join('')}</div>`;
@@ -1133,13 +1137,28 @@ async function shareReport() {
   try { await document.fonts.load("600 30px 'Saira Semi Condensed'"); await document.fonts.load("500 30px 'Saira Semi Condensed'"); } catch { /* draw with the fallback */ }
   const blob = await new Promise((r) => reportImage().toBlob(r, 'image/png'));
   if (!blob) return;
-  const file = new File([blob], 'perihelion.png', { type: 'image/png' });
+  await shareFile(new File([blob], 'perihelion.png', { type: 'image/png' }));
+}
+async function shareFile(file) {
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
+  download(file);
+}
+function download(file) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// The film of the match, on the end screen. A guest's arrives from the host when the match is over.
+let film = null;
+const stopFilm = () => { if (film) { film.stop(); film = null; } };
+function showFilm() {
+  const box = panel.querySelector('.film');
+  if (!box || film || !game.film || game.film.frames.length < 3) return;
+  box.hidden = false;
+  film = createFilm(box, game, { colors: ui.colors, names: game.names, dateOf, download, share: shareFile });
+  window.__perihelion.film = film;
 }
 function endPanel(won, why) {
   ended = true; endWon = won; endWhy = why || '';
@@ -1165,11 +1184,12 @@ function endPanel(won, why) {
     const axis = `<text x="${Lm}" y="${H - 4}" font-size="9" fill="${DIMC}">0</text><text x="${W - Rm}" y="${H - 4}" font-size="9" fill="${DIMC}" text-anchor="end">${mmss(t1)}</text>`;
     return `<div class="chart" data-key="${k}"><span>${label}</span><svg viewBox="0 0 ${W} ${H}" data-l="${Lm}" data-r="${W - Rm}" data-w="${W}">${grid}${axis}${lines}<line class="cross" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-opacity="0.5" visibility="hidden"/></svg><div class="readout">&nbsp;</div></div>`;
   };
-  showPanel(`<div class="mast"><h1 style="font-size:2rem;color:${won ? AMBER : HOSTILE}">${won ? 'Victory' : 'Defeat'}</h1><p class="tag">${[why || (game.daily ? `Daily ${game.daily}` : ''), mmss(game.time)].filter(Boolean).map(esc).join(' · ')}</p></div>`
+  showPanel(`<div class="mast"><h1 style="font-size:2rem;color:${won ? AMBER : HOSTILE}">${won ? 'Victory' : 'Defeat'}</h1><p class="tag">${[why || (game.daily ? `Daily ${game.daily}` : ''), mmss(game.time)].filter(Boolean).map(esc).join(' · ')}</p></div><div class="film" hidden></div>`
     + `<div class="tally" style="grid-template-columns:1fr ${'auto '.repeat(N)}"><span></span>${cols.map((o) => `<b style="color:${ui.colors[o]}">${esc(game.names[o])}</b>`).join('')}${row('Ships built', 'built')}${row('Ships lost', 'lost')}${row('Ships destroyed', 'killed')}${row('Worlds taken', 'captured')}${row('Worlds lost', 'worldsLost')}${row('Freighters home', 'hauled')}${row('Freighters raided', 'raided')}${row('Research', 'research')}</div>`
     + chart('Fleet strength', 'pow') + chart('Worlds', 'worlds') + chart('Income a day', 'inc', (v) => perDay(v))
     + `<button class="cta ghost" data-a="share">Share</button><button class="cta" data-a="again">Again</button><button class="cta ghost" data-a="quit">Title</button>`);
   if (scn && won) { prefs.done[scn.key] = true; save(); }
+  showFilm();
   // Touch or hover a chart: a line at that moment and every side's value then. All three charts move together.
   const charts = [...panel.querySelectorAll('.chart')], ser = game.series || [];
   const show = (e, svg0) => {
@@ -1217,7 +1237,7 @@ function hostGame() {
     cmd: (i, cmd) => { if (mode === 'host' && !paused) apply(i, cmd); },
     error: (t) => { closeRoom(); mpPanel(t); },
     left: () => {},
-    rejoin: (i) => room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i }),
+    rejoin: (i) => { filmSent.delete(i); room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i }); },
   }, prefs.faction);
   lobbyPanel();
 }
@@ -1233,6 +1253,7 @@ function joinGame() {
       else if (m.t === 'full' || m.t === 'kicked') { closeRoom(); mpPanel(m.why || 'Removed from the room'); }
       else if (m.t === 'start') { start(S.createGame({ seed: m.seed, players: m.players, mp: true, winBy: m.winBy }), { players: m.players, mode: 'guest', me: m.you }); }
       else if (m.t === 'snap' && mode === 'guest') { S.applySnapshot(game, m.s, me); game.acc = 0; if (m.fx) ui.pendingFx = (ui.pendingFx || []).concat(m.fx); }
+      else if (m.t === 'film' && mode === 'guest') { game.film = JSON.parse(m.film); if (ended) showFilm(); }
       else if (m.t === 'paused') paused = m.paused;
     },
     error: (t) => { closeRoom(); mpPanel(t); },
@@ -1489,6 +1510,8 @@ function frame(nowMs) {
       lastSnap = nowMs;
       room.seats.forEach((s, i) => { if (i > 0 && s.kind === 'human' && s.online) room.sendTo(i, { t: 'snap', s: S.snapshot(game, i), fx: netFx.slice(0, 120) }); });
       netFx = [];
+      const whole = filmFor(game); // once each, and only when the match is over (as text: the network library fails on long lists)
+      if (whole) room.seats.forEach((s, i) => { if (i > 0 && s.kind === 'human' && s.online && !filmSent.has(i)) { filmSent.add(i); room.sendTo(i, { t: 'film', film: JSON.stringify(whole) }); } });
     }
   }
   if (!inGame()) view.orbit.az += dt * 0.015;

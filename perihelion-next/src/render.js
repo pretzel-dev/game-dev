@@ -32,6 +32,26 @@ export function playerColors(game) {
   });
 }
 
+/** A ship's mark on the plot: a shape per class, pointing where the ship points. */
+export function shipMark(ctx, cls, x, y, ang, size, color, hollow, alpha = 1) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(ang);
+  ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.3; ctx.lineJoin = 'miter';
+  const s = size;
+  ctx.beginPath();
+  if (cls === 'corvette') { ctx.moveTo(s, 0); ctx.lineTo(-s * 0.7, s * 0.45); ctx.lineTo(-s * 0.7, -s * 0.45); }
+  else if (cls === 'frigate') { ctx.moveTo(s * 1.1, 0); ctx.lineTo(-s * 0.8, s * 0.7); ctx.lineTo(-s * 0.35, 0); ctx.lineTo(-s * 0.8, -s * 0.7); }
+  else if (cls === 'escort') { ctx.moveTo(s, 0); ctx.lineTo(0, s * 0.8); ctx.lineTo(-s, 0); ctx.lineTo(0, -s * 0.8); }
+  else if (cls === 'battleship') { ctx.moveTo(s * 1.5, 0); ctx.lineTo(s * 0.5, s * 0.8); ctx.lineTo(-s * 1.2, s * 0.8); ctx.lineTo(-s * 1.2, -s * 0.8); ctx.lineTo(s * 0.5, -s * 0.8); }
+  else if (cls === 'tender') { ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2); }
+  else if (cls === 'freighter') { ctx.rect(-s * 0.7, -s * 0.45, s * 1.4, s * 0.9); }
+  else { ctx.moveTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0); ctx.lineTo(0, -s); } // an unidentified contact
+  ctx.closePath();
+  if (hollow) ctx.stroke(); else { ctx.fill(); }
+  if (cls === 'tender') { ctx.strokeStyle = '#05060a'; ctx.beginPath(); ctx.moveTo(-s * 0.5, 0); ctx.lineTo(s * 0.5, 0); ctx.moveTo(0, -s * 0.5); ctx.lineTo(0, s * 0.5); ctx.stroke(); }
+  ctx.restore();
+}
+
 const SUN_RADIUS = 6;
 const SHIP_SCALE = 0.45; // ships against worlds, as in the first game
 const MAX_SHIPS = 160;
@@ -419,25 +439,7 @@ export function createView(canvas, plot, opts = {}) {
     try { ctx.letterSpacing = '0px'; } catch { /* older browsers */ }
     return w;
   }
-  /** A ship's mark on the plot: a shape per class, pointing where the ship points. */
-  function glyph(cls, x, y, ang, size, color, hollow, alpha = 1) {
-    ctx.save();
-    ctx.translate(x, y); ctx.rotate(ang);
-    ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.3; ctx.lineJoin = 'miter';
-    const s = size;
-    ctx.beginPath();
-    if (cls === 'corvette') { ctx.moveTo(s, 0); ctx.lineTo(-s * 0.7, s * 0.45); ctx.lineTo(-s * 0.7, -s * 0.45); }
-    else if (cls === 'frigate') { ctx.moveTo(s * 1.1, 0); ctx.lineTo(-s * 0.8, s * 0.7); ctx.lineTo(-s * 0.35, 0); ctx.lineTo(-s * 0.8, -s * 0.7); }
-    else if (cls === 'escort') { ctx.moveTo(s, 0); ctx.lineTo(0, s * 0.8); ctx.lineTo(-s, 0); ctx.lineTo(0, -s * 0.8); }
-    else if (cls === 'battleship') { ctx.moveTo(s * 1.5, 0); ctx.lineTo(s * 0.5, s * 0.8); ctx.lineTo(-s * 1.2, s * 0.8); ctx.lineTo(-s * 1.2, -s * 0.8); ctx.lineTo(s * 0.5, -s * 0.8); }
-    else if (cls === 'tender') { ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2); }
-    else if (cls === 'freighter') { ctx.rect(-s * 0.7, -s * 0.45, s * 1.4, s * 0.9); }
-    else { ctx.moveTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0); ctx.lineTo(0, -s); } // an unidentified contact
-    ctx.closePath();
-    if (hollow) ctx.stroke(); else { ctx.fill(); }
-    if (cls === 'tender') { ctx.strokeStyle = '#05060a'; ctx.beginPath(); ctx.moveTo(-s * 0.5, 0); ctx.lineTo(s * 0.5, 0); ctx.moveTo(0, -s * 0.5); ctx.lineTo(0, s * 0.5); ctx.stroke(); }
-    ctx.restore();
-  }
+  const glyph = (...a) => shipMark(ctx, ...a);
   function label(text, x, y, color, alpha = 1, size = 10, align = 'center') {
     ctx.font = `600 ${size}px 'Saira Semi Condensed', system-ui, sans-serif`;
     try { ctx.letterSpacing = '1.5px'; } catch { /* older browsers */ }

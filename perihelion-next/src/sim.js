@@ -7,6 +7,7 @@
 // side; battles happen wherever ships meet and are decided by range, closing
 // speed, torpedoes against point defence and who saw whom first.
 import { PLANET_NAMES, MOON_NAMES, STATION_NAMES, ROCK_NAMES, SHIP_NAMES } from './names.js';
+import { record, filmNote } from './film.js';
 
 export const NEUTRAL = -1;
 export const DT = 0.2; // the sim advances in fixed steps of this many seconds
@@ -193,6 +194,7 @@ export function note(game, e) {
   e.t = game.time;
   game.events.push(e);
   if (game.events.length > 240) game.events.splice(0, 60);
+  filmNote(game, e);
 }
 /** Things to draw and hear (shots, hits, explosions). The view drains this list. */
 function fx(game, e) {
@@ -1752,6 +1754,7 @@ function place(game) {
   game.placedAt = game.time;
 }
 function tick(game) {
+  if (!game.film) record(game, true);
   if (game.placedAt !== game.time) place(game); // (the end of the last step already placed them, unless something moved the clock)
   stepShips(game, DT);
   stepTorps(game, DT);
@@ -1771,8 +1774,10 @@ function tick(game) {
     const of = (f) => Array.from({ length: game.players }, (_, o) => Math.round(f(o) * 10) / 10);
     game.series.push({ t: Math.round(game.time), pow: of((o) => game.ships.reduce((n, x) => n + (x.owner === o ? strength(x) : 0), 0)), worlds: of((o) => game.bodies.filter((b) => b.owner === o).length), inc: of((o) => incomeBreakdown(game, o).total) });
     if (game.series.length > 600) game.series.splice(0, 1);
+    record(game);
   }
   stepEvents(game);
+  if (game.over) record(game, true);
 }
 
 // ---- Megaprojects -------------------------------------------------------------------------

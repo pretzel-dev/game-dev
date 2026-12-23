@@ -215,6 +215,10 @@ timed events) are still there to lift back if testing asks for them.
 - **Courses** are a table: one row each, with time and fuel.
 - **Gold buttons** are structures the world's trait makes better.
 - **Tap a built structure** to upgrade it or remove it (40% back).
+- **The film.** The end screen plays the whole war back in about 40 seconds:
+  worlds changing hands, fleets, battles and losses. The band under it is each
+  side's share of the worlds; drag it to move through the film. Video saves or
+  shares it (mp4 where the browser can, else webm).
 - **The end screen** has a table for every side and charts of fleet strength,
   worlds and income over the game, and a Share button that makes one picture of it.
 
@@ -273,6 +277,8 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
   (`stepWorlds`), and what a multiplayer guest is sent (`snapshot`).
   The numbers to tune are at the top: `RULES`, `CLASSES`, `FACTIONS`, `TECH`,
   `PROFILES`.
+- `src/film.js`: records the match for the end screen (`game.film`, plain JSON).
+  `src/filmview.js` plays it and makes the video.
 - `src/ai.js`: AI admirals. Honest sight, same rules. Difficulty is think
   rate, follow-through (`skill`) and economy (`eco`).
 - `src/scenarios.js`: the scenarios, each a setup and a state check.

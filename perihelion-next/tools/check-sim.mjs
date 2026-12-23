@@ -3,6 +3,7 @@
 import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
 import { SCENARIOS, SCENARIO_KEYS } from '../src/scenarios.js';
+import { filmFor, ownersAt } from '../src/film.js';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { failed++; console.log('FAIL', msg); } };
@@ -526,6 +527,46 @@ for (const k of SCENARIO_KEYS) {
   ok(g.stats.every((st) => st.built >= 1 && st.captured >= 1), 'both AI admirals build ships and take worlds');
   ok(g.stats[0].lost + g.stats[1].lost >= 1, 'and they fight');
   ok(g.ships.every((x) => Number.isFinite(x.x) && Number.isFinite(x.vx)), 'no ship ends up nowhere');
+}
+// The film: it records the match, stays small, survives saving, changes nothing, and guests get it only at the end.
+{
+  const players = [{ faction: 'boreal', ai: 'normal' }, { faction: 'holds', ai: 'normal' }];
+  const play = (noFilm) => {
+    const g = S.createGame({ seed: 101, players });
+    if (noFilm) g.noFilm = true;
+    const ais = players.map((p, i) => createAI(g, i, p.ai, 101));
+    while (!g.over && g.time < 2000) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+    return g;
+  };
+  const g = play(false), plain = play(true), f = g.film;
+  const state = ({ film, noFilm, ...rest }) => JSON.stringify(rest);
+  ok(!plain.film && state(g) === state(plain) && g.rand() === plain.rand(), 'a match goes the same with and without the film');
+  ok(f.frames.length > 95 && f.frames.length < 105 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
+  ok(f.moments.filter((m) => m.k === 'take').length === g.stats.reduce((n, s) => n + s.captured, 0), 'every world taken is in the film');
+  ok(f.moments.some((m) => m.k === 'lost'), 'ships lost are in the film');
+  ok(ownersAt(f, g.time).every((o, i) => o === g.bodies[i].owner), 'the film ends with the worlds as they are');
+  ok(JSON.stringify(ownersAt(f, 0)) === JSON.stringify(f.own0), 'and starts as they were');
+  ok(f.frames.every(([, fly, orbit]) => fly.length % 3 === 0 && orbit.length % 2 === 0 && [...fly, ...orbit].every(Number.isInteger)), 'ship places are whole numbers');
+  const size = JSON.stringify(f).length, rate = (size / g.time) * 5400;
+  ok(rate < 250e3, `90 minutes of film would be under 250 KB (${Math.round(rate / 1000)} KB)`);
+  ok(JSON.stringify(JSON.parse(JSON.stringify(f))) === JSON.stringify(f), 'the film survives saving');
+  // A loaded game goes on recording where it stopped.
+  const { rand, ...saved } = g, back = JSON.parse(JSON.stringify(saved));
+  S.prepare(back);
+  const b = back.bodies.find((x) => x.owner === 1 && !x.home), n = back.film.own.length;
+  S.capture(back, b, 0); run(back, 25);
+  ok(back.film.own.length >= n + 3 && ownersAt(back.film, back.time)[b.id] === back.bodies[b.id].owner && back.film.frames.length > f.frames.length, 'a loaded game goes on with its film');
+  ok(!('film' in S.snapshot(g, 1)) && filmFor(g) === null, 'no film for a guest while the match runs');
+  S.capture(g, g.homes[0], 1); S.step(g, 1);
+  ok(g.over && !('film' in S.snapshot(g, 1)) && filmFor(g) === f, 'the film goes out on its own once the match is over');
+}
+{
+  // A very long match: older frames are thinned, the film still covers all of it.
+  const g = S.createGame({ seed: 5, players: two });
+  g.noEvents = true;
+  run(g, 9000);
+  const f = g.film;
+  ok(f.frames.length <= 360 && f.every === 40 && f.frames[0][0] === 0 && f.frames[f.frames.length - 1][0] > 8950, `a long film is thinned (${f.frames.length} frames)`);
 }
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);
