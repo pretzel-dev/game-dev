@@ -25,8 +25,8 @@ export const SYSTEMS = {
   red: { name: 'Red dwarf', text: 'Flares cut sensors and torpedo guidance. Orbit is shelter.', r: 10, gm: 60, spread: 0.72, flare: { gap: [360, 600], last: 96, warn: 80, sight: 0.25 } },
   // A dead star: tiny, four times the pull, nothing left close in. Ships fall past it to gain speed; too close burns.
   white: { name: 'White dwarf', text: 'Fly close to the star to go faster. Too close damages ships.', r: 3, gm: 400, spread: 1.3, heat: 14, burn: 20 },
-  // A disc of dust with gaps where the planets are, many rocks, few planets.
-  dust: { name: 'Young system', text: 'Ships in dust are harder to see, and see less.', r: SUN_R, gm: GM_SUN, spread: 1, dust: 0.6 },
+  // A disc of dust with gaps where the planets are, few planets. (With many rocks and its fourth ship the Republic won 23 of 24 duels.)
+  dust: { name: 'Young system', text: 'Ships in dust are harder to see, and see less. The Republic starts with three ships.', r: SUN_R, gm: GM_SUN, spread: 1, dust: 0.6, start: 3 },
 };
 export const SYSTEM_KEYS = Object.keys(SYSTEMS);
 /** Those on the menu and in Random. The white dwarf waits until the Holds stop winning nearly every match there. */
@@ -412,7 +412,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     }
     if (lanes.length === 1) lanes.unshift({ r0: specs[0].r * (1 + specs[0].e) + specs[0].reach + 12, r1: specs[1].r * (1 - specs[1].e) - specs[1].reach - 12 });
   }
-  const rocks = young ? 9 + Math.floor(rand() * 4) : 3 + Math.floor(rand() * 4);
+  const rocks = young ? 4 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 4);
   for (let k = 0; k < rocks; k++) {
     const L = young && k % 3 === 2 ? lanes[Math.floor(k / 3) % lanes.length] : null; // (a young system has rocks in every lane)
     const r = L ? L.r0 + (L.r1 - L.r0) * (0.2 + rand() * 0.6) : beltR + rand() * beltW;
@@ -442,7 +442,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     h.owner = owner; h.home = true;
     h.structures.push({ type: 'yard', level: 1, left: 0 }, { type: 'battery', level: 2, left: 0 });
     h.bhp = batteryMax(h);
-    if (!empty) for (const cls of FACTIONS[game.factions[owner]].start) spawnShip(game, owner, cls, h);
+    if (!empty) for (const cls of FACTIONS[game.factions[owner]].start.slice(0, star.start)) spawnShip(game, owner, cls, h);
   });
   // Independents: the richer worlds keep a militia battery.
   for (const b of bodies) {

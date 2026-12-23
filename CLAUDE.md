@@ -199,7 +199,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   48 AI-only matches the Holds won 11 of 12 duels with the Republic. Tried
   without success: worlds closer (`spread` 1.0, 1.15: worse), no star pass for
   the AI, a weaker pull (`gm` 250). Red dwarf (18 a power): Concord 7, Republic
-  9, Holds 8. Young system: 7, 12, 5.
+  9, Holds 8 (with its research 10, 7, 7). The young system once had 9-12 rocks
+  and the Republic won 23 of 24 duels; with 4-6 rocks and three starting ships
+  (`start` in `SYSTEMS`), 48 matches gave 16, 13, 19 of 36. Keep both.
 - Kinds of system (`SYSTEMS` in `sim.js`, December 2026: the owner found maps
   samey). `game.system` is yellow, red, white or dust; one rule each. Read the
   star through `starOf(game)`, never `SUN_R` or `GM_SUN`. Yellow must stay

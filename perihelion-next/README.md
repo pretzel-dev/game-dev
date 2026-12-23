@@ -28,8 +28,8 @@ timed events) are still there to lift back if testing asks for them.
     *Star pass* is offered with the other courses: down past the star, burning
     at the closest point. It is about as fast as a hard burn for around half
     the fuel. Inside the red *Heat* ring ships lose hull.
-  - *Young system*: one or two wide lanes of dust, more asteroids and fewer
-    planets. A ship in the dust is seen from 60% of the usual range and sees
+  - *Young system*: one or two wide lanes of dust and fewer planets. The
+    Republic starts with three ships. A ship in the dust is seen from 60% of the usual range and sees
     60% as far, and a burning drive there shows only close to.
 - **Where you start suits your power.** The Concord on a living world (its
   capital earns 80% more), the Republic on a dry one (it starts with
