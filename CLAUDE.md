@@ -209,11 +209,20 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   preferred the tiles).
 - Rail sounds must stay unpitched (pitched thumps read as drums to the owner).
 - The ambient bed must not get brighter or louder close in (the owner heard
-  it as a loud hiss near planets): `applyState` in `audio.js`.
+  it as a loud hiss near planets): the bed gives way to the orbit loop, both
+  behind a fixed low-pass (`applyState`, `startLoop` in `audio.js`).
 - Guests don't run the sim; anything a guest must see goes in `snapshot()`.
-- Sound (`src/audio.js`) is generated in the browser as a trial. The owner
-  dislikes cheap synth sound: if they reject it, keep interface and alert
-  sounds only and source audio files.
+- Sound (December 2026, the owner asked for a full overhaul; they dislike cheap
+  synth sound): every sound is a generated recording, there are no synth voices.
+  `src/audio.js` plays them (takes picked at random, small pitch and level
+  spread, voice limits, hull filter), `src/sounds.js` finds files by name in
+  `src/assets/sound`, `src/score.js` is the music: menu, calm, tense (75 s after
+  a sighting or alarm), battle (while the fight is hot, and 14 s after), with
+  long fades and silence after each track. A missing file is silence, never an
+  error. Interface sounds are switches and relays, never beeps. Sound and Music
+  are separate switches (`prefs.sound`, `prefs.music`). Levels, prompts and how
+  to add a take: `tools/sound/README.md`; check with `tools/sound/check.mjs`.
+  Nobody but the owner can judge these by ear: ask before replacing one they like.
 - Tests: `npm run check`, `npm run check:matches` (24 AI-only matches; about
   2 do not finish, and the run fails above half), `node tools/smoke.mjs`,
   `node tools/mp-smoke.mjs`. The matches take over ten minutes in one process.
