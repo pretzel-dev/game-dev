@@ -3,11 +3,12 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA } from './sim.js';
+import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, inDust, starOf } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
 import { createSun } from './gfx/sun.js';
+import { createSystemLook } from './gfx/system.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
@@ -180,6 +181,8 @@ export function createView(canvas, plot, opts = {}) {
   scene.add(new THREE.PointLight('#fff1dd', 3, 0, 0));
   scene.add(new THREE.AmbientLight('#2a3040', 0.6));
 
+  const kind = createSystemLook({ scene, sun, starLights, lens: post.flare.color, quality: () => quality }); // the look of each kind of system
+
   const world = new THREE.Group();
   scene.add(world);
   let views = [];
@@ -254,6 +257,7 @@ export function createView(canvas, plot, opts = {}) {
       belt = createBelt(game.belt.r - 2, game.belt.r + game.belt.w + 2, (r) => ref.period * Math.pow(r / ref.r, 1.5), quality, shipR.uT);
       world.add(belt.group);
     }
+    kind.build(game, world, shipR.uT);
     for (const v of views) {
       const b = v.b;
       if (b.kind !== 'planet' && b.kind !== 'moon') continue;
@@ -478,6 +482,7 @@ export function createView(canvas, plot, opts = {}) {
     starLights.col.value[1].set(0, 0, 0);
     sun.group.scale.setScalar(game.stars[0].size);
     sun.update(t);
+    kind.update(game, now, t);
     if (belt) belt.update(now);
     sky.update(t, pixelRatio);
     for (const v of views) bodyPos[v.b.id] = posAt(game, v.b, now);
@@ -733,6 +738,7 @@ export function createView(canvas, plot, opts = {}) {
     // Courses of selected ships.
     if (ui.paths) for (const [id, pts] of ui.paths) if (sel.has(id)) pathOn(pts, colorOf(me), 0.55, [6, 4], 1.1);
 
+    kind.plot(game, orbit.dist, { ringOn, proj, label, hot: HOSTILE });
     // Worlds: a ring in the holder's colour; arcs for the battery, a yield in progress, the yard.
     for (const v of views) {
       if (!v.on) continue;
@@ -1001,7 +1007,7 @@ export function createView(canvas, plot, opts = {}) {
         const { x, y, z } = livePos(s, tmp);
         if (s.st.rails.length) ringOn(x, y, z, s.st.railRange, INK, 0.35, null);
         if (s.st.tubes) ringOn(x, y, z, RULES.torpRange, AMBER, 0.3, [6, 6]);
-        ringOn(x, y, z, s.st.cold, INK, 0.2, [1, 5]);
+        ringOn(x, y, z, s.st.cold * sightOf(game, s), INK, 0.2, [1, 5]);
       }
     }
     // A selected world of yours: how far its sensors and battery reach.
@@ -1018,7 +1024,7 @@ export function createView(canvas, plot, opts = {}) {
         }
         if (best) label(text, best.x, best.y - 8, color, alpha, 9);
       };
-      const sight = RULES.cold * worldSight(b, game);
+      const sight = RULES.cold * worldSight(b, game) * (inDust(game, p) ? starOf(game).dust : 1);
       ringOn(p.x, p.y, p.z, sight, INK, 0.3, [1, 5]); named(sight, 'Sensors', INK, 0.55);
       // Picking a sensor array to build: how far the world would see with it.
       if (ui.armed === 'build:array' || (ui.struct || '').startsWith('array')) {

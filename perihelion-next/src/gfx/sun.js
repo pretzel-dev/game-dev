@@ -14,11 +14,14 @@ export function createSun(radius, quality) {
   const group = new THREE.Group();
   const uT = { value: 0 };
   const hi = quality === 'high';
+  // The star's colours, set for each kind of star by `setLook` (gfx/system.js holds them); uGain also carries a flare.
+  const V3 = () => ({ value: new THREE.Vector3() });
+  const pal = { uDeep: V3(), uBase: V3(), uHot: V3(), uWhite: V3(), uRimA: V3(), uRimB: V3(), uGain: { value: 1 }, uCorona: { value: 1 }, uFlare: { value: 0 } };
 
   const surface = new THREE.Mesh(
     new THREE.SphereGeometry(radius, 96, 64),
     new THREE.ShaderMaterial({
-      uniforms: { uT, uTint: { value: new THREE.Color(1, 1, 1) } },
+      uniforms: { uT, uTint: { value: new THREE.Color(1, 1, 1) }, ...pal },
       vertexShader: /* glsl */ `${LD_VERT_PARS}
         varying vec3 vP; varying vec3 vN; varying vec3 vV;
         void main() {
@@ -29,7 +32,7 @@ export function createSun(radius, quality) {
         }`,
       fragmentShader: /* glsl */ `${LD_FRAG_PARS}
         ${NOISE}
-        uniform float uT; uniform vec3 uTint;
+        uniform float uT, uGain, uFlare; uniform vec3 uTint, uDeep, uBase, uHot, uWhite;
         varying vec3 vP; varying vec3 vN; varying vec3 vV;
         void main() {
           ${LD_FRAG}
@@ -50,14 +53,15 @@ export function createSun(radius, quality) {
           float fil = exp(-pow(abs(snoise(p * 3.2 + w * 0.8 + 21.0) / 0.022), 2.0)) * (1.0 - act) * smoothstep(0.2, 0.6, fbm(p * 2.0 + 40.0, 2) * 0.5 + 0.5);
           float mu = max(dot(vN, vV), 0.0);
           float edge = pow(max(1.0 - mu, 0.0), 6.0);
-          vec3 deep = vec3(0.75, 0.22, 0.03), base = vec3(1.0, 0.46, 0.08), hotc = vec3(1.0, 0.78, 0.38), white = vec3(1.0, 0.95, 0.82);
+          vec3 deep = uDeep, base = uBase, hotc = uHot, white = uWhite;
+          act = clamp(act + uFlare * smoothstep(-0.25, 0.35, w.y + w.x * 0.5) * 0.9, 0.0, 1.0); plage += uFlare * act * 0.5; core += uFlare * act * 0.5; // (a flare: the whole face lights up)
           vec3 c = mix(deep, base, 0.35 + net * 0.75);
           c = mix(c, hotc, clamp(plage, 0.0, 1.0));
           c += white * core * 1.4 + hotc * max(plage - 1.0, 0.0) * 0.8;
           c *= 1.0 - fil * 0.3;
           c = mix(c, hotc * 1.3, edge * 0.8); // the bright fringe at the limb
           // Bright, but not white: the bloom does the rest.
-          gl_FragColor = vec4(c * uTint * (0.85 + 0.25 * mu), 1.0);
+          gl_FragColor = vec4(c * uTint * uGain * (0.85 + 0.25 * mu), 1.0);
         }`,
     }),
   );
@@ -67,7 +71,7 @@ export function createSun(radius, quality) {
   const corona = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
-      uniforms: { uT, uR: { value: radius }, uTint: surface.material.uniforms.uTint },
+      uniforms: { uT, uR: { value: radius }, uTint: surface.material.uniforms.uTint, ...pal },
       vertexShader: /* glsl */ `${LD_VERT_PARS}
         uniform float uR; varying vec2 vXY;
         void main() {
@@ -80,7 +84,7 @@ export function createSun(radius, quality) {
         }`,
       fragmentShader: /* glsl */ `${LD_FRAG_PARS}
         ${NOISE}
-        uniform float uT; uniform vec3 uTint; varying vec2 vXY;
+        uniform float uT, uCorona, uFlare; uniform vec3 uTint, uRimA, uRimB; varying vec2 vXY;
         void main() {
           ${LD_FRAG}
           float r = length(vXY);
@@ -99,7 +103,8 @@ export function createSun(radius, quality) {
           float fringe = exp(-h / (0.07 + 0.12 * actv * fib)) * (0.6 + threads);
           float glow = exp(-h * 3.0) * 0.18 + exp(-h * 1.1) * 0.04;
           float k = (fringe * (0.7 + actv * 0.8) + glow) * smoothstep(2.2, 1.6, r);
-          vec3 c = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.75, 0.35), clamp(fringe * 0.6, 0.0, 1.0)) * uTint;
+          k *= uCorona * (1.0 + uFlare * 1.6);
+          vec3 c = mix(uRimA, uRimB, clamp(fringe * 0.6, 0.0, 1.0)) * uTint;
           gl_FragColor = vec4(c * k * 0.9, 1.0);
         }`,
       blending: THREE.AdditiveBlending,
@@ -163,24 +168,38 @@ export function createSun(radius, quality) {
   for (const [s, c, o] of [[15, '#ffc080', 0.22], [28, '#ff9a50', 0.09], [60, '#ff7a30', 0.03]]) {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     glow.scale.setScalar(s);
-    glow.userData.base = s;
+    glow.userData.base = s; glow.userData.alpha = o;
     glows.push(glow);
     group.add(glow);
   }
 
+  let glowK = 1, flareK = 0, loops = 1, gain = 1;
+  /** The colours for a kind of star. */
+  function setLook(L) {
+    pal.uDeep.value.set(...L.deep); pal.uBase.value.set(...L.base); pal.uHot.value.set(...L.hot); pal.uWhite.value.set(...L.white);
+    pal.uRimA.value.set(...L.rimA); pal.uRimB.value.set(...L.rimB);
+    pal.uCorona.value = L.corona; gain = L.gain; glowK = L.glow; loops = L.loops;
+    glows.forEach((g, i) => g.material.color.set(L.glows[i]));
+    for (const p of proms) { p.m.visible = loops > 0; p.m.material.uniforms.uC.value.setRGB(L.rimB[0], L.rimB[1] * 0.6, L.rimB[2] * 0.4); }
+  }
+  /** A flare, 0 (none) to 1. */
+  function setFlare(k) {
+    flareK = k; pal.uFlare.value = k; pal.uGain.value = gain * (1 + k * 0.7);
+    for (const g of glows) g.material.opacity = g.userData.alpha * (1 + k * 0.6);
+  }
   function update(t) {
     uT.value = t;
     // The halo breathes a little, so the glare is never quite still.
-    glows.forEach((g, i) => g.scale.setScalar(g.userData.base * (1 + 0.03 * Math.sin(t * (0.5 + i * 0.23) + i))));
+    glows.forEach((g, i) => g.scale.setScalar(g.userData.base * glowK * (1 + flareK * (0.5 + i * 0.35)) * (1 + 0.03 * Math.sin(t * (0.5 + i * 0.23) + i))));
     for (const pr of proms) {
       const u = ((t + pr.phase) % pr.period) / pr.period;
       if (u < pr.lastU) pr.place();
       pr.lastU = u;
-      pr.m.material.uniforms.uA.value = Math.sin(u * Math.PI) ** 2 * pr.peak;
+      pr.m.material.uniforms.uA.value = Math.sin(u * Math.PI) ** 2 * pr.peak * loops * (1 + flareK);
       pr.m.scale.setScalar(0.6 + u * 0.6);
     }
   }
-  return { group, update, tint: surface.material.uniforms.uTint.value };
+  return { group, update, setLook, setFlare, tint: surface.material.uniforms.uTint.value };
 }
 
 export function makeGlowTexture() {
