@@ -1,0 +1,384 @@
+{
+ "rail-1.m4a": {
+  "prompt": "One heavy electromagnetic cannon shot, hard dry electrical crack with a dead muffled concussion, heard through a thick steel wall, over at once, no ringing, no musical pitch, not a drum",
+  "generation": "cUk7YcFqULn9ver2zi4C"
+ },
+ "rail-2.m4a": {
+  "prompt": "One heavy electromagnetic cannon shot, hard dry electrical crack with a dead muffled concussion, heard through a thick steel wall, over at once, no ringing, no musical pitch, not a drum",
+  "generation": "cPWotiNu29ZoP7plhjTe"
+ },
+ "rail-3.m4a": {
+  "prompt": "One heavy electromagnetic cannon shot, hard dry electrical crack with a dead muffled concussion, heard through a thick steel wall, over at once, no ringing, no musical pitch, not a drum",
+  "generation": "4gbRQawEGWlNDmzgtvWi"
+ },
+ "rail-4.m4a": {
+  "prompt": "One heavy electromagnetic cannon shot, hard dry electrical crack with a dead muffled concussion, heard through a thick steel wall, over at once, no ringing, no musical pitch, not a drum",
+  "generation": "I0v7XM8XlIFTiTSrJyUX"
+ },
+ "railHit-1.m4a": {
+  "prompt": "Cannon shell slamming into the armour of a warship, heard from inside, huge heavy steel slam with crunching plate, short and brutal",
+  "generation": "LBEXdM2eU8QxdIECknVC"
+ },
+ "railHit-2.m4a": {
+  "prompt": "Cannon shell slamming into the armour of a warship, heard from inside, huge heavy steel slam with crunching plate, short and brutal",
+  "generation": "WXr4ukaTZJa5qP6pOW8O"
+ },
+ "railHit-3.m4a": {
+  "prompt": "Cannon shell slamming into the armour of a warship, heard from inside, huge heavy steel slam with crunching plate, short and brutal",
+  "generation": "rKQaskWcGGaKEarGyYtu"
+ },
+ "railHit-4.m4a": {
+  "prompt": "Cannon shell slamming into the armour of a warship, heard from inside, huge heavy steel slam with crunching plate, short and brutal",
+  "generation": "xw8TkIIvdB7NcMycziyI"
+ },
+ "pdc-1.m4a": {
+  "prompt": "Short burst from a fast rotary autocannon mounted on a steel deck, heard from inside through the bulkhead, muffled mechanical buzz-saw roar, dry",
+  "generation": "ZLU5sdTOBLbXYetEtQju"
+ },
+ "pdc-2.m4a": {
+  "prompt": "Short burst from a fast rotary autocannon mounted on a steel deck, heard from inside through the bulkhead, muffled mechanical buzz-saw roar, dry",
+  "generation": "IEGhM5eeVIn9MC5LQUMJ"
+ },
+ "pdc-3.m4a": {
+  "prompt": "Short burst from a fast rotary autocannon mounted on a steel deck, heard from inside through the bulkhead, muffled mechanical buzz-saw roar, dry",
+  "generation": "wrFeciBx6NrWISrqjPrb"
+ },
+ "pdc-4.m4a": {
+  "prompt": "Short burst from a fast rotary autocannon mounted on a steel deck, heard from inside through the bulkhead, muffled mechanical buzz-saw roar, dry",
+  "generation": "aUhE9exTJrkSn2z4Yz50"
+ },
+ "pdcKill-1.m4a": {
+  "prompt": "Muffled mid-air explosion, one dull heavy pop with a short crackle of debris, no echo",
+  "generation": "da5ZawVYTTIlOkKs2bCy"
+ },
+ "pdcKill-2.m4a": {
+  "prompt": "Muffled mid-air explosion, one dull heavy pop with a short crackle of debris, no echo",
+  "generation": "8awBnQoX1E34SNli7leX"
+ },
+ "pdcKill-3.m4a": {
+  "prompt": "Muffled mid-air explosion, one dull heavy pop with a short crackle of debris, no echo",
+  "generation": "UGQzExZIDuBEP3w9sDJI"
+ },
+ "pdcKill-4.m4a": {
+  "prompt": "Muffled mid-air explosion, one dull heavy pop with a short crackle of debris, no echo",
+  "generation": "c0mmt6nymRqlRDuOS9qQ"
+ },
+ "torpLaunch-1.m4a": {
+  "prompt": "Torpedo ejected from a launch tube, heavy pneumatic thump and steel clank, then a rocket motor igniting and receding, heard from inside the ship, low and muffled",
+  "generation": "dBi0lW7kFkM7pWvxBdHd"
+ },
+ "torpLaunch-2.m4a": {
+  "prompt": "Torpedo ejected from a launch tube, heavy pneumatic thump and steel clank, then a rocket motor igniting and receding, heard from inside the ship, low and muffled",
+  "generation": "3RiBIAh96fYE0iEjPsIM"
+ },
+ "torpLaunch-3.m4a": {
+  "prompt": "Torpedo ejected from a launch tube, heavy pneumatic thump and steel clank, then a rocket motor igniting and receding, heard from inside the ship, low and muffled",
+  "generation": "T2QuP1wC3Mwzi2bof0Wg"
+ },
+ "torpLaunch-4.m4a": {
+  "prompt": "Torpedo ejected from a launch tube, heavy pneumatic thump and steel clank, then a rocket motor igniting and receding, heard from inside the ship, low and muffled",
+  "generation": "l5Cp5UOapghYUiskFHQW"
+ },
+ "torpHit-1.m4a": {
+  "prompt": "Huge deep explosion shaking a steel ship from outside, crushing blast, plates buckling and debris rattling, long low rumbling tail",
+  "generation": "LSQvbu2O2dRkWS4ddrUY"
+ },
+ "torpHit-2.m4a": {
+  "prompt": "Huge deep explosion shaking a steel ship from outside, crushing blast, plates buckling and debris rattling, long low rumbling tail",
+  "generation": "4IBjV7PuqRDr0kZJQ0eI"
+ },
+ "torpHit-3.m4a": {
+  "prompt": "Huge deep explosion shaking a steel ship from outside, crushing blast, plates buckling and debris rattling, long low rumbling tail",
+  "generation": "yHR0kmZ2ubFim6yWRW9v"
+ },
+ "torpHit-4.m4a": {
+  "prompt": "Huge deep explosion shaking a steel ship from outside, crushing blast, plates buckling and debris rattling, long low rumbling tail",
+  "generation": "UJ7oIxvoLlcH9uTwhRQu"
+ },
+ "boom-1.m4a": {
+  "prompt": "A huge steel ship breaking apart, deep low explosion, long groaning and tearing of metal, structure collapsing, fading down into complete silence",
+  "generation": "PvP9CUyDCph2iRGZvz44"
+ },
+ "boom-2.m4a": {
+  "prompt": "A huge steel ship breaking apart, deep low explosion, long groaning and tearing of metal, structure collapsing, fading down into complete silence",
+  "generation": "qlWJ9PLfrvGW7VAaCSO2"
+ },
+ "boom-3.m4a": {
+  "prompt": "A huge steel ship breaking apart, deep low explosion, long groaning and tearing of metal, structure collapsing, fading down into complete silence",
+  "generation": "AyAsugBNpYEuiC7b24ty"
+ },
+ "silenced-1.m4a": {
+  "prompt": "Dull heavy blast felt through rock, then large electrical machinery losing power and winding down to a stop, dark, muffled",
+  "generation": "6VvmqzhPwK6pxvFQJT0v"
+ },
+ "silenced-2.m4a": {
+  "prompt": "Dull heavy blast felt through rock, then large electrical machinery losing power and winding down to a stop, dark, muffled",
+  "generation": "s0lQ2DJ7dF1iGD1uBqdq"
+ },
+ "silenced-3.m4a": {
+  "prompt": "Dull heavy blast felt through rock, then large electrical machinery losing power and winding down to a stop, dark, muffled",
+  "generation": "HTiXjZsv4iRaNLvTfxPp"
+ },
+ "tap-1.m4a": {
+  "prompt": "Single small hardware push button pressed on a steel control panel, tiny dry tactile click, close-mic, quiet, no beep",
+  "generation": "KmibQBOzT0J4WsFr5PLK"
+ },
+ "tap-2.m4a": {
+  "prompt": "Single small hardware push button pressed on a steel control panel, tiny dry tactile click, close-mic, quiet, no beep",
+  "generation": "AuWlAzKmix6KNQc7GiZj"
+ },
+ "tap-3.m4a": {
+  "prompt": "Single small hardware push button pressed on a steel control panel, tiny dry tactile click, close-mic, quiet, no beep",
+  "generation": "I0QJQZBzztwgjjkz3wmD"
+ },
+ "select-1.m4a": {
+  "prompt": "Heavy rocker switch pressed once with a firm deep click, solid, dry, close-mic, no beep",
+  "generation": "5bz70KjP3mL8jWu0W2Pt"
+ },
+ "select-2.m4a": {
+  "prompt": "Heavy rocker switch pressed once with a firm deep click, solid, dry, close-mic, no beep",
+  "generation": "H3I536twbd4WmevIi3Yj"
+ },
+ "select-3.m4a": {
+  "prompt": "Metal toggle switch flicked once, clear solid snap, dry studio recording, close microphone",
+  "generation": "UCx2TJKlWxR4DJa9A7Fb"
+ },
+ "select-4.m4a": {
+  "prompt": "Metal toggle switch flicked once, clear solid snap, dry studio recording, close microphone",
+  "generation": "2ohpDuyeNhZ9aPcSJX9T"
+ },
+ "confirm-1.m4a": {
+  "prompt": "Heavy guarded toggle switch thrown firmly followed by a relay clunk, solid, dry, close-mic, no beep",
+  "generation": "T2JtGbwaYZlugEbJak7X"
+ },
+ "confirm-2.m4a": {
+  "prompt": "Heavy guarded toggle switch thrown firmly followed by a relay clunk, solid, dry, close-mic, no beep",
+  "generation": "bVfBoJBOEVaRdhIkUjXw"
+ },
+ "confirm-3.m4a": {
+  "prompt": "Heavy guarded toggle switch thrown firmly followed by a relay clunk, solid, dry, close-mic, no beep",
+  "generation": "ngbBA5wtmakY85B2Hnv8"
+ },
+ "deny-1.m4a": {
+  "prompt": "Locked mechanical lever refusing to move, two dull dead knocks, dry, close-mic, no beep, no buzzer",
+  "generation": "QutDgnSToP9FLNJxcVVH"
+ },
+ "deny-2.m4a": {
+  "prompt": "Locked mechanical lever refusing to move, two dull dead knocks, dry, close-mic, no beep, no buzzer",
+  "generation": "ShGsF1s1iapDQxPf0OJt"
+ },
+ "deny-3.m4a": {
+  "prompt": "Locked mechanical lever refusing to move, two dull dead knocks, dry, close-mic, no beep, no buzzer",
+  "generation": "lgfac3jslg0gQ5WoVBQb"
+ },
+ "open-1.m4a": {
+  "prompt": "Small metal equipment drawer sliding open a short way and latching, smooth, quiet, dry, close-mic",
+  "generation": "in6OJ4NZpmBoXihMi964"
+ },
+ "open-2.m4a": {
+  "prompt": "Small metal equipment drawer sliding open a short way and latching, smooth, quiet, dry, close-mic",
+  "generation": "VzhBREyVKj7uE8TEvYBb"
+ },
+ "open-3.m4a": {
+  "prompt": "Small metal equipment drawer sliding open a short way and latching, smooth, quiet, dry, close-mic",
+  "generation": "E5vOu47ZFO3VNauzTAzm"
+ },
+ "close-1.m4a": {
+  "prompt": "Small steel cabinet door shut with a firm latch, short low thunk, dry studio recording, close microphone",
+  "generation": "1CaIBFSyiRMg50yIIcRI"
+ },
+ "close-2.m4a": {
+  "prompt": "Small steel cabinet door shut with a firm latch, short low thunk, dry studio recording, close microphone",
+  "generation": "9QigcFoxB60gLcYofII3"
+ },
+ "close-3.m4a": {
+  "prompt": "Small steel cabinet door shut with a firm latch, short low thunk, dry studio recording, close microphone",
+  "generation": "JxdxDcNsaslb5iSBmrdk"
+ },
+ "contact-1.m4a": {
+  "prompt": "One soft low sonar pulse in a submarine control room, dark and rounded, long quiet decay, dignified",
+  "generation": "PZBK4wVgQjs3MOOfLXUP"
+ },
+ "contact-2.m4a": {
+  "prompt": "One soft low sonar pulse in a submarine control room, dark and rounded, long quiet decay, dignified",
+  "generation": "1HSPSvbHsCjEW0YtGVb1"
+ },
+ "contact-3.m4a": {
+  "prompt": "One soft low sonar pulse in a submarine control room, dark and rounded, long quiet decay, dignified",
+  "generation": "ZavElfuXzfrw97sMPdGv"
+ },
+ "alarm-1.m4a": {
+  "prompt": "Old warship klaxon, two short deep gruff mechanical horn blasts, low pitch, muffled by steel walls",
+  "generation": "COPzVXUQYgKXHUKLoks1"
+ },
+ "alarm-2.m4a": {
+  "prompt": "Old warship klaxon, two short deep gruff mechanical horn blasts, low pitch, muffled by steel walls",
+  "generation": "RyMOj48bTDwW8Hmep43l"
+ },
+ "alarm-3.m4a": {
+  "prompt": "Old warship klaxon, two short deep gruff mechanical horn blasts, low pitch, muffled by steel walls",
+  "generation": "l1rF6fIkqswiZQHvlYtO"
+ },
+ "system-1.m4a": {
+  "prompt": "Industrial circuit breaker tripping with a heavy snap, then a large electric motor spinning down, dark, dry",
+  "generation": "krTxvSTd6nSww8jBI5UC"
+ },
+ "system-2.m4a": {
+  "prompt": "Industrial circuit breaker tripping with a heavy snap, then a large electric motor spinning down, dark, dry",
+  "generation": "IBaY6mfXCFLQcbEz0ybs"
+ },
+ "system-3.m4a": {
+  "prompt": "Industrial circuit breaker tripping with a heavy snap, then a large electric motor spinning down, dark, dry",
+  "generation": "RZUx1smZkCQlKzSxzkGe"
+ },
+ "repaired-1.m4a": {
+  "prompt": "Heavy breaker lever thrown closed and a large electric motor spinning up to a steady low hum, dark, dry",
+  "generation": "nBoPoOKmmBRyi7JSMkZ8"
+ },
+ "repaired-2.m4a": {
+  "prompt": "Heavy breaker lever thrown closed and a large electric motor spinning up to a steady low hum, dark, dry",
+  "generation": "xEakM0SO37RTWRnDtAEP"
+ },
+ "repaired-3.m4a": {
+  "prompt": "Heavy breaker lever thrown closed and a large electric motor spinning up to a steady low hum, dark, dry",
+  "generation": "ZG8IGoXxGv9H12q9ljHV"
+ },
+ "fuel-1.m4a": {
+  "prompt": "Fuel pump running dry, low mechanical sputter and a valve knocking shut three times, muffled, dry, no beep",
+  "generation": "C96q7PRtWrtuXxnEg5FT"
+ },
+ "fuel-2.m4a": {
+  "prompt": "Fuel pump running dry, low mechanical sputter and a valve knocking shut three times, muffled, dry, no beep",
+  "generation": "hNtXcDwEGKerNYwjTHGL"
+ },
+ "launched-1.m4a": {
+  "prompt": "Heavy docking clamps releasing with two deep steel clunks, then a large hull sliding free with a low groan, heard from inside, muffled",
+  "generation": "fbwQeSFJXWutp3jUqlNv"
+ },
+ "launched-2.m4a": {
+  "prompt": "Heavy docking clamps releasing with two deep steel clunks, then a large hull sliding free with a low groan, heard from inside, muffled",
+  "generation": "5QgycaWkniTIHKgX6gEL"
+ },
+ "launched-3.m4a": {
+  "prompt": "Heavy docking clamps releasing with two deep steel clunks, then a large hull sliding free with a low groan, heard from inside, muffled",
+  "generation": "y9VXOvtpQKi1HXAQxcoz"
+ },
+ "built-1.m4a": {
+  "prompt": "Large steel section lowered into place and locking bolts driven home, one deep solid seat, dry, low",
+  "generation": "UyrCAf0wV8FwpVQAJlDh"
+ },
+ "built-2.m4a": {
+  "prompt": "Large steel section lowered into place and locking bolts driven home, one deep solid seat, dry, low",
+  "generation": "ejfGzkm9UeKSWrfWf9mb"
+ },
+ "built-3.m4a": {
+  "prompt": "Large steel section lowered into place and locking bolts driven home, one deep solid seat, dry, low",
+  "generation": "YQdyjL7zeOGuAKYJNKto"
+ },
+ "research-1.m4a": {
+  "prompt": "Single soft bowed metal harmonic with a quiet low cello note under it, short swell and gentle decay, calm, acoustic",
+  "generation": "Y0vF2krMsaeTQWlVAB9f"
+ },
+ "research-2.m4a": {
+  "prompt": "Single soft bowed metal harmonic with a quiet low cello note under it, short swell and gentle decay, calm, acoustic",
+  "generation": "qM25b3v0mxXSqKakWIqd"
+ },
+ "research-3.m4a": {
+  "prompt": "Single soft bowed metal harmonic with a quiet low cello note under it, short swell and gentle decay, calm, acoustic",
+  "generation": "yVPWKhulqxjFEm7w3kEZ"
+ },
+ "captured-1.m4a": {
+  "prompt": "Low cellos and basses swell on one warm open fifth and settle, restrained, solemn, acoustic orchestra, no drums",
+  "generation": "m8phOAckD88DUPiREYni"
+ },
+ "captured-2.m4a": {
+  "prompt": "Low cellos and basses swell on one warm open fifth and settle, restrained, solemn, acoustic orchestra, no drums",
+  "generation": "r3iVEkKIhqQyv0EKPK0v"
+ },
+ "captured-3.m4a": {
+  "prompt": "Low cellos and basses swell on one warm open fifth and settle, restrained, solemn, acoustic orchestra, no drums",
+  "generation": "OGcEMZ95ogs2OlskdDHi"
+ },
+ "lostWorld-1.m4a": {
+  "prompt": "Low cellos and basses play one dark dissonant chord that sinks downward and dies away, bleak, acoustic orchestra, no drums",
+  "generation": "bZ9yf2exq7E01JzfPDGF"
+ },
+ "lostWorld-2.m4a": {
+  "prompt": "Low cellos and basses play one dark dissonant chord that sinks downward and dies away, bleak, acoustic orchestra, no drums",
+  "generation": "y8IJ28mbvLpsKZWSKjom"
+ },
+ "lostWorld-3.m4a": {
+  "prompt": "Low cellos and basses play one dark dissonant chord that sinks downward and dies away, bleak, acoustic orchestra, no drums",
+  "generation": "vHpSuBhrui5foJYZSxi2"
+ },
+ "lost-1.m4a": {
+  "prompt": "One distant deep thud, then a low bowed string bass note sliding slowly down into silence, mournful, acoustic",
+  "generation": "LVB4CrLSfB0uglXTdEJp"
+ },
+ "lost-2.m4a": {
+  "prompt": "Two cellos play one quiet mournful low note that slides down a step and fades to silence, close, acoustic, no other sounds",
+  "generation": "VdOcG4fGwI4gV1vo7EQ0"
+ },
+ "lost-3.m4a": {
+  "prompt": "Two cellos play one quiet mournful low note that slides down a step and fades to silence, close, acoustic, no other sounds",
+  "generation": "ZCW847bsdPf4buMdrmVI"
+ },
+ "lost-4.m4a": {
+  "prompt": "Two cellos play one quiet mournful low note that slides down a step and fades to silence, close, acoustic, no other sounds",
+  "generation": "BtT8MHo42RA8lfqzeLKU"
+ },
+ "won-1.m4a": {
+  "prompt": "Low orchestral strings rise slowly from near silence, open into a broad quiet major chord with soft horns, then fade, dignified, no drums",
+  "generation": "6yNr5jI5Z8xsqzm4oYXh"
+ },
+ "won-2.m4a": {
+  "prompt": "Low orchestral strings rise slowly from near silence, open into a broad quiet major chord with soft horns, then fade, dignified, no drums",
+  "generation": "NWaG0nRedJPnPCLR428b"
+ },
+ "defeat-1.m4a": {
+  "prompt": "Low orchestral strings hold a dark minor chord that slowly falls and thins out to one double bass note, then silence, no drums",
+  "generation": "RgFO3GuvLT6xaBdUXFlA"
+ },
+ "defeat-2.m4a": {
+  "prompt": "Low orchestral strings hold a dark minor chord that slowly falls and thins out to one double bass note, then silence, no drums",
+  "generation": "QleC1bdqCddB0fAWGqSW"
+ },
+ "loop-bed.m4a": {
+  "prompt": "Inside a large steel ship at night, low steady air handling and distant heavy machinery through the walls, dark, muffled, even, no hiss, no beeps, no voices",
+  "generation": "BcNk36GxMoRQcqw5IPAC"
+ },
+ "loop-drive.m4a": {
+  "prompt": "Enormous rocket engine burning steadily, heard from inside the ship through the structure, deep low roar and rumbling vibration, constant, no hiss",
+  "generation": "jcrnGfZc8lPf3XOBjuYk"
+ },
+ "loop-orbit.m4a": {
+  "prompt": "Very low soft rumble like distant thunder through thick rock, slow deep swells, dark and warm, even, no hiss, no wind, no high frequencies",
+  "generation": "DEK7zz1EaHwBW01N07Dm"
+ },
+ "music-calm.m4a": {
+  "prompt": "Sparse, slow instrumental score for chamber orchestra and texture. Sustained low cellos and double basses, soft bowed metal and glass harmonics, a few isolated muted piano notes with long decays, wide",
+  "generation": "7ge64OJ6hyfL3MCiKB6w"
+ },
+ "music-tense.m4a": {
+  "prompt": "Tense, restrained orchestral score for violas and cellos in their middle register. Quiet tremolo strings, slow dissonant chords that shift by half steps and never resolve, bowed cymbal and scraped met",
+  "generation": "JkTY37zYAkVFJMFCST2w"
+ },
+ "music-battle.m4a": {
+  "prompt": "Grim, heavy instrumental battle score for low orchestra. Driving repeated bowed cello and bass figures in an insistent steady tempo around 100 bpm, low brass swells, grinding bowed metal textures, spa",
+  "generation": "p3TJEAB7GBmAVeuPYIAK"
+ },
+ "music-menu.m4a": {
+  "prompt": "Slow, solemn instrumental theme for strings. A simple rising three-chord progression in low strings and muted horns, very soft bowed metal shimmer above, wide dark hall. Grave, spacious and quietly ho",
+  "generation": "9gyERNvRgNX0Ixgcwehu"
+ },
+ "freight-1.m4a": {
+  "prompt": "Heavy rocker switch pressed once with a firm deep click, solid, dry, close-mic, no beep",
+  "generation": "5bz70KjP3mL8jWu0W2Pt",
+  "edit": "the take played twice, 115 ms apart, the second 1.12 times as fast"
+ },
+ "freight-2.m4a": {
+  "prompt": "Heavy rocker switch pressed once with a firm deep click, solid, dry, close-mic, no beep",
+  "generation": "H3I536twbd4WmevIi3Yj",
+  "edit": "the take played twice, 115 ms apart, the second 1.1 times as fast"
+ }
+}

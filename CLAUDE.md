@@ -103,8 +103,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   ship's console, not friendly: black glass, white hairlines lit from above,
   **white fill for what is picked, orange only for the button that commits**
   (`.bok`, `.cta`). Buttons are raised with a white corner mark (`--raised`),
-  names sit in a recessed plate (`.head`), panels have a lit tab with one word
-  (`data-code`). Small labels are capitals (`.lbl`, `.st i`); names are not.
+  names are large and plain (`.head`), panels carry one small word at the top
+  (`data-code`) over a hairline. Small labels are capitals (`.lbl`, `.st i`); names are not.
   Saira Semi Condensed for words, IBM Plex Mono for numbers. On the map a
   picked world gets white corner brackets and a tick ring, a target orange ones.
   Map HUD (from the owner's chosen mock-up): callouts on leader lines beside the
@@ -199,7 +199,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   48 AI-only matches the Holds won 11 of 12 duels with the Republic. Tried
   without success: worlds closer (`spread` 1.0, 1.15: worse), no star pass for
   the AI, a weaker pull (`gm` 250). Red dwarf (18 a power): Concord 7, Republic
-  9, Holds 8. Young system: 7, 12, 5.
+  9, Holds 8 (with its research 10, 7, 7). The young system once had 9-12 rocks
+  and the Republic won 23 of 24 duels; with 4-6 rocks and three starting ships
+  (`start` in `SYSTEMS`), 48 matches gave 16, 13, 19 of 36. Keep both.
 - Kinds of system (`SYSTEMS` in `sim.js`, December 2026: the owner found maps
   samey). `game.system` is yellow, red, white or dust; one rule each. Read the
   star through `starOf(game)`, never `SUN_R` or `GM_SUN`. Yellow must stay
@@ -225,11 +227,20 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   preferred the tiles).
 - Rail sounds must stay unpitched (pitched thumps read as drums to the owner).
 - The ambient bed must not get brighter or louder close in (the owner heard
-  it as a loud hiss near planets): `applyState` in `audio.js`.
+  it as a loud hiss near planets): the bed gives way to the orbit loop, both
+  behind a fixed low-pass (`applyState`, `startLoop` in `audio.js`).
 - Guests don't run the sim; anything a guest must see goes in `snapshot()`.
-- Sound (`src/audio.js`) is generated in the browser as a trial. The owner
-  dislikes cheap synth sound: if they reject it, keep interface and alert
-  sounds only and source audio files.
+- Sound (December 2026, the owner asked for a full overhaul; they dislike cheap
+  synth sound): every sound is a generated recording, there are no synth voices.
+  `src/audio.js` plays them (takes picked at random, small pitch and level
+  spread, voice limits, hull filter), `src/sounds.js` finds files by name in
+  `src/assets/sound`, `src/score.js` is the music: menu, calm, tense (75 s after
+  a sighting or alarm), battle (while the fight is hot, and 14 s after), with
+  long fades and silence after each track. A missing file is silence, never an
+  error. Interface sounds are switches and relays, never beeps. Sound and Music
+  are separate switches (`prefs.sound`, `prefs.music`). Levels, prompts and how
+  to add a take: `tools/sound/README.md`; check with `tools/sound/check.mjs`.
+  Nobody but the owner can judge these by ear: ask before replacing one they like.
 - Tests: `npm run check`, `npm run check:matches` (24 AI-only matches; about
   2 do not finish, and the run fails above half), `node tools/smoke.mjs`,
   `node tools/mp-smoke.mjs`. The matches take over ten minutes in one process.
@@ -336,7 +347,20 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Ship numbers come from `setStats(game, s)` (class, faction, research, crew
   skills, module), never `statsFor` directly. Crew skills are `PERKS`, modules
   `REFITS`, what rails go for `AIMS`.
-- **The feeling to aim for** (the owner sent pictures, December 2026): a pale,
+- **The feeling is the point, not a camera view.** The owner sent pictures and
+  then said they had been taken too literally: what they want everywhere is
+  massive scale and realistic ships in cold space. So: ships are small against
+  worlds (`SHIP_SCALE` 0.24; effects sized for the old 0.45 go through `FXK`),
+  a world you come in on fills the screen in side light with its rings and
+  brackets cleared away (`focus`, `near`), the sky is black with steady pinpoint
+  stars and a faint cold Milky Way, the yellow star is white-hot, ambient light
+  is low, and a match opens close over the capital and draws slowly back. The
+  panel has no box: it darkens the view behind it. Do not bring back coloured
+  nebulae, twinkling, big ships or panel chrome.
+- Research per kind of system (`SYSTEM_TECH`, read through `tiersOf(game, line)`,
+  never `TECH[line].tiers`): two steps in the red dwarf and two in the young
+  system become a choice. The yellow star's tree must stay as it is.
+- **The picture the ship camera makes** (the owner sent pictures, December 2026): a pale,
   detailed ship large in the frame, in hard sunlight, with a bright world
   filling the sky behind it. The ship camera (`watchShip`, `stepShip`, `shot`
   in `render.js`) makes that picture: a long lens (`NARROW`), about 27 angles

@@ -25,8 +25,8 @@ export const SYSTEMS = {
   red: { name: 'Red dwarf', text: 'Flares cut sensors and torpedo guidance. Orbit is shelter.', r: 10, gm: 60, spread: 0.72, flare: { gap: [360, 600], last: 96, warn: 80, sight: 0.25 } },
   // A dead star: tiny, four times the pull, nothing left close in. Ships fall past it to gain speed; too close burns.
   white: { name: 'White dwarf', text: 'Fly close to the star to go faster. Too close damages ships.', r: 3, gm: 400, spread: 1.3, heat: 14, burn: 20 },
-  // A disc of dust with gaps where the planets are, many rocks, few planets.
-  dust: { name: 'Young system', text: 'Ships in dust are harder to see, and see less.', r: SUN_R, gm: GM_SUN, spread: 1, dust: 0.6 },
+  // A disc of dust with gaps where the planets are, few planets. (With many rocks and its fourth ship the Republic won 23 of 24 duels.)
+  dust: { name: 'Young system', text: 'Ships in dust are harder to see, and see less. The Republic starts with three ships.', r: SUN_R, gm: GM_SUN, spread: 1, dust: 0.6, start: 3 },
 };
 export const SYSTEM_KEYS = Object.keys(SYSTEMS);
 /** Those on the menu and in Random. The white dwarf waits until the Holds stop winning nearly every match there. */
@@ -169,7 +169,21 @@ export const TECH = {
 export const TECH_KEYS = Object.keys(TECH);
 export const TECH_COST = [250, 450, 750, 1200, 2000];
 export const TECH_TIME = [50, 80, 120, 170, 260];
-export const techOption = (key) => { for (const l of TECH_KEYS) for (const t of TECH[l].tiers) for (const o of t) if (o.key === key) return o; return null; };
+// Steps that are a choice only in one kind of system: line, step (from 0) and the other option there.
+export const SYSTEM_TECH = {
+  red: [
+    ['weapons', 0, { key: 'hardened', name: 'Hardened seekers', text: "Your torpedoes work in a flare." }],
+    ['sensors', 2, { key: 'filters', name: 'Flare filters', text: "Your ships see normally in a flare." }],
+  ],
+  dust: [
+    ['drives', 2, { key: 'baffles', name: 'Exhaust baffles', text: "Your ships are even harder to see in dust." }],
+    ['sensors', 2, { key: 'radar', name: 'Dust radar', text: "Your ships and worlds see normally in dust." }],
+  ],
+};
+/** A line's steps in this match, with what its kind of system adds. */
+export const tiersOf = (game, line) => { const add = (SYSTEM_TECH[game.system] || []).filter((x) => x[0] === line); return add.length ? TECH[line].tiers.map((t, i) => [...t, ...add.filter((x) => x[1] === i).map((x) => x[2])]) : TECH[line].tiers; };
+const BAFFLED = 0.35; // how far off a ship in dust is seen with Exhaust baffles, against normal
+export const techOption = (key) => { for (const l of TECH_KEYS) for (const t of TECH[l].tiers) for (const o of t) if (o.key === key) return o; for (const k in SYSTEM_TECH) for (const x of SYSTEM_TECH[k]) if (x[2].key === key) return x[2]; return null; };
 export const knows = (game, owner, key) => owner >= 0 && !!game.tech[owner].picks[key];
 
 // Megaprojects: the last step of each research line lets you build one. Each kind can be finished once
@@ -398,7 +412,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     }
     if (lanes.length === 1) lanes.unshift({ r0: specs[0].r * (1 + specs[0].e) + specs[0].reach + 12, r1: specs[1].r * (1 - specs[1].e) - specs[1].reach - 12 });
   }
-  const rocks = young ? 9 + Math.floor(rand() * 4) : 3 + Math.floor(rand() * 4);
+  const rocks = young ? 4 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 4);
   for (let k = 0; k < rocks; k++) {
     const L = young && k % 3 === 2 ? lanes[Math.floor(k / 3) % lanes.length] : null; // (a young system has rocks in every lane)
     const r = L ? L.r0 + (L.r1 - L.r0) * (0.2 + rand() * 0.6) : beltR + rand() * beltW;
@@ -428,7 +442,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     h.owner = owner; h.home = true;
     h.structures.push({ type: 'yard', level: 1, left: 0 }, { type: 'battery', level: 2, left: 0 });
     h.bhp = batteryMax(h);
-    if (!empty) for (const cls of FACTIONS[game.factions[owner]].start) spawnShip(game, owner, cls, h);
+    if (!empty) for (const cls of FACTIONS[game.factions[owner]].start.slice(0, star.start)) spawnShip(game, owner, cls, h);
   });
   // Independents: the richer worlds keep a militia battery.
   for (const b of bodies) {
@@ -609,7 +623,7 @@ export function cantResearch(game, owner, line, key) {
   if (!T) return 'Unknown';
   if (tech.project) return 'Already researching';
   if (tech[line] >= T.tiers.length) return 'Complete';
-  if (!T.tiers[tech[line]].some((o) => o.key === key)) return 'Not yet';
+  if (!tiersOf(game, line)[tech[line]].some((o) => o.key === key)) return 'Not yet';
   if (game.credits[owner] < TECH_COST[tech[line]]) return 'Not enough credits';
   return null;
 }
@@ -1426,8 +1440,10 @@ export const flareWithin = (game, span) => !!game.flare && game.time + span >= g
 export const exposed = (game, s) => s.at === null && flaring(game);
 export const inDust = (game, p) => { if (!game.lanes) return false; const r = Math.hypot(p.x, p.z); return game.lanes.some((l) => r > l.r0 && r < l.r1); };
 /** How far a ship sees, and how far off it is seen, against normal (1): what the flare or the dust leaves it. */
-export const sightOf = (game, s) => (exposed(game, s) ? starOf(game).flare.sight : 1) * (inDust(game, s) ? starOf(game).dust : 1);
-export const showsOf = (game, s) => (inDust(game, s) ? starOf(game).dust : 1);
+export const sightOf = (game, s) => (exposed(game, s) && !knows(game, s.owner, 'filters') ? starOf(game).flare.sight : 1) * (inDust(game, s) && !knows(game, s.owner, 'radar') ? starOf(game).dust : 1);
+export const showsOf = (game, s) => (inDust(game, s) ? (knows(game, s.owner, 'baffles') ? BAFFLED : starOf(game).dust) : 1);
+/** The same for a world's sensors. */
+export const worldVeil = (game, b, p) => (inDust(game, p) && !knows(game, b.owner, 'radar') ? starOf(game).dust : 1);
 function stepFlares(game) {
   const f = game.flare, F = starOf(game).flare;
   if (!f || !F) return;
@@ -1469,7 +1485,7 @@ function detect(game) {
     if (b.owner < 0) continue;
     const p = game.bp[b.id];
     eyes[b.owner].push({ x: p.x, y: p.y, z: p.z, cold: RULES.cold * worldSight(b, game), ident: RULES.ident * worldSight(b, game) * (b.trait === 'listening' ? 6 : 1), skip: b.id, near: false });
-    if (game.lanes && inDust(game, p)) { const e = eyes[b.owner][eyes[b.owner].length - 1], k = starOf(game).dust; e.cold *= k; e.ident *= k; e.near = true; }
+    { const k = worldVeil(game, b, p); if (k < 1) { const e = eyes[b.owner][eyes[b.owner].length - 1]; e.cold *= k; e.ident *= k; e.near = true; } }
   }
   // An agent is a pair of eyes on the world she is on.
   for (const a of game.agents) {
@@ -1539,13 +1555,13 @@ function destroy(game, s, by) {
 function freeHauler(game, s) {
   if (s.src != null && game.bodies[s.src].hauler === s.id) game.bodies[s.src].hauler = 0;
 }
-/** During a flare a torpedo cannot follow a ship in open space. */
-export const unguided = (game, T) => !!T && exposed(game, T);
+/** During a flare a torpedo cannot follow a ship in open space, unless its owner has Hardened seekers. */
+export const unguided = (game, T, owner) => !!T && exposed(game, T) && !knows(game, owner, 'hardened');
 function launchTorps(game, s, target) {
   if (s.out.weapons > 0 || s.out.reactor > 0 || s.torps <= 0 || s.tcd > game.time) return false;
   const k = Math.min(s.st.tubes, s.torps);
   if (!k) return false;
-  if (target.ship != null && unguided(game, shipById(game, target.ship))) return false;
+  if (target.ship != null && unguided(game, shipById(game, target.ship), s.owner)) return false;
   const aim = target.ship != null ? shipById(game, target.ship) : null;
   const jam = !!aim && aim.st.jam; // jammed: some never find their lock
   s.torps -= k; s.tcd = game.time + RULES.torp.reload * (s.st.reload || 1); s.lit = game.time + 4;
@@ -1593,7 +1609,7 @@ function stepTorps(game, dt) {
     if (game.time - m.born > R.life) { m.dead = true; continue; }
     // Out of fuel and no longer closing (a miss, or one that never found its lock): it is finished. Before, these
     // coasted on for minutes, right across the system.
-    const lost = T && unguided(game, T); // (in a flare it flies straight on)
+    const lost = T && unguided(game, T, m.owner); // (in a flare it flies straight on)
     if (m.dv <= 0 || lost) { m.coast = (m.coast || 0) + dt; if ((closing <= 0 && m.coast > 3) || m.coast > 15) { m.dead = true; continue; } }
     m.burn = 0;
     if (m.dv > 0 && !lost) {

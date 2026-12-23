@@ -28,8 +28,8 @@ timed events) are still there to lift back if testing asks for them.
     *Star pass* is offered with the other courses: down past the star, burning
     at the closest point. It is about as fast as a hard burn for around half
     the fuel. Inside the red *Heat* ring ships lose hull.
-  - *Young system*: one or two wide lanes of dust, more asteroids and fewer
-    planets. A ship in the dust is seen from 60% of the usual range and sees
+  - *Young system*: one or two wide lanes of dust and fewer planets. The
+    Republic starts with three ships. A ship in the dust is seen from 60% of the usual range and sees
     60% as far, and a burning drive there shows only close to.
 - **Where you start suits your power.** The Concord on a living world (its
   capital earns 80% more), the Republic on a dry one (it starts with
@@ -167,6 +167,12 @@ timed events) are still there to lift back if testing asks for them.
   warheads or flak curtain; cold running or a deep-space network; and so on).
   Battleships (spinal mounts) are a plain step anyone can take.
   One project at a time; laboratories and the archive speed it up.
+  In a red dwarf system there are two more choices: hardened seekers in place
+  of guided slugs (your torpedoes work in a flare) and flare filters in place
+  of the fire-control link (your ships see normally in a flare). In a young
+  system: exhaust baffles in place of efficient cruise (your ships are even
+  harder to see in dust) and dust radar in place of the fire-control link
+  (your ships and worlds see normally in dust).
 - **Megaprojects.** The fifth step of each line lets you build one, at any
   world you hold (one per world). Each kind can be finished once per game:
   powers can race for the same one, and the losers get half back. Everyone is
@@ -320,7 +326,9 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
   vectors, routes, ship marks, names). Owns the camera.
 - `src/gfx/`: procedural graphics. `ships.js` holds the 18 hulls (three
   powers by six classes; `hullIndex(faction, cls)`).
-- `src/audio.js`: generated sound (a trial: no audio files).
+- `src/audio.js`: plays the sound effects and loops, as heard through the hull.
+  `src/score.js` picks the music from what is happening; `src/sounds.js` finds
+  the files in `src/assets/sound`. How they were made: `tools/sound/README.md`.
 - `src/main.js`: interface, input, the loop, multiplayer glue. Every order
   goes through `act()`.
 - `src/net.js`: WebRTC rooms (PeerJS for the handshake).
@@ -334,4 +342,4 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
 - AI-only matches run long (median about 60 minutes of game time).
 - Buildings on the ground are near real scale, so from the usual distance only yards and refineries show; come in close to see the rest.
 - AI admirals do not use firing passes on batteries or run dark.
-- Sound has only been checked by measurement, not by ear.
+- The recordings and the music were chosen by measurement, not by ear.

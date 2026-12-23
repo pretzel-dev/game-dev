@@ -8,8 +8,8 @@ import { createBelt } from './rocks.js';
 // light: what falls on hulls and stations; col: the same for the worlds' own shading (a little over 1 is ordinary daylight).
 const LOOKS = {
   yellow: {
-    sun: { deep: [0.75, 0.22, 0.03], base: [1, 0.46, 0.08], hot: [1, 0.78, 0.38], white: [1, 0.95, 0.82], rimA: [1, 0.42, 0.08], rimB: [1, 0.75, 0.35], gain: 1, corona: 1, loops: 1, glows: ['#ffc080', '#ff9a50', '#ff7a30'], glow: 1 },
-    light: '#fff1dd', col: [1.22, 1.17, 1.08], lens: '#ffe2b0',
+    sun: { deep: [0.95, 0.62, 0.32], base: [1, 0.8, 0.55], hot: [1.05, 0.95, 0.8], white: [1.1, 1.06, 1], rimA: [1, 0.72, 0.42], rimB: [1, 0.9, 0.72], gain: 1.7, corona: 1, loops: 1, glows: ['#ffc080', '#ff9a50', '#ff7a30'], glow: 1 },
+    light: '#fff8ef', col: [1.22, 1.19, 1.14], lens: '#fff0dc',
   },
   red: {
     sun: { deep: [0.2, 0.008, 0.004], base: [0.6, 0.055, 0.014], hot: [0.95, 0.24, 0.07], white: [1, 0.6, 0.38], rimA: [0.8, 0.09, 0.025], rimB: [1, 0.3, 0.12], gain: 0.85, corona: 0.8, loops: 1, glows: ['#ff5a34', '#f03416', '#b4220c'], glow: 0.9 },

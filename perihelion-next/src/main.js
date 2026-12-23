@@ -58,7 +58,7 @@ window.addEventListener('pointerup', () => setTimeout(flush, 300), true);
 window.addEventListener('pointercancel', flush, true);
 
 const prefs = (() => {
-  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, ui: 1, gfx: 'high', conquest: false, winBy: null, system: 'yellow', dev: false, name: '', done: {} };
+  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, music: true, ui: 1, gfx: 'high', conquest: false, winBy: null, system: 'yellow', dev: false, name: '', done: {} };
   try { return { ...d, ...JSON.parse(localStorage.getItem('perihelion2') || '{}') }; } catch { return d; }
 })();
 const save = () => { try { localStorage.setItem('perihelion2', JSON.stringify(prefs)); } catch { /* private mode */ } };
@@ -67,13 +67,12 @@ const token = (() => {
 })();
 document.documentElement.style.setProperty('--ui-mult', prefs.ui);
 
-// Sound is a trial: it loads only if the module is there.
-let audio = { unlock() {}, setEnabled() {}, setVolume() {}, update() {}, play() {} };
+let audio = { unlock() {}, setEnabled() {}, setMusic() {}, hasMusic: false, setVolume() {}, update() {}, play() {} };
 {
   const mods = import.meta.glob('./audio.js');
-  if (mods['./audio.js']) mods['./audio.js']().then((m) => { audio = m.createAudio(); audio.setEnabled(prefs.sound); }).catch(() => {});
+  if (mods['./audio.js']) mods['./audio.js']().then((m) => { audio = m.createAudio(); audio.setEnabled(prefs.sound); audio.setMusic(prefs.music); if (audio.hasMusic) titleNav(); }).catch(() => {});
 }
-const sfx = (type, o) => { if (prefs.sound) audio.play(type, o); };
+const sfx = (type, o) => audio.play(type, o); // (the Sound switch is the audio module's: the music still listens for alarms)
 window.addEventListener('pointerdown', () => audio.unlock(), { once: false, capture: true });
 window.addEventListener('touchend', () => audio.unlock(), { capture: true }); // iOS counts the end of a touch, not the start, as the user's say-so
 
@@ -124,10 +123,12 @@ function start(g, opts = {}) {
   if (mode === 'demo') { view.orbit.follow = null; view.orbit.target.set(0, 0, 0); view.orbit.dist = 1100; view.orbit.pol = 1.05; }
   else if (opts.look) { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(opts.look.x, 0, opts.look.z); view.orbit.dist = opts.look.dist; }
   else {
-    // Open on the capital, close enough to see its ships and far enough to see its moon, with no fly-in.
+    // Open close over the capital with the sun on it, and draw slowly back until its ships and moon are in view.
     const hp = S.posAt(game, home, game.time);
     const reach = Math.max(12, ...game.bodies.filter((b) => b.parent === home.id).map((b) => b.r), home.parent !== null ? home.r * 1.6 : 0);
-    view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.dist = reach * 5.5; view.orbit.pol = 0.8;
+    view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.az = Math.atan2(-hp.x, -hp.z) + 0.95; view.orbit.pol = 1.0;
+    const near = home.kind === 'station' ? game.bodies[home.parent].size * 3 : home.size * 3.6;
+    if (opts.tutorial || game.time > 5) view.orbit.dist = reach * 5.5; else { view.orbit.dist = near; view.orbit.goalDist = reach * 4.5; view.orbit.slow = true; }
   }
   ui.fight = null; $('fight').hidden = true;
   $('hud').hidden = mode === 'demo'; $('date').hidden = mode === 'demo';
@@ -137,7 +138,7 @@ function start(g, opts = {}) {
   $('panel').hidden = true; $('sheet').hidden = true; $('strip').hidden = true;
   $('feed').innerHTML = '';
   $('brief').hidden = !scn && !(tut && !tut.free);
-  window.__perihelion = { game, view, ui, S, act, start, get me() { return me; } };
+  window.__perihelion = { get audio() { return audio; }, game, view, ui, S, act, start, get me() { return me; } };
 }
 function demo() {
   const fs = [...FACTION_KEYS].sort(() => Math.random() - 0.5);
@@ -319,6 +320,7 @@ const HINT = {
   match: 'Pull alongside and fight.',
   board: 'Pull alongside and take the ship.',
   salvo: 'Fire all torpedoes. Needs the target inside the dashed ring.',
+  music: 'Turns the music on or off.',
   cancel: 'Stop building this ship.',
   join: 'Fly to this ship and stay with it.',
   pick: 'Select this ship.',
@@ -553,7 +555,7 @@ function stripHTML() {
         h += `<div class="seg">${modes.map((m) => `<button class="${ui.amode === m ? 'on' : ''}" data-a="amode" data-v="${m}" title="${esc(HINT[m])}">${MODE_NAME[m]}</button>`).join('')}</div><div class="row g4">`;
         const full = Math.min(...ships.map((x) => x.st.dv)), tank = Math.min(...ships.map((x) => x.dv));
         for (const r of icptFor(ships, T)) h += tile('chase', r.key, L(icon(r.key), ROUTE_NAME[r.key]), r.reach ? `${mmss(Math.round(r.time / 5) * 5)} · <b class="${r.dv > tank ? 'bad' : ''}">${Math.round((r.dv / Math.max(0.01, full)) * 20) * 5}%</b>` : '? · ?', `wide ${r.reach && r.dv > tank ? 'no' : ''} ${ui.sentKey === `${T.id}:${r.key}` ? 'on' : ''}`);
-        if (ships.some((x) => x.torps > 0)) h += tile('salvo', T.id, L(icon('salvo'), 'Salvo'), '', `wide ${ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: T.id }) <= RULES.torpRange) && !S.unguided(game, T) ? '' : 'no'}`);
+        if (ships.some((x) => x.torps > 0)) h += tile('salvo', T.id, L(icon('salvo'), 'Salvo'), '', `wide ${ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: T.id }) <= RULES.torpRange) && !S.unguided(game, T, me) ? '' : 'no'}`);
         h += '</div>';
       } else ui.targetShip = null;
     } else {
@@ -712,7 +714,7 @@ function clickStrip(a, v) {
       break;
     }
     case 'strike': order({ type: 'strike', body: +v, profile: 'hard' }); ui.target = null; ui.routes = null; break;
-    case 'salvo': if (!S.unguided(game, S.shipById(game, +v)) && ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: +v }) <= RULES.torpRange)) { act({ t: 'salvo', ids, ship: +v }); sfx('confirm'); } else sfx('deny'); break;
+    case 'salvo': if (!S.unguided(game, S.shipById(game, +v), me) && ships.some((x) => x.torps > 0 && S.salvoDist(game, x, { ship: +v }) <= RULES.torpRange)) { act({ t: 'salvo', ids, ship: +v }); sfx('confirm'); } else sfx('deny'); break;
     case 'torps': act({ t: 'stance', ids, st: { torpsFree: !ships.every((s) => s.torpsFree) } }); sfx('tap'); break;
     case 'fire': act({ t: 'stance', ids, st: { fireFree: !ships.every((s) => s.fireFree) } }); sfx('tap'); break;
     case 'evade': act({ t: 'stance', ids, st: { evade: !ships.every((s) => s.evade) } }); sfx('tap'); break;
@@ -819,16 +821,16 @@ function sheetHTML() {
   const state = (line, i, o) => (tech.picks[o.key] ? 'done' : pr && pr.key === o.key ? 'now' : i < tech[line] || (pr && pr.line === line && i === tech[line]) ? 'skip' : i === tech[line] ? (game.credits[me] < TECH_COST[i] ? 'open poor' : 'open') : 'lock');
   for (const line of TECH_KEYS) {
     h += `<div class="tr"><div class="tn">${icon(line)}<span>${TECH[line].name}</span></div>`;
-    TECH[line].tiers.forEach((t, i) => {
+    S.tiersOf(game, line).forEach((t, i) => {
       h += `<div class="tc">${t.map((o) => `<button class="nd ${state(line, i, o)} ${o.mega ? 'mega' : ''} ${ui.techSel === `${line}:${o.key}` ? 'sel' : ''}" data-a="node" data-v="${line}:${o.key}">${o.mega ? S.megaName(game, me, o.key) : o.name}</button>`).join('')}</div>`;
     });
     h += '</div>';
   }
   h += '</div>';
+  if (ui.techSel) { const [l, k] = ui.techSel.split(':'); if (!S.tiersOf(game, l).some((t) => t.some((o) => o.key === k))) ui.techSel = null; } // (from a match in another kind of system)
   if (!ui.techSel) { const l0 = TECH_KEYS.find((l) => tech[l] < TECH[l].tiers.length) || TECH_KEYS[0]; ui.techSel = `${l0}:${TECH[l0].tiers[Math.min(tech[l0], TECH[l0].tiers.length - 1)][0].key}`; }
   if (ui.techSel) {
-    const [line, key] = ui.techSel.split(':'), i = TECH[line].tiers.findIndex((t) => t.some((o) => o.key === key)), o = S.techOption(key), st = state(line, i, o).split(' ')[0];
-    const fork = TECH[line].tiers[i].length > 1;
+    const [line, key] = ui.techSel.split(':'), i = S.tiersOf(game, line).findIndex((t) => t.some((o) => o.key === key)), o = S.techOption(key), st = state(line, i, o).split(' ')[0];
     const right = st === 'done' ? 'Done' : st === 'now' ? mmss(Math.ceil(pr.left / sp / 5) * 5) : st === 'skip' ? 'Not chosen' : st === 'lock' ? 'Later' : `<button class="tile ${S.cantResearch(game, me, line, key) ? 'no' : 'go'}" data-a="research" data-v="${line}:${key}"><em>Research</em><small>${TECH_COST[i]}</small></button>`;
     h += `<div class="td"><div class="what"><b>${o.mega ? S.megaName(game, me, key) : o.name}</b><span>${o.mega ? `Unlocks a megaproject. ${S.MEGA[key].text}` : o.text}</span></div><span class="num">${right}</span></div>`;
   }
@@ -1011,7 +1013,7 @@ function refreshUI() {
   const tech = game.tech[me];
   const rnd = $('rnd');
   rnd.querySelector('.bar').style.width = tech.project ? `${(1 - tech.project.left / tech.project.total) * 100}%` : '0';
-  rnd.classList.toggle('idle', !tech.project && TECH_KEYS.some((l) => tech[l] < TECH[l].tiers.length && TECH[l].tiers[tech[l]].some((o) => !S.cantResearch(game, me, l, o.key))));
+  rnd.classList.toggle('idle', !tech.project && TECH_KEYS.some((l) => tech[l] < TECH[l].tiers.length && S.tiersOf(game, l)[tech[l]].some((o) => !S.cantResearch(game, me, l, o.key))));
   $('warp').textContent = `${warp}×`;
   $('warp').hidden = mode !== 'solo';
   $('fight').hidden = ui.fight == null && view.watching == null;
@@ -1105,7 +1107,7 @@ function toggleWatch() {
 $('fight').innerHTML = `${icon('watch')}<span>Fight</span>`;
 $('fight').title = 'Watch the fight (V)';
 $('fight').onclick = toggleWatch;
-$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
+$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.slow = false; view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
 $('warp').onclick = () => { warp = warp >= 8 ? 1 : warp * 2; sfx('tap'); refreshUI(); };
 $('pause').onclick = () => { if (mode === 'guest') return; paused = !paused; if (mode === 'host') room.broadcast({ t: 'paused', paused }); sfx('tap'); refreshUI(); };
 $('menuBtn').onclick = () => pauseMenu();
@@ -1128,7 +1130,7 @@ function titleNav() {
   const day = S.dailySeed().key.slice(5);
   const old = saved.load();
   $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
-  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
+  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 const SYS_LABEL = { random: 'Random', yellow: 'Yellow', red: 'Red', dust: 'Young' };
 const systemPref = () => (SYS_LABEL[prefs.system] ? prefs.system : 'yellow');
@@ -1318,7 +1320,7 @@ function pauseMenu() {
   if (!live()) return;
   saveGame();
   if (mode === 'solo') paused = true;
-  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button><button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
+  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button class="cta ghost" data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
   panel.dataset.screen = 'pause';
   refreshUI();
 }
@@ -1416,6 +1418,7 @@ function clickPanel(a, v) {
     case 'continue': resumeSaved(); break;
     case 'quit': saveGame(); closeRoom(); hidePanel(); demo(); titleNav(); break;
     case 'sound': prefs.sound = !prefs.sound; save(); audio.setEnabled(prefs.sound); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
+    case 'music': prefs.music = !prefs.music; save(); audio.setMusic(prefs.music); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'text': prefs.ui = prefs.ui === 1 ? 1.15 : prefs.ui > 1 ? 0.9 : 1; save(); document.documentElement.style.setProperty('--ui-mult', prefs.ui); titleNav(); break;
     case 'gfx': prefs.gfx = prefs.gfx === 'low' ? 'high' : 'low'; save(); view.setQuality(gfx()); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'tutorial': { const players = [{ faction: 'concord', name: prefs.name || 'You' }, { faction: 'boreal', ai: LEVEL_KEYS[0] }]; start(S.createGame({ seed: 4, players }), { players, mode: 'solo', tutorial: true }); hidePanel(); break; }
@@ -1649,7 +1652,7 @@ function frame(nowMs) {
     else if (!ended && !game.alive[me]) endPanel(false, '');
   }
   if (nowMs - uiT > 220) { uiT = nowMs; refreshUI(); }
-  if (nowMs - audioT > 120) { audioT = nowMs; audio.update({ burn: inGame() ? rep.burn : 0, battle: inGame() ? rep.battle : rep.battle * 0.4, zoom: rep.zoom, paused: hold }); }
+  if (nowMs - audioT > 120) { audioT = nowMs; audio.update({ menu: !inGame() || ended, burn: inGame() ? rep.burn : 0, battle: inGame() ? rep.battle : rep.battle * 0.4, zoom: rep.zoom, paused: hold }); }
 }
 titleNav();
 demo();

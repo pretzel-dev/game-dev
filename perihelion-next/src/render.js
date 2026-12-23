@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, inDust, starOf } from './sim.js';
+import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -57,7 +57,8 @@ export function shipMark(ctx, cls, x, y, ang, size, color, hollow, alpha = 1) {
 }
 
 const SUN_RADIUS = 6;
-const SHIP_SCALE = 0.45; // ships against worlds, as in the first game
+const SHIP_SCALE = 0.24; // ships against worlds: small, so worlds feel vast (it was 0.45, a tenth of a planet's width)
+const FXK = SHIP_SCALE / 0.45; // explosions, flashes and wakes were sized for ships at 0.45
 const MAX_SHIPS = 160;
 const UP = new THREE.Vector3(0, 1, 0);
 const CLASS_SIZE = { corvette: 0.8, frigate: 1, escort: 1, battleship: 1.35, tender: 1.1, freighter: 1 }; // on top of the size built into each hull
@@ -82,7 +83,7 @@ function orbitLine(b) {
   geo.setIndex(idx);
   const moon = b.parent !== null;
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    uniforms: { uTh: { value: 0 }, uRes: screenRes, uWidth: { value: moon ? 1.4 : 2.2 }, uColor: { value: new THREE.Color(moon ? '#6b6452' : '#8f8468') }, uOpacity: { value: moon ? 0.55 : 0.75 } },
+    uniforms: { uTh: { value: 0 }, uRes: screenRes, uWidth: { value: moon ? 1.4 : 2.2 }, uColor: { value: new THREE.Color(moon ? '#586067' : '#76828b') }, uOpacity: { value: moon ? 0.55 : 0.75 } },
     vertexShader: `attribute vec3 nextPos; attribute float ang; attribute float side;
       uniform float uTh; uniform vec2 uRes; uniform float uWidth;
       varying float vF; varying float vSide;
@@ -142,7 +143,7 @@ export function createView(canvas, plot, opts = {}) {
   const sky = createSky(renderer, quality);
   scene.add(sky.stars);
   scene.environmentIntensity = 0.9;
-  scene.backgroundIntensity = 0.85;
+  scene.backgroundIntensity = 1;
 
   // Dust motes that travel with the camera: moving the view shows parallax, a sense of depth.
   const DUST = quality === 'high' ? 900 : 400;
@@ -166,9 +167,9 @@ export function createView(canvas, plot, opts = {}) {
     fragmentShader: `varying float vA;
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
-        float a = (1.0 - r * r) * vA * 0.28;
+        float a = (1.0 - r * r) * vA * 0.2;
         if (a <= 0.002) discard;
-        gl_FragColor = vec4(vec3(0.8, 0.74, 0.62) * a, 1.0);
+        gl_FragColor = vec4(vec3(0.7, 0.78, 0.86) * a, 1.0);
       }`,
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
   });
@@ -178,8 +179,8 @@ export function createView(canvas, plot, opts = {}) {
 
   const sun = createSun(SUN_RADIUS, quality);
   scene.add(sun.group);
-  scene.add(new THREE.PointLight('#fff1dd', 3, 0, 0));
-  scene.add(new THREE.AmbientLight('#2a3040', 0.6));
+  scene.add(new THREE.PointLight('#fff8ef', 3.4, 0, 0));
+  scene.add(new THREE.AmbientLight('#222a36', 0.35));
 
   const kind = createSystemLook({ scene, sun, starLights, lens: post.flare.color, quality: () => quality }); // the look of each kind of system
 
@@ -394,7 +395,7 @@ export function createView(canvas, plot, opts = {}) {
   const trails = new Map(); // torpedo id -> recent screen points
   const shipScreen = new Map(); // ship id -> { x, y, r } this frame, for picking
   const fights = new Map(); // ship id -> { t (game time of its last shot or hit), x, y, z (where the other end was) }
-  let watchK = 0, lifted = 0;
+  let watchK = 0, lifted = 0, liftK = 0, goalAz = null;
   let watch = null; // the fight camera: { id, foe, free, lost }
   let W = 1, H = 1, colors = [], heat = 0;
   const sp = { x: 0, y: 0, ok: false };
@@ -541,12 +542,18 @@ export function createView(canvas, plot, opts = {}) {
     if (flat > extent) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
     if (watch && watch.free && !ui.dragging) { orbit.vaz *= 0.9; orbit.vpol *= 0.9; }
     if (!ui.dragging) { orbit.az += orbit.vaz; orbit.pol += orbit.vpol; orbit.vaz *= 0.92; orbit.vpol *= 0.92; }
+    if (goalAz !== null) {
+      const d = Math.atan2(Math.sin(goalAz - orbit.az), Math.cos(goalAz - orbit.az));
+      if (ui.dragging || (orbit.follow === null && orbit.ship == null) || watch || Math.abs(d) < 0.01) goalAz = null;
+      else { orbit.az += d * Math.min(1, realDt * 2.2); orbit.pol += (1.2 - orbit.pol) * Math.min(1, realDt * 2.2); }
+    }
+    if (!orbit.goalDist) orbit.slow = false;
     if (orbit.goalDist) {
-      orbit.dist += (orbit.goalDist - orbit.dist) * Math.min(1, realDt * 4);
-      if (Math.abs(orbit.goalDist - orbit.dist) < 0.01 * orbit.dist) orbit.goalDist = null;
+      orbit.dist += (orbit.goalDist - orbit.dist) * Math.min(1, realDt * (orbit.slow ? 0.5 : 4));
+      if (Math.abs(orbit.goalDist - orbit.dist) < 0.01 * orbit.dist) { orbit.goalDist = null; orbit.slow = false; }
     }
     orbit.pol = THREE.MathUtils.clamp(orbit.pol, 0.12, Math.PI - 0.12);
-    const minGoal = orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.35 : 0.8;
+    const minGoal = orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.16 : orbit.ship != null ? 0.5 : 0.8;
     orbit.minDist += (minGoal - orbit.minDist) * Math.min(1, realDt * 3);
     orbit.dist = THREE.MathUtils.clamp(orbit.dist, orbit.minDist, orbit.maxDist);
     camera.position.setFromSphericalCoords(orbit.dist, orbit.pol, orbit.az).add(orbit.target);
@@ -562,7 +569,10 @@ export function createView(canvas, plot, opts = {}) {
     const po = (1 - plain).toFixed(2);
     if (plot.style.opacity !== po) plot.style.opacity = po;
     lightShips(game);
-    const lift = watchK > 0.01 ? Math.round(((H - Math.min(H, ui.panelTop || H)) / 2) * watchK) : 0;
+    // (and so does a world seen close)
+    const close = orbit.follow !== null ? 1 - THREE.MathUtils.smoothstep(orbit.dist, bodyScale() * 14, bodyScale() * 30) : 0;
+    liftK += ((watch ? 1 : close) - liftK) * Math.min(1, realDt * 4);
+    const lift = liftK > 0.01 ? Math.round(((H - Math.min(H, ui.panelTop || H)) / 2) * liftK) : 0;
     if (lift !== lifted) { lifted = lift; if (lift) camera.setViewOffset(W, H, 0, lift, W, H); else camera.clearViewOffset(); }
     shipLib.fill.value = 1 + watchK * (watch && !watch.view ? 2.4 : 0.5); // (in a fight the camera cannot choose its light)
     camera.updateMatrixWorld();
@@ -673,8 +683,8 @@ export function createView(canvas, plot, opts = {}) {
         const back = a.clone().sub(b).normalize();
         if (e.hit && G) { dmg.onHull(G, b, tmp2); b.addScaledVector(back, G.len * 0.04); }
         if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)).lerp(a, -0.6);
-        fx.beam(a, b, '#dfeaff', 0.4);
-        fx.bolt(a, b, '#ffffff', 0.12, 1.2, 0.05);
+        fx.beam(a, b, '#dfeaff', 0.4, FXK);
+        fx.bolt(a, b, '#ffffff', 0.12, 1.2, 0.05 * FXK);
         const w = (F ? F.len : 0.5) * 0.35;
         if (F) fx.drift.copy(F.v);
         fx.muzzle(a, back.clone().negate(), w);
@@ -685,22 +695,22 @@ export function createView(canvas, plot, opts = {}) {
         heat = Math.min(1, heat + 0.12);
       } else if (e.type === 'pdc') {
         const b = new THREE.Vector3(e.tx, e.ty, e.tz);
-        for (let k = 0; k < 5; k++) fx.bolt(a, tmp2.copy(b).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5)), '#ffc46b', 0.22, 0.25, 0.016, k * 0.04);
+        for (let k = 0; k < 5; k++) fx.bolt(a, tmp2.copy(b).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5)), '#ffc46b', 0.22, 0.25, 0.016 * FXK, k * 0.04);
         sound('pdc', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.04);
       } else if (e.type === 'pdcKill') {
         const f = new THREE.Vector3(e.fx, e.fy, e.fz);
-        for (let k = 0; k < 6; k++) fx.bolt(f, tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.4)), '#ffc46b', 0.2, 0.25, 0.016, k * 0.03);
-        fx.intercept(a); fx.explosion(a, 0.25);
+        for (let k = 0; k < 6; k++) fx.bolt(f, tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.4)), '#ffc46b', 0.2, 0.25, 0.016 * FXK, k * 0.03);
+        fx.intercept(a); fx.explosion(a, 0.25 * FXK);
         sound('pdc', e.fx, e.fy, e.fz, 0.7); sound('pdcKill', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.06);
       } else if (e.type === 'torpHit') { if (G) { a.copy(G.p); fx.drift.copy(G.v); } dmg.light(a, '#ffd2a0', 30, 0.6);
-        fx.explosion(a, 1.3); fx.ring(a, '#ffd6a8', 2.2, 0.9); fx.drift.set(0, 0, 0); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
+        fx.explosion(a, 1.3 * FXK); fx.ring(a, '#ffd6a8', 2.2 * FXK, 0.9); fx.drift.set(0, 0, 0); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
       else if (e.type === 'boom') {
         if (e.id != null) dmg.breakUp(e, now);
         dmg.light(a, '#ffd9b0', 60 * e.size, 1.1);
-        fx.explosion(a, 1.2 + e.size); fx.ring(a, c, 3 + e.size * 2, 1.6);
-        for (let k = 0; k < 3; k++) fx.explosion(tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(e.size)), 0.5 + Math.random() * 0.5);
+        fx.explosion(a, (1.2 + e.size) * FXK * 1.2); fx.ring(a, c, (3 + e.size * 2) * FXK, 1.6);
+        for (let k = 0; k < 3; k++) fx.explosion(tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(e.size * FXK)), (0.5 + Math.random() * 0.5) * FXK);
         sound('boom', e.x, e.y, e.z); heat = 1;
       } else if (e.type === 'launch') sound('torpLaunch', e.x, e.y, e.z);
     }
@@ -769,14 +779,14 @@ export function createView(canvas, plot, opts = {}) {
       }
       const c = colorOf(b.owner);
       const picked = ui.selBody === b.id, aimed = ui.target === b.id;
-      const big = v.sr > 60;
+      const big = v.sr > 60, near = 1 - THREE.MathUtils.smoothstep(v.sr, 45, 95); // (close to, a world is a place, not a mark: the rings clear away)
       ctx.lineWidth = picked || aimed ? 1.8 : 1.1;
       ctx.strokeStyle = picked ? INK : c;
-      ctx.globalAlpha = (b.owner === NEUTRAL ? 0.45 : 0.9) * (big ? 0.35 : 1);
+      ctx.globalAlpha = (b.owner === NEUTRAL ? 0.45 : 0.9) * near;
       ctx.beginPath(); ctx.arc(v.sx, v.sy, R, 0, Math.PI * 2); ctx.stroke();
       if (b.home) { ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 3, 0, Math.PI * 2); ctx.stroke(); }
       if (ui.tutWorld === b.id) { ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = AMBER; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 13, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-      if (picked || aimed) {
+      if ((picked && near > 0.5) || aimed) {
         // Corner brackets round the world that is picked (white) or named as the target (orange).
         const q = R + (aimed && picked ? 16 : 10) + (b.home ? 3 : 0);
         brackets(v.sx, v.sy, q, Math.max(5, q * 0.32), aimed ? AMBER : INK);
@@ -800,12 +810,12 @@ export function createView(canvas, plot, opts = {}) {
       }
       ctx.globalAlpha = 1;
       const bm = batteryMax(b);
-      if (bm > 0 && !far) {
+      if (bm > 0 && !far && near > 0.02) {
         // The battery: ticks round the top, lit while it can still fire.
         const n = Math.round(bm / RULES.batteryHp) * 3, lit = Math.ceil((b.bhp / bm) * n);
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.22;
-          ctx.strokeStyle = i < lit ? c : DIM; ctx.globalAlpha = i < lit ? 0.95 : 0.5; ctx.lineWidth = 2;
+          ctx.strokeStyle = i < lit ? c : DIM; ctx.globalAlpha = (i < lit ? 0.95 : 0.5) * near; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(v.sx, v.sy, R + (b.home ? 7 : 4), a - 0.07, a + 0.07); ctx.stroke();
         }
         ctx.globalAlpha = 1;
@@ -1034,7 +1044,7 @@ export function createView(canvas, plot, opts = {}) {
         }
         if (best) label(text, best.x, best.y - 8, color, alpha, 9);
       };
-      const sight = RULES.cold * worldSight(b, game) * (inDust(game, p) ? starOf(game).dust : 1);
+      const sight = RULES.cold * worldSight(b, game) * worldVeil(game, b, p);
       ringOn(p.x, p.y, p.z, sight, INK, 0.3, [1, 5]); named(sight, 'Sensors', INK, 0.55);
       // Picking a sensor array to build: how far the world would see with it.
       if (ui.armed === 'build:array' || (ui.struct || '').startsWith('array')) {
@@ -1201,6 +1211,7 @@ export function createView(canvas, plot, opts = {}) {
     orbit.follow = null; orbit.ship = id; orbit.vaz = orbit.vpol = 0;
     watch = { id, free: false, gone: null, t: 0, foe: null, dist: null };
   }
+  const bodyScale = () => { const v = views[orbit.follow]; return v ? v.b.size : 1; };
   const fighting = (id) => { const f = fights.get(id); return !!f && lastNow - f.t < RECENT; };
   /** Sunlight thrown back by the nearest world: it lights the side of a ship turned to it. */
   function lightShips() {
@@ -1215,7 +1226,7 @@ export function createView(canvas, plot, opts = {}) {
   // One ship, close, through a long lens so the world behind it looms. The camera finds the angle where the sun is on
   // the ship and the lit side of the world is behind it, holds that as they move, and moves on slowly when it is spoilt.
   // A drag takes over.
-  const NARROW = 27, WIDE = 45;
+  const NARROW = 27, WIDE = 45, NEAR_SHIP = 3;
   const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), vD = new THREE.Vector3(), vE = new THREE.Vector3(), vLook = new THREE.Vector3();
   function watchShip(id, cut = false) {
     orbit.follow = null; orbit.ship = id; orbit.vaz = orbit.vpol = 0;
@@ -1320,7 +1331,7 @@ export function createView(canvas, plot, opts = {}) {
       const p = T ? livePos(T, tmp3) : tmp3.set(f.x, f.y, f.z);
       if (!watch.foe) watch.foe = p.clone(); else watch.foe.lerp(p, 1 - Math.exp(-dt * 1.2));
     }
-    if (watch.dist === null) { watch.dist = (r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1)) * 3.4 + 0.4; orbit.goalDist = watch.dist; }
+    if (watch.dist === null) { watch.dist = (r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1)) * 3.4 + 0.4 * FXK; orbit.goalDist = watch.dist; }
     if (watch.free || !watch.foe) return;
     // Behind the ship, a little above and to one side, so the enemy sits above it on screen.
     const d = tmp2.copy(watch.foe).sub(orbit.target);
@@ -1353,10 +1364,18 @@ export function createView(canvas, plot, opts = {}) {
     const fwd = new THREE.Vector3().crossVectors(UP, right).normalize();
     orbit.target.addScaledVector(right, -dx * perPx).addScaledVector(fwd, dy * perPx);
   }
+  /** The nearer way to turn the view so that what is at p is lit from the side. */
+  function sunSide(p) {
+    const az = Math.atan2(-p.x, -p.z), a = az + 1.05, z = az - 1.05, turn = (x) => Math.abs(Math.atan2(Math.sin(x - orbit.az), Math.cos(x - orbit.az)));
+    return turn(a) < turn(z) ? a : z;
+  }
   function focus(game, id, zoom = true) {
-    orbit.ship = null; orbit.follow = id; watch = null;
+    orbit.ship = null; orbit.follow = id; watch = null; if (zoom) orbit.slow = false;
     if (id === null || !zoom) return;
-    orbit.goalDist = Math.max(orbit.minDist, game.bodies[id].size * 9 + 6);
+    // Near enough that the world fills the width of the screen, seen from the side the sun is on.
+    const b = game.bodies[id], fit = Math.max(1.2, Math.min(2.1, H / W));
+    orbit.goalDist = Math.max(orbit.minDist, b.size * 2.9 * fit + 0.8);
+    goalAz = sunSide(bodyPos[id]);
   }
   /** The point a drag should turn around: the world under the cursor, else where the cursor meets the plane. */
   function pivotAt(x, y) {
@@ -1381,14 +1400,14 @@ export function createView(canvas, plot, opts = {}) {
   }
   function followShip(id, zoom = false) {
     if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
-    watch = null; orbit.follow = null; orbit.ship = id; if (zoom) orbit.goalDist = 9; }
+    orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id; if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
   const following = () => orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) {
     orbit.goalDist = null;
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
     // Coming right in on a ship slides into the ship camera; backing well out of it returns to the map.
-    if (!watch && orbit.ship != null && factor < 1 && next < 3.5) { watchShip(orbit.ship); return; }
-    if (watch && watch.view && factor > 1 && watch.dist && next > watch.dist * 3) { const id = watch.id; watch = null; orbit.ship = id; orbit.goalDist = 9; return; }
+    if (!watch && orbit.ship != null && factor < 1 && next < 1.4) { watchShip(orbit.ship); return; }
+    if (watch && watch.view && factor > 1 && watch.dist && next > watch.dist * 3) { const id = watch.id; watch = null; orbit.ship = id; orbit.goalDist = NEAR_SHIP; return; }
     orbit.dist = next;
   }
   function zoomToward(x, y, factor) {

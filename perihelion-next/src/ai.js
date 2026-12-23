@@ -7,7 +7,7 @@
 import {
   NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
-  fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
+  tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
 } from './sim.js';
 
 export const LEVELS = {
@@ -47,6 +47,7 @@ const LEANS = {
   tanks: 'range', flash: 'speed', coldjets: 'stealth', torch: 'speed', wolfpack: 'small', plate: 'tough', swarm: 'small', flak: 'tough',
   coldrun: 'stealth', network: 'worlds', jammers: 'stealth', longwatch: 'guns', deepmine: 'worlds', bulk: 'worlds', arcology: 'numbers', wareco: 'capital',
   sabot: 'spy', rings: 'worlds', fifth: 'spy', cipher: 'guns',
+  firecon: 'guns', cruise: 'speed', guided: 'guns', hardened: 'small', filters: 'range', baffles: 'stealth', radar: 'worlds',
 };
 /** How much a power leans each way, from its own multipliers and what it holds. Around 1 is ordinary. */
 function leanings(game, o, fleet, mine) {
@@ -438,7 +439,7 @@ function spend(game, ai, home, mine, fleet, will) {
   if (!tech.project && size >= 3) {
     const line = (AITUNE.generic ? lineOrder(game, o) : LINE_ORDER[f]).filter((l) => tech[l] < TECH[l].tiers.length).sort((x, y) => tech[x] - tech[y])[0];
     if (line) {
-      const opts = TECH[line].tiers[tech[line]];
+      const opts = tiersOf(game, line)[tech[line]];
       const lean = AITUNE.generic ? leanings(game, o, fleet, mine) : null;
       const pick = lean ? [...opts].sort((x, y) => (lean[LEANS[y.key]] || 1) - (lean[LEANS[x.key]] || 1))[0] : opts.find((x) => DOCTRINE[f].includes(x.key)) || opts[0];
       if (!cantResearch(game, o, line, pick.key) && credits() > TECH_COST[tech[line]] + 120) { research(game, o, line, pick.key); return; }

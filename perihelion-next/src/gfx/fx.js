@@ -193,9 +193,9 @@ export function createFx(scene, max = 4096) {
       emit(BOLT, a, vel, dir, color, life, width, width, delay, 1.6);
     },
     /** A railgun shot: the whole line at once, fading. */
-    beam(a, b, color, life = 0.3) {
+    beam(a, b, color, life = 0.3, k = 1) {
       d.subVectors(b, a);
-      emit(BEAM, b, null, d.clone().negate(), color, life, 0.045, 0.02, 0, 1.4);
+      emit(BEAM, b, null, d.clone().negate(), color, life, 0.03 * k, 0.014 * k, 0, 1.4);
     },
     /** Gas or fire streaming out of a hole in a hull: p on the hull, dir (unit) out of it, size about the ship's width. */
     vent(p, dir, size, hot) {
