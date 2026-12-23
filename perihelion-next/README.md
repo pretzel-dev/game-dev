@@ -14,6 +14,23 @@ timed events) are still there to lift back if testing asks for them.
   cold world beyond. Each orbit is roughly half as far out again as the last,
   and none is a perfect circle. Space is mostly empty: a hop to a moon takes
   about a minute, crossing the system many. Solo games have time speeds to 8x.
+- **Four kinds of system**, picked when you set up a match (or Random). Each
+  has its own star and one rule:
+  - *Yellow star*: no special rule. The daily match, the tutorial and older
+    saves always use it.
+  - *Red dwarf*: worlds lie closer in, and the star flares every 45 to 75 days
+    or so for 12 days. The time to the next one is beside the date, with an
+    alert 10 days ahead. During a flare a ship in open space sees a quarter as
+    far, its drive no longer shows across the system, and torpedoes cannot be
+    fired at it (those in flight lose their guidance). Ships in orbit are not
+    affected.
+  - *White dwarf*: small and very heavy. When a world is on the far side, a
+    *Star pass* is offered with the other courses: down past the star, burning
+    at the closest point. It is about as fast as a hard burn for around half
+    the fuel. Inside the red *Heat* ring ships lose hull.
+  - *Young system*: one or two wide lanes of dust, more asteroids and fewer
+    planets. A ship in the dust is seen from 60% of the usual range and sees
+    60% as far, and a burning drive there shows only close to.
 - **Where you start suits your power.** The Concord on a living world (its
   capital earns 80% more), the Republic on a dry one (it starts with
   four ships), the Holds on a large station over a gas giant with two moons close
