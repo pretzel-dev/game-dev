@@ -1266,14 +1266,16 @@ export function createView(canvas, plot, opts = {}) {
     release(); keep.id = null; orbit.follow = home.id; orbit.slow = false; orbit.goalDist = null; intro = null;
     const p = posAt(game, home, game.time), g = home.parent !== null ? game.bodies[home.parent] : null, sunward = Math.atan2(-p.x, -p.z), wide = Math.min(1, window.innerWidth / window.innerHeight);
     orbit.target.set(p.x, p.y, p.z);
+    // It ends as near as still shows the ships parked there.
+    const fits = Math.max(home.size * (g ? 8 : 7), (parkRadius(home) * 1.2) / (Math.tan(THREE.MathUtils.degToRad(WIDE / 2)) * wide));
     let a, d, pol, drift = 0;
     if (g) { // a station: its giant fills the sky behind it
       const q = posAt(game, g, game.time), out = Math.atan2(p.x - q.x, p.z - q.z), side = Math.sin(sunward - out) >= 0 ? 1 : -1;
-      a = [out + side * 1.5, out + side * 0.5]; pol = [1.35, 1.25]; d = [home.size * 5, home.size * (wide < 1 ? 11 : 8)];
+      a = [out + side * 1.5, out + side * 0.5]; pol = [1.35, 1.25]; d = [home.size * 5, fits];
     } else {
       // (as near as the edge of the world is still on the screen, with the star just behind that edge)
       const edge = Math.min(0.38, Math.atan(Math.tan(THREE.MathUtils.degToRad(WIDE / 2)) * wide) * 0.8);
-      a = [sunward - Math.PI - edge * 0.88, sunward - Math.PI * 2 + 0.95]; pol = [1.5, 1.12]; d = [home.size / Math.sin(edge), home.size * (wide < 1 ? 8.5 : 7)];
+      a = [sunward - Math.PI - edge * 0.88, sunward - Math.PI * 2 + 0.95]; pol = [1.5, 1.12]; d = [home.size / Math.sin(edge), fits];
       drift = -edge * 0.4;
     }
     wide1 = map;
