@@ -24,8 +24,16 @@ export function createDamage(scene, fx, shipR) {
     dir.copy(b).multiplyScalar(Math.cos(ang)).addScaledVector(c, Math.sin(ang));
     return out.copy(r.p).addScaledVector(r.h, (u - 0.5) * r.len * 0.75).addScaledVector(dir, r.len * 0.05);
   }
+  /** Where a wreck is at a moment. In orbit the pieces go on round the world; in open space they carry on the way the ship was going. */
+  function where(w, now, bodyPos, out) {
+    const B = w.at !== null && w.off ? bodyPos[w.at] : null, age = now - w.t0;
+    if (!B) return out.copy(w.p).addScaledVector(w.v, age);
+    out.copy(w.off);
+    if (w.axis) out.applyAxisAngle(w.axis, w.rate * age);
+    return out.add(B);
+  }
   return {
-    lights, wrecks, light, onHull,
+    lights, wrecks, light, onHull, where,
     get: (id) => seen.get(id),
     clear() { seen.clear(); wrecks.length = 0; },
     /** Each frame, for each ship drawn as a hull. `loss` is 0 (sound) to 1 (gone). */
@@ -72,13 +80,8 @@ export function createDamage(scene, fx, shipR) {
       for (let i = wrecks.length - 1; i >= 0; i--) {
         const w = wrecks[i], age = now - w.t0;
         if (age > LAST || age < -1) { wrecks.splice(i, 1); continue; }
-        // In orbit the pieces go on round the world; in open space they carry on the way the ship was going.
-        if (w.at !== null && w.off && bodyPos[w.at]) {
-          const B = bodyPos[w.at];
-          if (!w.rate) { const v = velOf(w.at); a.set(w.v.x - v.x, w.v.y - v.y, w.v.z - v.z); w.axis = new THREE.Vector3().crossVectors(w.off, a).normalize(); w.rate = a.length() / Math.max(0.1, w.off.length()); }
-          a.copy(w.off).applyAxisAngle(w.axis, w.rate * age).add(B);
-        } else a.copy(w.p).addScaledVector(w.v, age);
-        w.now = (w.now || new THREE.Vector3()).copy(a);
+        if (w.at !== null && w.off && bodyPos[w.at] && !w.rate) { const v = velOf(w.at); a.set(w.v.x - v.x, w.v.y - v.y, w.v.z - v.z); w.axis = new THREE.Vector3().crossVectors(w.off, a).normalize(); w.rate = a.length() / Math.max(0.1, w.off.length()); }
+        where(w, now, bodyPos, a);
         if (w.len * ppuAt(a) < 3) continue;
         const sun = sunlit(a), heat = Math.max(0, 1 - age / COOL) ** 1.5, out = Math.min(1, (LAST - age) / 12);
         w.bits.forEach((k, j) => {

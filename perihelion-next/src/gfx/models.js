@@ -47,6 +47,18 @@ const MODELS = {
     glb: new URL('../assets/megas.glb', import.meta.url).href,
     bake: new URL('../assets/megas-bake.webp', import.meta.url).href,
   },
+  mirrorShips: {
+    glb: new URL('../assets/mirror-ships.glb', import.meta.url).href,
+    bake: new URL('../assets/mirror-ships-bake.webp', import.meta.url).href,
+  },
+  deepShips: {
+    glb: new URL('../assets/deep-ships.glb', import.meta.url).href,
+    bake: new URL('../assets/deep-ships-bake.webp', import.meta.url).href,
+  },
+  vigilShips: {
+    glb: new URL('../assets/vigil-ships.glb', import.meta.url).href,
+    bake: new URL('../assets/vigil-ships-bake.webp', import.meta.url).href,
+  },
   borealShips: {
     glb: new URL('../assets/boreal-ships.glb', import.meta.url).href,
     bake: new URL('../assets/boreal-ships-bake.webp', import.meta.url).href,

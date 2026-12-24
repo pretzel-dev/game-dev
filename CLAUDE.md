@@ -364,8 +364,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   `old` (concord, boreal, holds). The owner found the old ones too close to The
   Expanse but **asked for them to be kept in case they go back**: `prefs.powers`
   picks the set, and the default is one word in `main.js`. New powers borrow the
-  old ones' ships and stations through `art` (`artOf`); never key art by
-  `game.factions` directly. `POWERS=old npm run check:matches` plays the originals.
+  old ones' stations, ship names and strikes through `art` (`artOf`), but have ships
+  of their own (below). `POWERS=old npm run check:matches` plays the originals.
 - Agents are a resource (December 2026, the owner asked for it): named people with
   `xp`, trained at an Agency, counted beside ships (`#spies`, `agentsHTML`). Free,
   returning and guarding ones are in `game.spies[owner]`; those on a job in
@@ -373,6 +373,15 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   caught or lost. Sensor arrays were useless to the owner, so they are strong now
   (`arrayReach`, `watchWorld`, `scan`): what an array sees is always true, so read a
   world through `reportOn`, which puts it before an agent's report.
+- The new powers have their own ships (December 2026; the owner approved the look of each).
+  Designs and shared parts are in `tools/blender/new_powers.py`, one function per class (`FLEETS`);
+  `mirror_ships.py`, `deep_ships.py` and `vigil_ships.py` build the game files (then `pack.mjs`), about
+  five minutes for all three at once. `new_powers.py -- union union_2` renders pictures (`_2` is escort, tender, freighter).
+  League: white hulls with gold mirrors. Union: bone wedges in dark yard frames, copper tanks, one teal frame,
+  the battleship is a dock with a corvette in it. Vigil: near-black armour in broken slabs over hidden aerials.
+  The owner turned down a Union bow scoop ("a big mouth"). Ships are drawn by `game.factions`, not `artOf`; stations,
+  names and the strike still go by `artOf`. Gold, copper and ice are part kinds 11 to 13, and `HULL_LOOK` in
+  `gfx/ships.js` sets each fleet's hull tone. Have new designs reviewed by a fresh pair of eyes before showing the owner.
 - Landmarks at the new powers' capitals (`gfx/capitals.js`, the owner asked for a
   grander home station): the Union's dockyard, the League's mirror field, the Vigil's
   listening tower. Scripts `union_station.py`, `mirror_field.py`, `listening_tower.py`

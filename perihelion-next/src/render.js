@@ -559,7 +559,13 @@ export function createView(canvas, plot, opts = {}) {
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
     else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40 * unit, 160 * unit);
-    if (watch && watch.gone) orbit.target.lerp(watch.gone.now || watch.gone.p, Math.min(1, realDt * 8));
+    if (watch && watch.gone) {
+      // With the wreck exactly, as with a live ship: easing after it would leave it off the screen at true scale.
+      dmg.where(watch.gone, game.time, bodyPos, tmp);
+      const o = watch.gone.look || (watch.gone.look = orbit.target.clone().sub(tmp));
+      o.multiplyScalar(Math.exp(-realDt * 6));
+      orbit.target.copy(tmp).add(o);
+    }
     const extent = orbit.maxDist * 0.35;
     const flat = Math.hypot(orbit.target.x, orbit.target.z);
     if (flat > extent) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
@@ -931,7 +937,7 @@ export function createView(canvas, plot, opts = {}) {
         const hull = 0.85 + ((s.id * 37) % 20) / 100 - (crippled(s) ? 0.2 : 0);
         const loss = known && s.st.hull ? THREE.MathUtils.clamp(1 - s.hull / s.st.hull, 0, 1) : 0, dead = s.out.reactor > 0 || s.derelict;
         // (The hulls carry their class size in the model; one made at its true size needs nothing more.)
-        const type = hullType(artOf(game.factions[s.owner]), s.cls, s.id), gU = shipR.geometries[type]?.userData;
+        const type = hullType(game.factions[s.owner], s.cls, s.id), gU = shipR.geometries[type]?.userData;
         const sc = shipLib.hullIndex ? SHIP_SCALE * (gU?.trueSize ? 1 : CLASS_SIZE[s.cls] || 1) : scale;
         shipR.add(type, p, h, [sc, sc, sc], c, hull, s.id, !!s.burn, (0.45 + 0.55 * Math.min(1, thrust / (s.st.accel || 0.1))) * (0.8 + Math.sin(t * 40 + s.id) * 0.05), glint, hullPx, sunlit(p), Math.max(0, loss - 0.08), !dead);
         dmg.ship(s, type, p, h, sc, c, hullPx, loss, realDt, now, s.at !== null ? bodyPos[s.at] : null);
@@ -1364,7 +1370,11 @@ export function createView(canvas, plot, opts = {}) {
     const s = game.ships.find((x) => x.id === watch.id);
     if (s && watch.view) { stepShip(game, s, now, dt, livePos(s, new THREE.Vector3())); return; }
     if (!s || s.owner !== me) {
-      if (!watch.gone && watch.t === 0) { orbit.ship = null; watch.gone = dmg.wrecks.find((w) => w.id === watch.id) || { p: orbit.target.clone() }; }
+      orbit.ship = null;
+      // (the wreck turns up a frame after the ship goes; one that leaves none is followed from where it was last seen)
+      const wreck = dmg.wrecks.find((w) => w.id === watch.id), r = dmg.get(watch.id);
+      if (wreck) watch.gone = wreck;
+      else if (!watch.gone) watch.gone = r ? { at: r.at, off: r.body, p: r.p.clone(), v: r.v.clone(), t0: r.t } : { at: null, off: null, p: orbit.target.clone(), v: new THREE.Vector3(), t0: now };
       watch.t += dt;
       if (watch.t > 4) { const n = watch.view ? null : fightOf(game, me, now); if (n !== null) watchFight(n); else watch = null; }
       return;
