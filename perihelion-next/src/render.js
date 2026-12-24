@@ -559,7 +559,13 @@ export function createView(canvas, plot, opts = {}) {
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
     else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40 * unit, 160 * unit);
-    if (watch && watch.gone) orbit.target.lerp(watch.gone.now || watch.gone.p, Math.min(1, realDt * 8));
+    if (watch && watch.gone) {
+      // With the wreck exactly, as with a live ship: easing after it would leave it off the screen at true scale.
+      dmg.where(watch.gone, game.time, bodyPos, tmp);
+      const o = watch.gone.look || (watch.gone.look = orbit.target.clone().sub(tmp));
+      o.multiplyScalar(Math.exp(-realDt * 6));
+      orbit.target.copy(tmp).add(o);
+    }
     const extent = orbit.maxDist * 0.35;
     const flat = Math.hypot(orbit.target.x, orbit.target.z);
     if (flat > extent) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
@@ -1364,7 +1370,11 @@ export function createView(canvas, plot, opts = {}) {
     const s = game.ships.find((x) => x.id === watch.id);
     if (s && watch.view) { stepShip(game, s, now, dt, livePos(s, new THREE.Vector3())); return; }
     if (!s || s.owner !== me) {
-      if (!watch.gone && watch.t === 0) { orbit.ship = null; watch.gone = dmg.wrecks.find((w) => w.id === watch.id) || { p: orbit.target.clone() }; }
+      orbit.ship = null;
+      // (the wreck turns up a frame after the ship goes; one that leaves none is followed from where it was last seen)
+      const wreck = dmg.wrecks.find((w) => w.id === watch.id), r = dmg.get(watch.id);
+      if (wreck) watch.gone = wreck;
+      else if (!watch.gone) watch.gone = r ? { at: r.at, off: r.body, p: r.p.clone(), v: r.v.clone(), t0: r.t } : { at: null, off: null, p: orbit.target.clone(), v: new THREE.Vector3(), t0: now };
       watch.t += dt;
       if (watch.t > 4) { const n = watch.view ? null : fightOf(game, me, now); if (n !== null) watchFight(n); else watch = null; }
       return;

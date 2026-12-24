@@ -1071,7 +1071,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         roughnessFactor = mix(roughnessFactor, 0.9, isK(8.0));
         roughnessFactor = mix(roughnessFactor, 0.22, isK(9.0));
         roughnessFactor = mix(roughnessFactor, 1.0, isK(10.0));
-        roughnessFactor = mix(roughnessFactor, 0.34, isK(11.0));
+        roughnessFactor = mix(roughnessFactor, 0.48, isK(11.0));
         roughnessFactor = mix(roughnessFactor, 0.42, isK(12.0));
         roughnessFactor = mix(roughnessFactor, 0.5, isK(13.0));
         #ifdef BAKED
@@ -1303,7 +1303,7 @@ const SHIP_MODELS = { concord: 'concordShips', boreal: 'borealShips', holds: 'ho
  * How a new power's hulls are coloured: `hull` multiplies its plating (bone for the Union, near black for the Vigil),
  * `rim` lifts the edges off a black sky, `glow` lights its paint. Carried on the shade map, so wreckage matches.
  */
-const HULL_LOOK = { mirror: { hull: [1, 1, 1], rim: 0, glow: 0 }, deep: { hull: [0.8, 0.775, 0.72], rim: 0, glow: 0 }, vigil: { hull: [0.62, 0.65, 0.72], rim: 1, glow: 1 } };
+const HULL_LOOK = { mirror: { hull: [1, 1, 1], rim: 0, glow: 0 }, deep: { hull: [0.8, 0.775, 0.72], rim: 0, glow: 0 }, vigil: { hull: [0.76, 0.79, 0.86], rim: 1, glow: 1 } };
 /** One per world with a surface map (same shader; only its ground texture differs). */
 const groundMats = new WeakMap();
 
