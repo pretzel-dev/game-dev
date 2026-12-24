@@ -1288,7 +1288,7 @@ export function singleHull(geo, uT, groundTex = null) {
     const c = new THREE.Color(color);
     paint.setXYZ(0, c.r, c.g, c.b); paint.needsUpdate = true;
     sun.setX(0, sunV); sun.needsUpdate = true;
-    lit.setX(0, on ? 1 : 0); lit.needsUpdate = true;
+    lit.setX(0, Number(on) || 0); lit.needsUpdate = true; // (a station nobody holds keeps half its lights)
   };
   // Linear RGB of the ground it stands on (for GROUND parts).
   m.userData.ground = (c) => { ground.setXYZ(0, c[0], c[1], c[2]); ground.needsUpdate = true; };

@@ -664,7 +664,7 @@ export function createView(canvas, plot, opts = {}) {
         v.body.rotation.z += realDt * (v.body.userData.spin ?? 0.5);
         const rotor = v.body.userData.rotor;
         if (rotor) rotor.rotation.z += realDt * rotor.userData.spin;
-        v.body.userData.set(colorOf(b.owner), sunlit(p), b.owner !== NEUTRAL);
+        v.body.userData.set(colorOf(b.owner), sunlit(p), b.owner !== NEUTRAL ? 1 : 0.5);
       } else if (b.kind === 'asteroid') { v.body.rotation.x += realDt * 0.3; v.body.rotation.y += realDt * 0.2; }
       else {
         v.body.rotation.y += realDt * 0.05;
