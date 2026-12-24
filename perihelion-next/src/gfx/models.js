@@ -31,6 +31,14 @@ const MODELS = {
     glb: new URL('../assets/union-station.glb', import.meta.url).href,
     bake: new URL('../assets/union-station-bake.webp', import.meta.url).href,
   },
+  mirrors: {
+    glb: new URL('../assets/mirror-field.glb', import.meta.url).href,
+    bake: new URL('../assets/mirror-field-bake.webp', import.meta.url).href,
+  },
+  tower: {
+    glb: new URL('../assets/listening-tower.glb', import.meta.url).href,
+    bake: new URL('../assets/listening-tower-bake.webp', import.meta.url).href,
+  },
   stations: {
     glb: new URL('../assets/stations.glb', import.meta.url).href,
     bake: new URL('../assets/stations-bake.webp', import.meta.url).href,
