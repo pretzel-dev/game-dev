@@ -666,7 +666,7 @@ export function createView(canvas, plot, opts = {}) {
       if (b.parent !== null) {
         const pp = bodyPos[b.parent];
         const span = b.r * ppuAt(tmp2.set(pp.x, pp.y, pp.z));
-        v.show = ui.selBody === b.id || ui.target === b.id || orbit.follow === b.id ? 1 : THREE.MathUtils.smoothstep(span, 16, 34);
+        v.show = (game.beacons && game.beacons.includes(b.id)) || ui.selBody === b.id || ui.target === b.id || orbit.follow === b.id ? 1 : THREE.MathUtils.smoothstep(span, 16, 34);
         v.lineHolder.visible = v.show > 0.05;
         v.line.material.uniforms.uOpacity.value = 0.55 * v.show;
       } else v.show = 1;
@@ -871,6 +871,12 @@ export function createView(canvas, plot, opts = {}) {
         ctx.globalAlpha = 1;
       }
       if (b.blockaded && b.owner === me) { ctx.strokeStyle = HOSTILE; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+      // A beacon: three short bars standing round the world, in its holder's colour, and its name for it.
+      if (game.beacons && game.beacons.includes(b.id)) {
+        ctx.strokeStyle = b.owner === NEUTRAL ? INK : c; ctx.lineWidth = 2; ctx.globalAlpha = 1;
+        for (let i = 0; i < 3; i++) { const an = -Math.PI / 2 + (i * Math.PI * 2) / 3; ctx.beginPath(); ctx.moveTo(v.sx + Math.cos(an) * (R + 6), v.sy + Math.sin(an) * (R + 6)); ctx.lineTo(v.sx + Math.cos(an) * (R + 14), v.sy + Math.sin(an) * (R + 14)); ctx.stroke(); }
+        label('BEACON', v.sx, v.sy - R - 20, b.owner === NEUTRAL ? INK : c, 0.9, 9);
+      }
       // A special world carries a small gold diamond; a world with one of your agents on it, a small eye.
       if (b.trait && !far) { ctx.fillStyle = AMBER; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(v.sx + R + 6, v.sy - 3); ctx.lineTo(v.sx + R + 9, v.sy); ctx.lineTo(v.sx + R + 6, v.sy + 3); ctx.lineTo(v.sx + R + 3, v.sy); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; }
       if (game.agents && game.agents.some((a) => a.owner === me && a.body === b.id)) { ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(v.sx - R - 7, v.sy, 4, 2.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = INK; ctx.fillRect(v.sx - R - 8, v.sy - 1, 2, 2); }

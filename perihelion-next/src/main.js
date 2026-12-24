@@ -536,6 +536,7 @@ function selStats() {
     else if (b.owner === me && (b.stun || 0) > game.time) out.push(stat('Income', 'stopped', 'bad'));
     if (b.mega && b.owner !== me) out.push(b.mega.done ? stat(S.megaName(game, b.owner, b.mega.key), b.mega.key === 'ark' ? `leaves in ${mmss(Math.ceil(b.mega.hold / 8) * 8)}` : 'done') : stat(S.megaName(game, b.owner, b.mega.key), `${Math.floor((1 - b.mega.left / b.mega.total) * 10) * 10}%`));
     if (b.owner === me && !b.home) out.push(stat('Waiting', Math.round(b.stock / 5) * 5));
+    if (S.isBeacon(game, b)) out.push(stat('Beacon', '+1/d'));
     if (bm) out.push(stat('Guns', S.batteryGuns(b)));
     if (b.owner !== me && b.home) out.push(stat('Ships needed', S.CAPITAL_SHIPS));
     if (b.trait) out.push(`<button class="st gold" data-a="trait" data-v="${b.trait}">${icon('star')}${TRAITS[b.trait].name}</button>`);
@@ -1016,6 +1017,7 @@ function drainEvents() {
       case 'research': if (e.owner === me) { notice(e.line, AMBER, S.techOption(e.key).name, null); sfx('research'); } break;
       case 'event': if (s) { notice(e.kind === 'derelict' ? 'star' : 'freight', AMBER, e.kind === 'derelict' ? `Derelict ${CLASSES[s.cls].name.toLowerCase()}` : 'Convoy', toShip); sfx('contact'); } break;
       case 'agentCaught': if (e.owner === me) { notice('agent', HOSTILE, `Agent caught at ${b.name}`, toBody); sfx('lost'); } else if (e.by === me) { notice('agent', mineC, `Caught an agent at ${b.name}`, toBody); sfx('repaired'); } break;
+      case 'score': notice('flag', e.owner === me ? mineC : ui.colors[e.owner], `${game.names[e.owner]} at ${e.n} of ${S.BEACON.win}`, null); break;
       case 'agentReady': if (e.owner === me) { notice('agent', mineC, `Agent ready at ${b.name}`, toBody); sfx('confirm'); } break;
       case 'agentIn': if (e.owner === me) { notice('agent', mineC, `Agent in place at ${b.name}`, toBody); sfx('confirm'); } break;
       case 'agentLost': if (e.owner === me) { notice('agent', HOSTILE, 'Courier lost', toBody); sfx('lost'); } break;
@@ -1112,6 +1114,7 @@ function refreshUI() {
   $('rate').textContent = rate(S.incomeBreakdown(game, me).total).replace('/d', '');
   const ark = game.bodies.find((x) => x.mega && x.mega.key === 'ark' && x.mega.done && x.owner >= 0);
   { const d = Math.floor(game.time / S.DAY); $('dateT').textContent = `Y${Math.floor(d / 365) + 1} · Day ${String((d % 365) + 1).padStart(3, '0')}`; }
+  { const el = $('scoreT'); el.hidden = !game.score; if (game.score) setHTML(el, game.score.map((n, i) => `<span style="color:${ui.colors[i]}">${Math.floor(n)}</span>`).join('') + `<i>/${S.BEACON.win}</i>`); }
   if (ark) $('dateT').textContent += ` · Ark ${mmss(Math.ceil(ark.mega.hold / 8) * 8)}`;
   {
     // A red dwarf's flares: when the next one comes, or how long this one lasts.
@@ -1268,7 +1271,7 @@ function systemRow() {
 function setupPanel(daily = false) {
   showPanel(`${head(daily ? 'Daily system' : 'New game')}${factionOpts(side())}`
     + `<p class="lbl">Rivals</p>${seg('rivals', [1, 2], prefs.rivals)}<p class="lbl">AI</p>${seg('level', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}`
-    + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}`)
+    + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}<p class="hint sysr">${WIN_TEXT[winBy()]}</p>`)
     + (daily ? '' : systemRow())
     + (saved.has() ? '<p class="hint">Replaces your saved game</p>' : '')
     + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Start</button>`);
@@ -1512,8 +1515,9 @@ function startMP() {
   room.seats.forEach((s, i) => { if (s.kind === 'human' && i > 0) room.sendTo(i, { t: 'start', seed, players, you: i, winBy: winBy(), system: g.system }); });
   start(g, { players, mode: 'host', me: 0 });
 }
-const WIN_BY = ['capital', 'conquest', 'ark'];
-const WIN_LABEL = { capital: 'Taking the capital', conquest: 'Taking every world', ark: 'The Ark' };
+const WIN_BY = ['capital', 'conquest', 'beacons', 'ark'];
+const WIN_LABEL = { capital: 'Capital', conquest: 'Every world', beacons: 'Beacons', ark: 'The Ark' };
+const WIN_TEXT = { capital: 'Take the enemy capital.', conquest: 'Take every enemy world.', beacons: 'Three worlds have beacons. Each gives a point a day to its holder. First to 300 wins.', ark: 'Build the Ark at your capital and hold it.' };
 const winBy = () => (WIN_BY.includes(prefs.winBy) ? prefs.winBy : prefs.conquest ? 'conquest' : 'capital');
 function closeRoom() { if (room) { try { room.close(); } catch { /* gone */ } room = null; } lobby = null; }
 

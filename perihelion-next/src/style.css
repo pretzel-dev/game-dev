@@ -71,6 +71,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #spies:not([hidden]) ~ #feed { top: calc(var(--safe-t) + 5.2rem); }
 #date { position: fixed; top: calc(var(--safe-t) + 3.35rem); right: 0.6rem; font-family: var(--mono); font-size: 0.7rem; color: var(--ink); letter-spacing: 0.04em; pointer-events: none; display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-transform: uppercase; }
 #date .dl { display: flex; justify-content: flex-end; gap: 0.9em; white-space: nowrap; }
+#scoreT[hidden] { display: none; }
+#scoreT i { font-style: normal; color: var(--dim); margin-left: -0.9em; }
 #flareT.near { color: var(--acc); }
 #date .day { height: 2px; background: var(--faint); position: relative; }
 #date .day i { position: absolute; inset: 0 auto 0 0; background: var(--dim); }
@@ -184,6 +186,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .segl .seg { flex: 1; }
 .segl .row { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
 .chip .new { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; background: var(--ink); }
+.seg button[data-a="system"] { flex: auto; }
 .seg button.on { color: #000; background: var(--picked); box-shadow: var(--picked-edge); }
 
 /* The bar under the panel: numbers, or what the picked button does. */

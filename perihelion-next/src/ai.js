@@ -5,7 +5,7 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  isBeacon, NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
   tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, unitOf, facOf, looksLike, plotted, shownDest, agentReport, readiness, suspicious, startSearch, foundAgent, arrestAgent, feedAgent, setEmbargo, warshipsOf, worldsOf,
 } from './sim.js';
@@ -336,7 +336,7 @@ function think(game, ai) {
       continue;
     }
     if (str < def * margin + 0.5) continue;
-    const worth = incomeOf(b) + (b.kind === 'planet' ? 1.2 : b.kind === 'station' ? 0.8 : 0.3) + (enemy ? 0.4 : 0) + (structure(b, 'yard') ? 1 : 0);
+    const worth = incomeOf(b) + (b.kind === 'planet' ? 1.2 : b.kind === 'station' ? 0.8 : 0.3) + (enemy ? 0.4 : 0) + (structure(b, 'yard') ? 1 : 0) + (isBeacon(game, b) ? 8 : 0);
     const v = worth / (1 + dist2(p, here) / (220 * U) + def * 0.6);
     if (v > bestV) { bestV = v; best = b; }
   }

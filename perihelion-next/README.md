@@ -14,9 +14,10 @@ timed events) are still there to lift back if testing asks for them.
   cold world beyond. Each orbit is roughly half as far out again as the last,
   and none is a perfect circle. Space is mostly empty: a hop to a moon takes
   about a minute, crossing the system many. Solo games have time speeds to 8x.
-- **Five kinds of system**, picked when you set up a match (Random picks yellow, red or young). Each
+- **Five kinds of system**, picked when you set up a match. *True scale* is the main map and the one
+  picked from the start; the daily match uses it too (Random picks yellow, red or young). Each
   has its own star and one rule:
-  - *Yellow star*: no special rule. The daily match, the tutorial and older
+  - *Yellow star*: no special rule. The tutorial and older
     saves always use it.
   - *Red dwarf*: worlds lie closer in, and the star flares every 45 to 75 days
     or so for 12 days. The time to the next one is beside the date, with an
@@ -126,7 +127,7 @@ timed events) are still there to lift back if testing asks for them.
 - **Economy.** A capital banks its income. Every other world sets its earnings
   aside until a freighter carries them home; freighters can be destroyed or
   boarded, and a hostile ship in orbit blockades the world (no income, no yard).
-  Nine structures, and what a world can take depends on what it is:
+  Ten structures, and what a world can take depends on what it is:
 
   | Structure | Where | Does |
   |---|---|---|
@@ -137,7 +138,8 @@ timed events) are still there to lift back if testing asks for them.
   | Habitat (2) | Rocky planets, stations | One more ship per level |
   | Laboratory (2) | Rocky planets, moons, stations | Research half as fast again per level |
   | Exchange (2) | Stations, capitals, garden worlds | Income paid straight in |
-  | Sensor array | Moons, stations, asteroids | The world sees much further |
+  | Sensor array (2) | Anywhere | Identifies burning drives over a very large area; watches one world per level |
+  | Agency (3) | Rocky planets, moons, stations | Trains agents; one more agent per level |
   | Fuel depot | Moons, stations, asteroids | Quick refuelling; rearms torpedoes |
 
   A capital has five slots, a planet three, a moon or station two, an asteroid one.
@@ -173,7 +175,9 @@ timed events) are still there to lift back if testing asks for them.
   world (a power that loses its capital moves it to its best world left), or
   the Ark: build it at your capital (15,000 credits, 60 days) and hold it for
   another 60 days until it leaves. Everyone sees the count; a captured Ark
-  starts its count again for the captor. Taking a capital still wins.
+  starts its count again for the captor. In *Beacons*, three worlds from the
+  inner system to the outer have a beacon. Each gives its holder a point a day,
+  and the first to 300 wins; the score is under the date. Taking a capital still wins.
 - **Fleet limit.** Four ships (five for the Holds), plus one for every habitat
   level you build, up to twelve. Pips under the credits show it.
 - **Research.** Five lines (drives, weapons, sensors, industry, intelligence)
@@ -202,8 +206,16 @@ timed events) are still there to lift back if testing asks for them.
   | Sensors | Ansible array | 8000 | See every ship in the system and where it is going |
   | Industry | Arcology spire | 8000 | Four more ships, above the usual limit |
   | Intelligence | Blackout | 8000 | Go dark when you choose: nobody sees your ships for 15 days. Recharges in 90 days |
-- **Agents** (Intelligence). An agent for a world that is not yours costs 200
-  credits and goes out on a *courier*, a quiet, quick, unarmed ship. Lose the
+- **Agents** are people, counted at the top like ships (tap the counter for the
+  list: who, where, doing what). An *Agency* trains one for 200 credits in 7 days
+  and each level is a place for one; Signals intercept gives another place, and the
+  Vigil starts with an agent and a place. Jobs, purchases and captures give
+  experience: a *Trained* or *Expert* agent gets ready faster and leaves fewer
+  traces. One called home, or whose world becomes yours, is free again after 5
+  days. One that is caught or shot down is gone. A free agent can *Guard* a world
+  of yours: enemy agents leave more traces there and are found without a search.
+  Spy rings also lets an agent *copy plans*: a share of your own research project.
+- **Sending an agent.** It goes out on a *courier*, a quiet, quick, unarmed ship. Lose the
   courier and you lose the agent. In place, it reports the ships there, the
   battery and what the yard is building. An independent world with your agent on
   it can be bought outright.
@@ -236,8 +248,12 @@ timed events) are still there to lift back if testing asks for them.
   (Signals intercept or an Ansible array).
 - **Drifting ships.** A ship with its drive out that meets a world skims past it.
 - **Rings round your world.** Picking one of your worlds shows how far it sees
-  a coasting ship (Sensors) and its battery's reach (Guns); picking a sensor
-  array to build shows the ring it would give.
+  a coasting ship (Sensors) and its battery's reach (Guns); a sensor
+  array adds its own, much larger ring, shown before you build it.
+- **Sensor arrays.** Every drive burning inside the ring is identified, and coasting
+  ships closer in. *Watch* on another power's world turns an array on it (3 days):
+  you see the ships, the battery and the yard as they are, even if your agent
+  there is being fed lies.
 - **Boarding.** Board is an order against any enemy warship: pull alongside
   and after 20 seconds there is a chance to take it (bigger and more seasoned
   boarders, a smaller or damaged target, raise it). A failed try costs the

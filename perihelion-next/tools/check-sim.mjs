@@ -347,6 +347,15 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   ok(paid > 20 && up > 5, 'and earns when others take it on');
   ok(!S.cantSendAgent(g, 2, h) && S.agentCap(g, 2) === 1 && g.spies[2].length === 1 && S.cantSendAgent(g, 0, g.homes[2]), 'the Vigil starts with an agent');
 }
+// Beacons: three worlds give a point a day each.
+{
+  for (const system of ['yellow', 'red', 'dust', 'vast', 'white']) for (let seed = 1; seed < 8; seed++) { const g = S.createGame({ seed, players: two, system, winBy: 'beacons' }); if (new Set(g.beacons).size !== 3 || !g.beacons.every((id) => g.bodies[id].owner === S.NEUTRAL)) ok(false, `${system} ${seed} has three free beacons`); }
+  const g = S.createGame({ seed: 5, players: two, empty: true, winBy: 'beacons' }), plain = S.createGame({ seed: 5, players: two, empty: true }); g.noEvents = true;
+  ok(!plain.beacons && JSON.stringify(plain.bodies) === JSON.stringify(g.bodies), 'beacons change nothing else');
+  g.bodies[g.beacons[0]].owner = 0; g.bodies[g.beacons[1]].owner = 0; g.bodies[g.beacons[2]].owner = 1; run(g, S.DAY * 10);
+  ok(Math.abs(g.score[0] - 20) < 0.5 && Math.abs(g.score[1] - 10) < 0.5 && S.snapshot(g, 1).score[0] === g.score[0], 'two score twice as fast as one');
+  g.score[1] = S.BEACON.win - 1; run(g, S.DAY * 2); ok(g.over && g.over.winner === 1 && g.over.how === 'beacons', 'the first to the full count wins');
+}
 // True scale.
 {
   const g = S.createGame({ seed: 300, players: two, system: 'vast' }); g.noEvents = true;

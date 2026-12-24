@@ -142,9 +142,9 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
   deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
-  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
+  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.6, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
 export const POWERS = { new: ['mirror', 'deep', 'vigil'], old: ['concord', 'boreal', 'holds'] };
 export const artOf = (key) => (FACTIONS[key] && FACTIONS[key].art) || key;
@@ -511,6 +511,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     if (key === 'fortress') b.bhp = batteryMax(b);
     if (key === 'hulk') b.structures.push({ type: 'yard', level: 1, left: 0 });
   }
+  if (winBy === 'beacons') { game.beacons = pickBeacons(game); game.score = players.map(() => 0); }
   prepare(game);
   return game;
 }
@@ -573,10 +574,12 @@ export function slotsOf(b) {
   return 1;
 }
 export const kindOf = (b) => (b.home ? 'home' : b.giant ? 'giant' : b.kind);
+/** What a power's capital earns against the standard: true scale has its own numbers (being far out costs less there). */
+const capitalRate = (game, o) => { const F = facOf(game, o); return (starOf(game).vast && F.vastIncome) || F.income || 1; };
 /** Credits per second a world makes (a capital banks it; the rest wait for a freighter). */
 export function incomeOf(b, game = null) {
   const o = b.owner, K = (k) => !!game && knows(game, o, k);
-  const base = b.home ? RULES.homeIncome * (o >= 0 && game ? FACTIONS[game.factions[o]].income || 1 : 1) * (K('wareco') ? 2 : 1) : RULES.income[b.giant ? 'giant' : b.kind] + (b.trait === 'garden' ? 0.6 : 0);
+  const base = b.home ? RULES.homeIncome * (o >= 0 && game ? capitalRate(game, o) : 1) * (K('wareco') ? 2 : 1) : RULES.income[b.giant ? 'giant' : b.kind] + (b.trait === 'garden' ? 0.6 : 0);
   return base + levelOf(b, 'mine') * RULES.structures.mine.income * (b.trait === 'seam' ? 2 : 1) * (K('deepmine') ? 1.5 : 1)
     + levelOf(b, 'refinery') * RULES.structures.refinery.income * (b.trait === 'deut' ? 1.5 : 1) + levelOf(b, 'exchange') * RULES.structures.exchange.income;
 }
@@ -2133,6 +2136,25 @@ function combat(game, dt) {
 // ---- Worlds change hands ------------------------------------------------------------------
 
 export const yieldTime = (b) => RULES.yield[kindOf(b)] * (b.owner === NEUTRAL ? 0.5 : 1);
+/** Beacon games: three worlds spread from the inner system to the outer. Each gives whoever holds it a point a day; first to `BEACON.win` wins. */
+export const BEACON = { count: 3, win: 300 };
+function pickBeacons(game) {
+  const far = (b) => (b.parent === null ? b : game.bodies[b.parent]).r;
+  const free = game.bodies.filter((b) => b.owner === NEUTRAL && b.kind === 'planet').sort((x, y) => far(x) - far(y) || x.id - y.id);
+  const list = free.length >= BEACON.count ? free : game.bodies.filter((b) => b.owner === NEUTRAL).sort((x, y) => far(x) - far(y) || x.id - y.id);
+  return Array.from({ length: BEACON.count }, (_, i) => list[Math.round((i * (list.length - 1)) / (BEACON.count - 1))].id);
+}
+export const isBeacon = (game, b) => !!game.beacons && game.beacons.includes(b.id);
+function stepBeacons(game, dt) {
+  if (!game.beacons || game.over) return;
+  for (const id of game.beacons) {
+    const o = game.bodies[id].owner;
+    if (o < 0 || !game.alive[o] || game.over) continue;
+    const was = game.score[o]; game.score[o] += dt / DAY;
+    if (game.score[o] >= BEACON.win) { game.over = { winner: o, t: game.time, how: 'beacons' }; note(game, { type: 'won', owner: o }); }
+    else if (Math.floor(was / 100) < Math.floor(game.score[o] / 100)) note(game, { type: 'score', owner: o, n: Math.floor(game.score[o] / 100) * 100 });
+  }
+}
 function eliminate(game, owner, by) {
   if (!game.alive[owner]) return;
   game.alive[owner] = false;
@@ -2408,6 +2430,7 @@ function tick(game) {
   if (game.k % 2 === 0) detect(game);
   combat(game, DT);
   stepWorlds(game, DT);
+  stepBeacons(game, DT);
   stepResearch(game, DT);
   stepMegas(game, DT);
   for (const s of game.ships) if (s.pending && game.time >= (s.ready || 0)) { const p = s.pending; s.pending = null; if (s.at !== null) giveOrder(game, s, p.o, p.g); }
@@ -2577,7 +2600,7 @@ function stepEvents(game) {
 export function snapshot(game, owner) {
   const r2 = (v) => Math.round(v * 100) / 100;
   return {
-    time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, spies: game.spies[owner], alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
+    time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, score: game.score, spies: game.spies[owner], alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
     bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
     ships: game.ships.filter((s) => s.seen[owner]).map((s) => {
       const mine = s.owner === owner, id2 = s.seen[owner] === 2, q = plotted(s, owner, game.time), old = s.fix && s.fix[owner] ? Math.round(game.time - s.fix[owner].t) : 0;
@@ -2594,7 +2617,7 @@ export function snapshot(game, owner) {
 /** Guest side: fold a snapshot into the local game, keeping body objects in place. */
 export function applySnapshot(game, snap, owner) {
   game.time = snap.time; game.over = snap.over; game.credits[owner] = snap.credits; game.tech[owner] = snap.tech;
-  if (snap.flare) game.flare = snap.flare; game.megaDone = snap.megaDone || {}; game.strikes = snap.strikes || []; if (snap.blackout) game.blackout = snap.blackout; if (snap.strikeReady) game.strikeReady = snap.strikeReady; game.agents = snap.agents || []; game.embargo = snap.embargo; game.isGuest = true; if (snap.spies) game.spies[owner] = snap.spies; if (snap.series) game.series = snap.series; game.alive = snap.alive; game.stats = snap.stats;
+  if (snap.flare) game.flare = snap.flare; game.megaDone = snap.megaDone || {}; game.strikes = snap.strikes || []; if (snap.blackout) game.blackout = snap.blackout; if (snap.strikeReady) game.strikeReady = snap.strikeReady; game.agents = snap.agents || []; game.embargo = snap.embargo; game.isGuest = true; game.score = snap.score; if (snap.spies) game.spies[owner] = snap.spies; if (snap.series) game.series = snap.series; game.alive = snap.alive; game.stats = snap.stats;
   snap.bodies.forEach((sb, i) => Object.assign(game.bodies[i], sb));
   for (const b of game.bodies) if (b.home && b.owner >= 0) game.homes[b.owner] = b; // a capital can move (conquest)
   const old = new Map(game.ships.map((s) => [s.id, s]));
