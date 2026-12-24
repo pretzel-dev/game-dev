@@ -182,8 +182,10 @@ def ports(H, z0, z1, dy, g, sides=(-1, 1)):
         n = rnd.choice((2, 3, 5)); up = rnd.choice((0, 0, 0.012))
         for sx in sides:
             for i in range(n):
-                if z + i * 0.0095 < z1:
-                    H.flank(z + i * 0.0095, sx, (0.003, 0.003, 0.0045), WINDOW, 1, 0.0, False, dy + up, g)
+                q = z + i * 0.0095
+                w, h, _, c = H.at(q); flat = max(0.0, (h - c * min(w, h)) / 2 - 0.003)  # keep them on the flank where it is thin
+                if q < z1:
+                    H.flank(q, sx, (0.003, 0.003, 0.0045), WINDOW, 1, 0.0, False, max(-flat, min(flat, dy + up)), g)
         z += n * 0.0095 + rnd.uniform(0.03, 0.09)
 
 
@@ -525,7 +527,7 @@ def vigil(L):
 # ---- The picture ---------------------------------------------------------------------
 PAINTS = {'league': (0.95, 0.62, 0.12), 'union': (0.03, 0.5, 0.42), 'vigil': (0.42, 0.28, 0.85)}
 FNS = {'league': league, 'union': union, 'vigil': vigil}
-LAYS = {'union': ((1.85, V((0, 0, 0)), 0.0, 0.0), (0.72, V((0.72, -0.4, 0.86)), 0.05, -0.4), (0.4, V((0.8, -0.3, 0.17)), 0.08, -0.15))}  # another arrangement of ships for a picture: ((length, place, yaw, roll), ...)
+LAYS = {'union': ((1.85, V((0, 0, 0)), 0.0, 0.0), (0.72, V((0.72, -0.4, 0.86)), 0.05, -0.4), (0.4, V((0.98, -0.3, 0.17)), 0.08, -0.15))}  # another arrangement of ships for a picture: ((length, place, yaw, roll), ...)
 
 
 def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1500)) * 5 // 8, samples=int(os.environ.get("PS", 48))):
@@ -589,7 +591,7 @@ def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1
     sc.world.node_tree.nodes['Background'].inputs[0].default_value = (0.0015, 0.0017, 0.0025, 1)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.lens = 62
-    tgt = V((0.3, -0.13, 1.05)); cam.location = tgt + V((3.4, 0.85, 1.8))
+    tgt = V((0.3, -0.13, 1.05)); cam.location = tgt + V((3.4, 0.85, 1.8)) * (1.09 if key == 'union' else 1)
     d = (tgt - cam.location).normalized(); right = d.cross(V((0, 1, 0))).normalized(); up = right.cross(d)
     cam.matrix_world = T(cam.location) @ Matrix((right, up, -d)).transposed().to_4x4()
     sc.collection.objects.link(cam); sc.camera = cam
