@@ -202,6 +202,51 @@ export function createSun(radius, quality) {
   return { group, update, setLook, setFlare, tint: surface.material.uniforms.uTint.value };
 }
 
+/**
+ * True scale: the star is its real size, a few pixels wide at most, so its glare is what makes it the sun. This is light
+ * scattered in the eye, sized against the screen and not the star: a hard white point, a wide falloff and faint rays,
+ * weaker the further out you are. `vis` is how much of the star is in view, so it goes out behind a world.
+ */
+export function createGlare() {
+  const u = { uSize: { value: new THREE.Vector2() }, uA: { value: 0 }, uPoint: { value: 0.01 }, uTint: { value: new THREE.Color(1, 0.89, 0.74) } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: u,
+    vertexShader: /* glsl */ `uniform vec2 uSize; varying vec2 vQ;
+      void main() {
+        vQ = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        gl_Position.xy += position.xy * uSize * gl_Position.w;
+        gl_Position.z = 0.0;
+      }`,
+    fragmentShader: /* glsl */ `uniform float uA, uPoint; uniform vec3 uTint; varying vec2 vQ;
+      void main() {
+        float r = length(vQ), a = atan(vQ.y, vQ.x);
+        if (r > 1.0) discard;
+        float edge = pow(1.0 - r, 1.6);
+        float core = exp(-pow(r / uPoint, 2.0)) * 9.0;
+        float halo = 0.042 / (r + 0.022);
+        float rays = pow(0.5 + 0.5 * cos(a * 6.0 + 0.5), 10.0) * 0.007 / (r + 0.06) + pow(0.5 + 0.5 * cos(a * 14.0 + 2.0), 4.0) * 0.004 / (r + 0.08);
+        vec3 c = vec3(1.0) * core + mix(uTint, vec3(1.0), exp(-r * 14.0)) * (halo + rays) * edge;
+        gl_FragColor = vec4(c * uA, 1.0);
+      }`,
+    blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false,
+  }));
+  mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
+  return {
+    mesh,
+    /** d: how far the camera is from the star, au: a living world's orbit, discPx: the star's radius on screen. */
+    update(d, au, discPx, vis, w, h) {
+      // (close enough to see the star itself, the glare gives way to it)
+      const near = 1 - THREE.MathUtils.smoothstep(discPx, h * 0.03, h * 0.12);
+      u.uA.value = vis * near;
+      mesh.visible = u.uA.value > 0.002;
+      const s = THREE.MathUtils.clamp(0.62 * Math.pow(au / d, 0.42), 0.16, 1.1);
+      u.uSize.value.set((s * h) / w, s);
+      u.uPoint.value = Math.max(2.2, discPx * 1.15) / (s * h * 0.5);
+    },
+  };
+}
+
 export function makeGlowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;

@@ -350,6 +350,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   and particles are placed from an origin near the camera (`shipR.begin(.., o)`,
   `fx.centre`) and every shader must use `modelViewMatrix * position`, never
   `viewMatrix * modelMatrix`. Shadow lookups are in view space (`vShW`).
+  The star is its real size there (`starR`, about half a degree wide from home):
+  the owner found it a tiny dot, so its glare (`createGlare` in `gfx/sun.js`) is
+  sized to the screen and weakens with distance. Never enlarge the star itself.
 - Powers come in two sets (`POWERS` in `sim.js`): `new` (mirror, deep, vigil) and
   `old` (concord, boreal, holds). The owner found the old ones too close to The
   Expanse but **asked for them to be kept in case they go back**: `prefs.powers`
