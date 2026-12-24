@@ -16,6 +16,7 @@ BAKE_PX = 2048
 OUT_PX = 1024
 
 HULL, DARK, PAINT, WINDOW, NAV_R, NAV_G, STROBE, THROAT, RAD, SOLAR = range(10)
+GOLD, COPPER, ICE = 11, 12, 13  # mirror gold, copper pipes and tanks, pale aerials (10 is worked ground, in the game)
 TAU = math.pi * 2
 D = math.radians
 rnd = random.Random(11)
@@ -23,6 +24,7 @@ rnd = random.Random(11)
 
 class K:
     """What the parts being made right now belong to."""
+    origin = Matrix()
     base = Matrix()   # where this model sits in the file (models are spaced apart for baking)
     part = 0          # its index in the file
     lod = 0.0         # > 0: the far-off version; parts smaller than this radius are left out
@@ -36,8 +38,14 @@ class K:
 
 def begin(part, offset=(0, 0, 0), lod=0.0, seed=11):
     K.part, K.base, K.lod = part, Matrix.Translation(Vector(offset)), lod
+    K.origin = K.base.copy()
     K.engines, K.jets = [], []
     rnd.seed(seed)
+
+
+def _own(p):
+    """A point in the model's own frame, where a script has moved or turned K.base for part of a ship."""
+    return K.origin.inverted() @ K.base @ Vector(p)
 
 
 def _keep(pts, kind):
@@ -357,7 +365,8 @@ def patchrad(root, out, length, reach, segs=3, missing=-1, t=0.003):
 def rcs(p, out):
     """An attitude-jet cluster: a block with nozzles out to the side, fore and aft."""
     p, out = Vector(p), Vector(out).normalized()
-    K.jets.append((p.z, math.hypot(p.x, p.y) + 0.006))
+    o = _own(p)
+    K.jets.append((o.z, math.hypot(o.x, o.y) + 0.006))
     box((0.012, 0.012, 0.015), Matrix.Translation(p), DARK, 0.85, 0.001)
     for o in (out * 0.008, Vector((0, 0, 0.0095)), Vector((0, 0, -0.0095))):
         box((0.0045, 0.0045, 0.0045), Matrix.Translation(p + o), DARK, 0.5, 0.0, False)
@@ -536,14 +545,16 @@ def cowl(x, y, z, R, L, tint=0.82, seg=18, kind=HULL):
     lathe([(zr, R * 1.08), (zr + L * 0.05, R * 1.13), (z + L * 0.35, R * 1.06), (z + L * 0.8, R * 0.62), (z + L * 0.8, R * 0.5), (z + L * 0.2, R * 0.92), (zr, R * 0.99), (zr, R * 1.08)], M, seg, kind, tint, 0.0, True)
     band(z + L * 0.3, z + L * 0.34, R * 1.062, DARK, 0.8, M, seg, 0.0015)
     noz = bell(z, R * 0.86, L * 0.62, seg, 0.42, 1.6, 0.7, (x, y))
-    K.engines.append((x, y, noz, R * 0.86))
+    o = _own((x, y, noz))
+    K.engines.append((o.x, o.y, o.z, R * 0.86))
     return noz
 
 
 def torch(x, y, z, R, L=None, seg=18):
     """A bare drive bell that the game gives a torch of its own. Returns where the torch starts."""
     noz = bell(z, R, L or R * 2.2, seg, 0.42, 1.6, 0.7, (x, y))
-    K.engines.append((x, y, noz, R))
+    o = _own((x, y, noz))
+    K.engines.append((o.x, o.y, o.z, R))
     return noz
 
 

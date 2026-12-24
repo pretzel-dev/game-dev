@@ -931,7 +931,7 @@ export function createView(canvas, plot, opts = {}) {
         const hull = 0.85 + ((s.id * 37) % 20) / 100 - (crippled(s) ? 0.2 : 0);
         const loss = known && s.st.hull ? THREE.MathUtils.clamp(1 - s.hull / s.st.hull, 0, 1) : 0, dead = s.out.reactor > 0 || s.derelict;
         // (The hulls carry their class size in the model; one made at its true size needs nothing more.)
-        const type = hullType(artOf(game.factions[s.owner]), s.cls, s.id), gU = shipR.geometries[type]?.userData;
+        const type = hullType(game.factions[s.owner], s.cls, s.id), gU = shipR.geometries[type]?.userData;
         const sc = shipLib.hullIndex ? SHIP_SCALE * (gU?.trueSize ? 1 : CLASS_SIZE[s.cls] || 1) : scale;
         shipR.add(type, p, h, [sc, sc, sc], c, hull, s.id, !!s.burn, (0.45 + 0.55 * Math.min(1, thrust / (s.st.accel || 0.1))) * (0.8 + Math.sin(t * 40 + s.id) * 0.05), glint, hullPx, sunlit(p), Math.max(0, loss - 0.08), !dead);
         dmg.ship(s, type, p, h, sc, c, hullPx, loss, realDt, now, s.at !== null ? bodyPos[s.at] : null);

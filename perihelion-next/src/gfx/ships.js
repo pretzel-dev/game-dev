@@ -333,7 +333,9 @@ export function kit(seed) {
 }
 
 /** The hull roster: index = faction * 6 + class. */
-export const HULL_FACTIONS = ['concord', 'boreal', 'holds'];
+export const HULL_FACTIONS = ['concord', 'boreal', 'holds', 'mirror', 'deep', 'vigil'];
+/** Whose kit-built hulls stand in for the new powers' ships until their file loads. */
+const STAND_IN = { mirror: 'concord', deep: 'holds', vigil: 'boreal' };
 export const HULL_CLASSES = ['corvette', 'frigate', 'escort', 'battleship', 'tender', 'freighter'];
 /** Index into `shipGeometries()` (unknown faction: the first; unknown class: frigate). */
 export const hullIndex = (faction, cls) => {
@@ -842,6 +844,12 @@ export function shipGeometries() {
     return g;
   };
   const ships = [...concordHulls(fin), ...borealHulls(fin), ...holdsHulls(fin)];
+  for (const f of HULL_FACTIONS) {
+    if (!STAND_IN[f]) continue;
+    const at = HULL_FACTIONS.indexOf(STAND_IN[f]) * HULL_CLASSES.length;
+    // (its own notes, so a model swapped in for one power leaves the other's alone)
+    for (const g of ships.slice(at, at + HULL_CLASSES.length)) { const c = g.clone(); c.userData = { ...g.userData }; ships.push(c); }
+  }
 
   // Probes: equipment first; no crew, so no windows or decks.
   // Survey: an imager with a sunshade, a dish, a magnetometer on a long
@@ -923,8 +931,11 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
   // A piece of a broken ship: cut across the hull (`iGround`: from, to along its length, and how hot the cut still is).
   if (wreck) { mat.defines = { ...mat.defines, WRECK: '' }; mat.side = THREE.DoubleSide; }
   mat.userData.bake = bakeTex;
+  const look = bakeTex?.userData.look;
+  if (look) mat.defines = { ...mat.defines, LOOK: '' };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tBake = { value: bakeTex };
+    if (look) { sh.uniforms.uHullC = { value: new THREE.Color(...look.hull) }; sh.uniforms.uLook = { value: new THREE.Vector2(look.rim, look.glow) }; }
     sh.uniforms.uT = uT;
     sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill; sh.uniforms.uShine = shine.at; sh.uniforms.uShineC = shine.color;
     sh.uniforms.tGround = { value: groundTex || white };
@@ -960,6 +971,9 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         #ifdef BAKED
         uniform sampler2D tBake;
         #endif
+        #ifdef LOOK
+        uniform vec3 uHullC; uniform vec2 uLook;
+        #endif
         ${SHADOW_GLSL}
         float isK(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -981,7 +995,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         }
         #endif
         // Radiators and solar cells aren't armour plate: no plating pattern.
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, isK(8.0) + isK(9.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, isK(8.0) + isK(9.0) + isK(11.0) + isK(12.0) + isK(13.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), isK(10.0));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dark = isK(1.0) + isK(7.0);
@@ -989,6 +1003,13 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         float rad = isK(8.0); // radiator panels: pale ceramic
         float sol = isK(9.0); // solar cells: deep blue
         vec3 base = mix(mix(mix(vec3(vHull), vec3(0.26, 0.27, 0.3), dark), vec3(0.9, 0.88, 0.84), rad), vec3(0.06, 0.09, 0.2), sol) * vTint;
+        #ifdef LOOK
+        base = mix(base, base * uHullC, isK(0.0));
+        // Mirror gold, copper, and the pale skin of aerials and cold tanks.
+        base = mix(base, vec3(0.92, 0.66, 0.3) * vTint, isK(11.0));
+        base = mix(base, vec3(0.62, 0.29, 0.13) * vTint, isK(12.0));
+        base = mix(base, vec3(0.6, 0.68, 0.76) * vTint, isK(13.0));
+        #endif
         // Close up, radiators show their coolant ribs (across the panel) and
         // solar arrays their cell grid and bus bars; both fade out far off.
         float fine = smoothstep(40.0, 140.0, vPx);
@@ -1050,6 +1071,9 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         roughnessFactor = mix(roughnessFactor, 0.9, isK(8.0));
         roughnessFactor = mix(roughnessFactor, 0.22, isK(9.0));
         roughnessFactor = mix(roughnessFactor, 1.0, isK(10.0));
+        roughnessFactor = mix(roughnessFactor, 0.34, isK(11.0));
+        roughnessFactor = mix(roughnessFactor, 0.42, isK(12.0));
+        roughnessFactor = mix(roughnessFactor, 0.5, isK(13.0));
         #ifdef BAKED
         roughnessFactor = clamp(roughnessFactor + (0.55 - bk.g) * 0.3, 0.2, 1.0);
         #endif`)
@@ -1057,7 +1081,10 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         metalnessFactor = mix(metalnessFactor, 0.7, isK(1.0));
         metalnessFactor = mix(metalnessFactor, 0.05, isK(8.0));
         metalnessFactor = mix(metalnessFactor, 0.5, isK(9.0));
-        metalnessFactor = mix(metalnessFactor, 0.0, isK(10.0));`)
+        metalnessFactor = mix(metalnessFactor, 0.0, isK(10.0));
+        metalnessFactor = mix(metalnessFactor, 0.6, isK(11.0));
+        metalnessFactor = mix(metalnessFactor, 0.5, isK(12.0));
+        metalnessFactor = mix(metalnessFactor, 0.1, isK(13.0));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           // Soft pulses, not on/off: a light switching on in one frame reads as a flash.
@@ -1075,6 +1102,9 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           totalEmissiveRadiance += isK(6.0) * vec3(2.2) * flash * vLit * near;
           totalEmissiveRadiance += isK(7.0) * vec3(0.6, 0.9, 1.6) * vLit * near;
           totalEmissiveRadiance += paint * vPaint * 0.05;
+          #ifdef LOOK
+          totalEmissiveRadiance += paint * vPaint * uLook.y * 0.9 * vLit * near;
+          #endif
           float flick = 0.85 + 0.15 * snoise(vec3(vLocal.xy * 6.0, uT * 0.8 + vSeed * 9.0));
           totalEmissiveRadiance += (vec3(1.0, 0.24, 0.035) * gHot * 3.0 + vec3(1.0, 0.7, 0.35) * pow(gHot, 4.0) * 3.0) * flick;
           #ifdef WRECK
@@ -1093,6 +1123,10 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.1 + rim * 0.42) * uFill;
+          #ifdef LOOK
+          // A dark hull keeps a thin cold edge, or it is lost against the sky.
+          reflectedLight.indirectDiffuse += vec3(0.05, 0.06, 0.085) * (0.12 + rim) * uLook.x * uFill;
+          #endif
         }
         {
           // Close to, the sun is as hard as it is in orbit: a pale hull in it is nearly white.
@@ -1264,7 +1298,12 @@ export function swapHull(mesh, g, mat) {
   old.dispose();
 }
 /** Factions whose hulls are Blender models (`tools/blender/<name>_ships.py`): the kit-built ones stand in until the file loads. */
-const SHIP_MODELS = { concord: 'concordShips', boreal: 'borealShips', holds: 'holdsShips' };
+const SHIP_MODELS = { concord: 'concordShips', boreal: 'borealShips', holds: 'holdsShips', mirror: 'mirrorShips', deep: 'deepShips', vigil: 'vigilShips' };
+/**
+ * How a new power's hulls are coloured: `hull` multiplies its plating (bone for the Union, near black for the Vigil),
+ * `rim` lifts the edges off a black sky, `glow` lights its paint. Carried on the shade map, so wreckage matches.
+ */
+const HULL_LOOK = { mirror: { hull: [1, 1, 1], rim: 0, glow: 0 }, deep: { hull: [0.8, 0.775, 0.72], rim: 0, glow: 0 }, vigil: { hull: [0.62, 0.65, 0.72], rim: 1, glow: 1 } };
 /** One per world with a surface map (same shader; only its ground texture differs). */
 const groundMats = new WeakMap();
 
@@ -1323,6 +1362,7 @@ export function createShipRenderer(scene, max) {
   // A faction's models are fetched the first time one of its ships is drawn.
   const asked = new Set();
   const fetchModels = (faction) => whenModel(SHIP_MODELS[faction], (m) => {
+    m.bake.userData.look = HULL_LOOK[faction];
     const n = HULL_CLASSES.length, f = HULL_FACTIONS.indexOf(faction), bm = bakedHullMaterial(uT, m.bake);
     const X = m.extras, own = !!X.true_size;
     let eo = 0;
