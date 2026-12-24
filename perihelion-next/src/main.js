@@ -1514,7 +1514,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (gesture.kind === 'pan') view.pan(dx, dy);
     if (gesture.kind === 'turn') {
       if (gesture.pivot) view.rotateAround(gesture.pivot, -dx * 0.006, -dy * 0.006);
-      else { view.orbit.az -= dx * 0.006; view.orbit.pol -= dy * 0.006; }
+      else view.turn(-dx * 0.006, -dy * 0.006);
     }
     return;
   }
@@ -1537,7 +1537,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (gesture.kind === 'tap' && Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) > 10) gesture.kind = 'orbit';
   if (gesture.kind === 'orbit') {
     const k = 4 / window.innerHeight;
-    view.orbit.az -= dx * k; view.orbit.pol -= dy * k;
+    view.turn(-dx * k, -dy * k);
     view.orbit.vaz = -dx * k; view.orbit.vpol = -dy * k;
   }
 });

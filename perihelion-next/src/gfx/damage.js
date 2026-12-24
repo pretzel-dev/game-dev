@@ -32,7 +32,7 @@ export function createDamage(scene, fx, shipR) {
       let r = seen.get(s.id);
       if (!r) { r = { id: s.id, p: p.clone(), h: h.clone(), v: new THREE.Vector3(), acc: 0 }; seen.set(s.id, r); } else if (dt > 0) { r.v.subVectors(p, r.p).divideScalar(dt); if (r.v.length() > 60) r.v.set(0, 0, 0); }
       const span = shipR.span(type);
-      r.p.copy(p); r.h.copy(h); r.type = type; r.scale = scale; r.color = color; r.len = (span[1] - span[0]) * scale; r.at = s.at; r.t = now; r.body = body ? c.copy(p).sub(body).clone() : null;
+      r.p.copy(p); r.h.copy(h); r.type = type; r.scale = scale; r.color = color; r.len = (span[1] - span[0]) * scale; r.mid = ((span[0] + span[1]) / 2) * scale; r.at = s.at; r.t = now; r.body = body ? c.copy(p).sub(body).clone() : null;
       if (loss < 0.3 || px < 14 || dt <= 0) return;
       r.acc += dt * (10 + loss * 34);
       const holes = loss > 0.75 ? 3 : loss > 0.5 ? 2 : 1;
