@@ -11,6 +11,7 @@ import { createSun, createGlare } from './gfx/sun.js';
 import { createSystemLook } from './gfx/system.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
+import { unionStation } from './gfx/capitals.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
 import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
@@ -219,7 +220,8 @@ export function createView(canvas, plot, opts = {}) {
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
       let body, ring = null, atmo = null, look = null, alb = null;
-      if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
+      if (b.kind === 'station' && b.size > 1 && game.factions.includes('deep')) body = unionStation(b.size, shipR.uT); // (a giant's capital: only the Union's, in the new set)
+      else if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
       else if (b.kind === 'asteroid') body = asteroidMesh(b);
       else {
         look = lookOf(b);

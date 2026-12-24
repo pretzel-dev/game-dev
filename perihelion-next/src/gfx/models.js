@@ -27,6 +27,10 @@ const MODELS = {
     glb: new URL('../assets/concord-ships.glb', import.meta.url).href,
     bake: new URL('../assets/concord-ships-bake.webp', import.meta.url).href,
   },
+  union: {
+    glb: new URL('../assets/union-station.glb', import.meta.url).href,
+    bake: new URL('../assets/union-station-bake.webp', import.meta.url).href,
+  },
   stations: {
     glb: new URL('../assets/stations.glb', import.meta.url).href,
     bake: new URL('../assets/stations-bake.webp', import.meta.url).href,
