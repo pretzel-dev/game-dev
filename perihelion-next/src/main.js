@@ -680,7 +680,7 @@ function stripHTML() {
       const boost = b.trait ? TRAITS[b.trait].boost : null;
       for (const [si, x] of b.structures.entries()) {
         const S0 = RULES.structures[x.type], sv = `${x.type}.${si}`;
-        h += tile('struct', sv, L(icon(x.type), S0.name), x.scrap ? 'Removing' : '', `${ui.struct === sv ? 'on' : ''} ${boost === x.type ? 'boost' : ''} ${x.scrap ? 'no' : ''}`, `${S0.maxLevel > 1 ? `<span class="lv">${'I'.repeat(x.level)}</span>` : ''}${x.scrap ? `<span class="prog" style="width:${Math.round((1 - x.scrap / RULES.scrapTime) * 20) * 5}%"></span>` : x.left > 0 ? `<span class="prog" style="width:${Math.round((1 - x.left / x.total) * 20) * 5}%"></span>` : ''}`);
+        h += tile('struct', sv, L(icon(x.type), S0.name), x.scrap ? 'Removing' : '', `${ui.struct === sv ? 'on' : ''} ${boost === x.type ? 'boost' : ''} ${x.scrap ? 'no' : ''}`, `${S0.maxLevel > 1 ? `<span class="lv">${x.level > 3 ? 'IV' : 'I'.repeat(x.level)}</span>` : ''}${x.scrap ? `<span class="prog" style="width:${Math.round((1 - x.scrap / RULES.scrapTime) * 20) * 5}%"></span>` : x.left > 0 ? `<span class="prog" style="width:${Math.round((1 - x.left / x.total) * 20) * 5}%"></span>` : ''}`);
       }
       for (let i = b.structures.length; i < slots; i++) h += tile('slot', '', L(icon('add'), 'Build'), '', `empty ${ui.build ? 'on' : ''}`);
       h += '</div>';

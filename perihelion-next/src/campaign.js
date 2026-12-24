@@ -25,6 +25,8 @@ export const LADDERS = {
 };
 /** Extra ships each rival starts with, war by war: without them your veterans rush the capital in the last wars. */
 const FOES = [[], ['frigate'], ['frigate', 'escort'], ['frigate', 'frigate', 'escort'], ['battleship', 'frigate', 'frigate', 'escort']];
+/** Level of every capital's battery, war by war (yours too): the big fleets of the last wars would end them in minutes. */
+const GUNS = [2, 2, 3, 3, 4];
 export const foesOf = (c, o) => { const f = FOES[c.war]; return o.rivals.length > 1 ? f.slice(0, Math.ceil(f.length / 2)) : f; };
 /** How many ships the rivals start with, all told. */
 export const foeCount = (c, o) => o.rivals.reduce((n, f) => n + FACTIONS[f].start.slice(0, SYSTEMS[o.system].start).length + foesOf(c, o).length, 0);
@@ -96,7 +98,7 @@ export function warSetup(c) {
     seed: o.seed, system: o.system, winBy: o.winBy,
     players: [{ faction: c.faction, name: c.name }, ...o.rivals.map((f) => ({ faction: f, name: FACTIONS[f].short, ai: o.level }))],
     carry: {
-      owner: 0, foes: foesOf(c, o), ships: c.take.map((i) => c.roster[i]), credits: 300 * n('credits'), extra: n('ship'), agents: n('agent'),
+      owner: 0, guns: GUNS[c.war], foes: foesOf(c, o), ships: c.take.map((i) => c.roster[i]), credits: 300 * n('credits'), extra: n('ship'), agents: n('agent'),
       tech: c.prizes.filter((p) => p.kind === 'tech').map((p) => p.line),
     },
   };

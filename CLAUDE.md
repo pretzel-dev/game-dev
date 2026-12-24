@@ -443,6 +443,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   `createGame({ carry })`; without `carry` a match must stay exactly as it was (a check compares them). `game.campaign`
   ties a match to it and `save.js` has a slot of its own for it. Rivals start with more ships each war (`FOES`):
   without that the last wars were the easiest, since veterans rushed the capital in 12 minutes.
+  Every capital's battery is stronger in the later wars (`GUNS`, up to level 4): else those wars end in a rush at 12 minutes.
 - The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
   the view directly must call `endWatch()` first. Hull damage and wreckage are
   `gfx/damage.js` and the hull shader (damage rides in the instance colour's
