@@ -1175,6 +1175,8 @@ function tgo(dd, c, A, Ab, cap, brake) {
   return (vp - c0) / A + vp / Ab + Math.max(0, dd - da - db) / Math.max(vp, 0.05);
 }
 
+const HELD = 30; // true scale: this near an enemy warship the main drive is shut down
+const vel = (o) => [o.vx ?? o.x, o.vy ?? o.y, o.vz ?? o.z].map((n) => Math.round(n * 100) / 100); // what a shot, flash or blast is carried along with
 /** True scale: how much harder the main drive pushes here than near a planet (1 inside a well, or with an enemy warship close). */
 export function push(game, s, G) {
   const V = starOf(game).vast;
@@ -1223,6 +1225,7 @@ function guide(game, s, t, G, lookup) {
   A *= boost;
   const Ab = 0.7 * A;
   let cap = prof.cap * (o.profile === 'cruise' ? st.cruise || 1 : o.profile === 'dark' ? st.hush || 1 : 1) * (1 + 2.5 * (boost - 1)), brake = true, d0 = 0, skip = -2, tau = s.tau > 0 ? s.tau : 0;
+  let foe = false;
   let P, V, ff = null; // ff: the thrust of a ship being matched, added to our own so we keep up with it
   // Everything is flown relative to the target as it is now: both ship and target
   // fall round the sun together, so that frame is close to a quiet one.
@@ -1267,7 +1270,13 @@ function guide(game, s, t, G, lookup) {
     else { brake = false; offset(parkRadius(b) + 2, 1); if (cap === Infinity) cap = 1e9; } // a firing pass: skim it at speed
   } else if (o.type === 'attack') {
     const T = lookup(o.ship);
-    if (!T) { s.order = null; s.phase = 'coast'; return; }
+    if (!T) {
+      // True scale: it is gone, but others of its side are here. Turn to the nearest, rather than drift out of the fight.
+      const next = VS && s.seen && o.mode !== 'pass' && game.ships.reduce((a, q) => { if (q.dead || q.owner === s.owner || q.owner < 0 || !armed(q) || q.seen[s.owner] !== 2) return a; const m = Math.hypot(q.x - s.x, q.y - s.y, q.z - s.z); return m < a.m ? { m, q } : a; }, { m: HELD * 1.5, q: null }).q;
+      if (next) { s.order = { ...o, ship: next.id, mode: 'match', d0: 3 }; s.tau = 0; } else s.order = null;
+      s.phase = 'coast'; return;
+    }
+    foe = T.owner !== s.owner && T.owner >= 0 && armed(T); // (the main drive shuts down near it: brake in time)
     // Lost sight of it: hold course for a while in case it shows again.
     if (T.owner !== s.owner && !T.seen[s.owner]) { o.blind = (o.blind || 0) + 1; if (o.blind > 150) s.order = null; s.phase = 'coast'; return; }
     o.blind = 0;
@@ -1322,7 +1331,7 @@ function guide(game, s, t, G, lookup) {
   const c = rvx * ux + rvy * uy + rvz * uz; // speed along the line to the target
   if (swung) cap = Math.max(cap, c); // (keep what the star gave, until it is time to brake)
   // True scale: brake for what the drive will be able to do on the way in, not for what it can do here.
-  const way = !VS ? dd : o.type === 'orbit' || o.type === 'strike' ? reachOf(VS, dd, planetOf(game, game.bodies[o.body]).size * VS.well) : dd * Math.min(boost, push(game, P, G));
+  const way = !VS ? dd : foe ? Math.min(dd, HELD + 4) + Math.max(0, dd - HELD - 4) * Math.min(boost, push(game, P, G)) : o.type === 'orbit' || o.type === 'strike' ? reachOf(VS, dd, planetOf(game, game.bodies[o.body]).size * VS.well) : dd * Math.min(boost, push(game, P, G));
   const Al = lift > 1 ? Ab / Math.max(1, lift / beam(game, { owner: s.owner, x: P.x, y: P.y, z: P.z }, G)) : Ab; // (brake for the push there is where it is going)
   const sdes = brake && !climb ? Math.min(cap, VS ? Math.sqrt(1.4 * A0 * way) : Math.sqrt(2 * Al * dd)) : Math.min(cap, c + A * 4);
   const ex = ux * sdes - rvx, ey = uy * sdes - rvy, ez = uz * sdes - rvz;
@@ -1702,7 +1711,7 @@ function detect(game) {
   const all = Array.from({ length: game.players }, (_, o) => !!megaOf(game, o, 'ansible'));
   const dark = Array.from({ length: game.players }, (_, o) => blackedOut(game, o));
   // True scale: a warship with an enemy warship close by keeps its main drive shut down.
-  if (V) for (const s of game.ships) s.held = !s.st.civil && s.at === null && game.ships.some((T) => T.owner !== s.owner && T.owner >= 0 && armed(T) && s.seen[T.owner] > 0 && Math.abs(T.x - s.x) < 30 && Math.hypot(T.x - s.x, T.y - s.y, T.z - s.z) < 30);
+  if (V) for (const s of game.ships) s.held = !s.st.civil && s.at === null && game.ships.some((T) => T.owner !== s.owner && T.owner >= 0 && armed(T) && s.seen[T.owner] > 0 && Math.abs(T.x - s.x) < HELD && Math.hypot(T.x - s.x, T.y - s.y, T.z - s.z) < HELD);
   for (const s of game.ships) {
     const hot = s.lit > game.time || (s.burn && !(s.st.coldDark && s.order && s.order.profile === 'dark'));
     const lit = hot;
@@ -1772,12 +1781,23 @@ function freeHauler(game, s) {
 }
 /** During a flare a torpedo cannot follow a ship in open space, unless its owner has Hardened seekers. */
 export const unguided = (game, T, owner) => !!T && exposed(game, T) && !knows(game, owner, 'hardened');
+/** True scale: speeds here can be more than a torpedo can make up. Would one loosed now have the fuel, and the time, to hit? */
+function canReach(game, s, target) {
+  const T = target.ship != null ? shipById(game, target.ship) : game.bp[target.body], v = target.ship != null ? T && { x: T.vx, y: T.vy, z: T.vz } : game.bv[target.body];
+  if (!T) return false;
+  const rx = T.x - s.x, ry = T.y - s.y, rz = T.z - s.z, d = Math.hypot(rx, ry, rz) || 1e-6;
+  const wx = s.vx - v.x, wy = s.vy - v.y, wz = s.vz - v.z, c = (wx * rx + wy * ry + wz * rz) / d; // (closing speed)
+  const side = Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - c * c)), R = RULES.torp;
+  if (Math.hypot(side, Math.min(0, c)) > R.dv * 0.5) return false;
+  return c < 1 || side < (R.accel * d) / c / 2 + 0.3;
+}
 function launchTorps(game, s, target) {
   if (s.out.weapons > 0 || s.out.reactor > 0 || s.torps <= 0 || s.tcd > game.time) return false;
   const k = Math.min(s.st.tubes, s.torps);
   if (!k) return false;
   if (target.ship != null && unguided(game, shipById(game, target.ship), s.owner)) return false;
   const aim = target.ship != null ? shipById(game, target.ship) : null;
+  if (starOf(game).vast && !canReach(game, s, target)) return false; // (it waits, tubes loaded)
   const jam = !!aim && aim.st.jam; // jammed: some never find their lock
   s.flag = false; s.torps -= k; s.tcd = game.time + RULES.torp.reload * (s.st.reload || 1); s.lit = game.time + 4;
   for (let i = 0; i < k; i++) {
@@ -1816,7 +1836,7 @@ function stepTorps(game, dt) {
       const rel = Math.sqrt(w2);
       const dmg = R.dmg * clamp((rel / 3) ** 2, 0.25, 3.5); // a slow torpedo barely scratches; a fast one guts a ship
       const sh = shipById(game, m.from);
-      fx(game, { type: 'torpHit', x: tx, y: ty, z: tz, owner: m.owner, f: m.from, g: T ? T.id : undefined });
+      fx(game, { type: 'torpHit', x: tx, y: ty, z: tz, owner: m.owner, f: m.from, g: T ? T.id : undefined, v: vel({ x: tvx, y: tvy, z: tvz }) });
       if (T) { hurt(game, T, dmg, m.owner, sh && sh.owner === m.owner ? sh : null); if (sh && sh.owner === m.owner) gainXp(game, sh, 2.5); }
       else hitBattery(game, game.bodies[m.body], dmg, m.owner);
       continue;
@@ -1825,7 +1845,7 @@ function stepTorps(game, dt) {
     // Out of fuel and no longer closing (a miss, or one that never found its lock): it is finished. Before, these
     // coasted on for minutes, right across the system.
     const lost = T && unguided(game, T, m.owner); // (in a flare it flies straight on)
-    if (m.dv <= 0 || lost) { m.coast = (m.coast || 0) + dt; if ((closing <= 0 && m.coast > 3) || m.coast > 15) { m.dead = true; continue; } }
+    if (m.dv <= 0 || lost) { m.coast = (m.coast || 0) + dt; if ((closing <= 0 && m.coast > (starOf(game).vast ? 0.6 : 3)) || m.coast > 15) { m.dead = true; continue; } }
     m.burn = 0;
     if (m.dv > 0 && !lost) {
       const tau = clamp(d / Math.max(0.5, closing), 0.5, 40);
@@ -1853,7 +1873,7 @@ function stepTorps(game, dt) {
     for (const w of game.blockers) {
       if (w.id === m.body) continue;
       const p = game.bp[w.id];
-      if (Math.hypot(p.x - m.x, p.y - m.y, p.z - m.z) < w.size) { m.dead = true; fx(game, { type: 'torpHit', x: m.x, y: m.y, z: m.z, owner: m.owner }); break; }
+      if (Math.hypot(p.x - m.x, p.y - m.y, p.z - m.z) < w.size) { m.dead = true; fx(game, { type: 'torpHit', x: m.x, y: m.y, z: m.z, owner: m.owner, v: vel(game.bv[w.id]) }); break; }
     }
     if (Math.hypot(m.x, m.y, m.z) < starOf(game).r) m.dead = true;
   }
@@ -1863,7 +1883,7 @@ function hitBattery(game, b, dmg, by) {
   if (b.bhp <= 0) return;
   b.bhp = Math.max(0, b.bhp - dmg);
   b.bquiet = game.time + 20;
-  if (b.bhp <= 0) { fx(game, { type: 'boom', x: game.bp[b.id].x, y: game.bp[b.id].y, z: game.bp[b.id].z, vx: 0, vy: 0, vz: 0, size: 1.2, owner: b.owner }); note(game, { type: 'silenced', owner: b.owner, by, at: b.id }); }
+  if (b.bhp <= 0) { fx(game, { type: 'boom', x: game.bp[b.id].x, y: game.bp[b.id].y, z: game.bp[b.id].z, vx: 0, vy: 0, vz: 0, v: vel(game.bv[b.id]), size: 1.2, owner: b.owner }); note(game, { type: 'silenced', owner: b.owner, by, at: b.id }); }
 }
 const hostile = (a, b) => a !== b;
 /** Would this world's battery fire on that ship? Independents only defend themselves. */
@@ -1883,7 +1903,7 @@ function railShot(game, from, fromV, T, dmg, hitMul, range, owner, evade, fixed 
   if (T.evade && !crippled(T)) p *= 0.5;
   if (evade) p *= 0.7;
   const hit = game.rand() < clamp(p, 0.03, 0.95);
-  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner, f: shooter ? shooter.id : undefined, g: T.id, d: Math.round(dmg) });
+  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner, f: shooter ? shooter.id : undefined, g: T.id, d: Math.round(dmg), v: vel(T) });
   if (hit) hurt(game, T, dmg * (fixed || clamp(0.5 + (Math.max(0, -rate) / 1.6) ** 2, 0.5, 5)), owner, shooter, aim);
   return hit;
 }
@@ -1906,8 +1926,8 @@ function combat(game, dt) {
         const use = Math.min(guns, 2); guns -= use;
         if (game.rand() < 1 - Math.exp(-use * st.flak * (1.7 / (1 + rel / 6)) * (m.swarm ? 0.5 : 1) * dt)) {
           m.dead = true;
-          fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: s.x, fy: s.y, fz: s.z, owner: s.owner, f: s.id });
-        } else if (game.rand() < 0.5) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: m.x, ty: m.y, tz: m.z, owner: s.owner, f: s.id });
+          fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: s.x, fy: s.y, fz: s.z, owner: s.owner, f: s.id, v: vel(s) });
+        } else if (game.rand() < 0.5) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: m.x, ty: m.y, tz: m.z, owner: s.owner, f: s.id, v: vel(s) });
         s.lit = t + 2;
       }
       if (guns > 0 && s.fireFree && weaponsUp && !s.flag) {
@@ -1920,7 +1940,7 @@ function combat(game, dt) {
           T.lit = t + 3;
           T.hurtT = t;
           if (T.hull <= 0) { s.kills = (s.kills || 0) + 1; destroy(game, T, s.owner); }
-          if (game.rand() < 0.3) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: T.x, ty: T.y, tz: T.z, owner: s.owner, f: s.id, g: T.id });
+          if (game.rand() < 0.3) fx(game, { type: 'pdc', x: s.x, y: s.y, z: s.z, tx: T.x, ty: T.y, tz: T.z, owner: s.owner, f: s.id, g: T.id, v: vel(s) });
           s.lit = t + 2;
           break;
         }
@@ -1991,7 +2011,7 @@ function combat(game, dt) {
       if (Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z) > RULES.pdcRange + b.size) continue;
       guns -= 1;
       const rel = Math.hypot(m.vx - v.x, m.vy - v.y, m.vz - v.z);
-      if (game.rand() < 1 - Math.exp(-(1.7 / (1 + rel / 6)) * (m.swarm ? 0.5 : 1) * dt)) { m.dead = true; fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: p.x, fy: p.y, fz: p.z, owner: b.owner }); }
+      if (game.rand() < 1 - Math.exp(-(1.7 / (1 + rel / 6)) * (m.swarm ? 0.5 : 1) * dt)) { m.dead = true; fx(game, { type: 'pdcKill', x: m.x, y: m.y, z: m.z, fx: p.x, fy: p.y, fz: p.z, owner: b.owner, v: vel(game.bv[b.id]) }); }
     }
     b.bcd ||= [0, 0, 0, 0];
     let best = null, bestD = 1e9;
@@ -2410,7 +2430,7 @@ function stepMegas(game, dt) {
     if (game.time < k.t1) continue;
     k.gone = true;
     const b = game.bodies[k.to];
-    fx(game, { type: 'boom', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, size: 4, owner: k.owner });
+    fx(game, { type: 'boom', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, v: vel(game.bv[k.to]), size: 4, owner: k.owner });
     if (b.owner === k.owner || b.owner < 0) continue;
     // Everything but a bare yard is gone, and the world earns nothing for a while.
     b.structures = b.structures.some((x) => x.type === 'yard') ? [{ type: 'yard', level: 1, left: 0 }] : [];
@@ -2467,7 +2487,7 @@ export function snapshot(game, owner) {
         ...(mine ? { cargo: s.cargo, src: s.src, dv: r2(s.dv), torps: s.torps, stores: s.stores, order: s.order, ready: s.ready, pend: s.pending ? (s.pending.o.body ?? -1) : undefined, grp: s.grp, torpsFree: s.torpsFree, fireFree: s.fireFree, evade: s.evade, aim: s.aim, flag: s.flag, lie: s.lie, fake: s.fake, courier: s.courier, held: s.held, refit: s.refit || null, shape: s.shape, board: s.board, tau: s.tau } : {}),
       };
     }),
-    torps: game.torps.map((m) => ({ id: m.id, owner: m.owner, x: r2(m.x), y: r2(m.y), z: r2(m.z), vx: r2(m.vx), vy: r2(m.vy), vz: r2(m.vz), burn: m.burn })),
+    torps: game.torps.map((m) => ({ id: m.id, owner: m.owner, x: r2(m.x), y: r2(m.y), z: r2(m.z), vx: r2(m.vx), vy: r2(m.vy), vz: r2(m.vz), burn: m.burn, ship: m.ship, body: m.body })),
     events: game.events.filter((e) => e.t > game.time - 1.5), fx: game.fx.slice(),
   };
 }

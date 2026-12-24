@@ -353,6 +353,11 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   The star is its real size there (`starR`, about half a degree wide from home):
   the owner found it a tiny dot, so its glare (`createGlare` in `gfx/sun.js`) is
   sized to the screen and weakens with distance. Never enlarge the star itself.
+  Fights there: everything moves about 40 units a second, so a shot, flash, light
+  or wake must be placed where its ships are *this frame* and carried along with
+  them on the game's clock (`e.v` on the event, `fx.drift`, `fx.clock`), or it
+  looks as if it flies off (the owner saw this). Attackers brake for the drive
+  shutting down near an enemy (`HELD`), and torpedoes wait until they could reach (`canReach`).
 - Powers come in two sets (`POWERS` in `sim.js`): `new` (mirror, deep, vigil) and
   `old` (concord, boreal, holds). The owner found the old ones too close to The
   Expanse but **asked for them to be kept in case they go back**: `prefs.powers`
