@@ -99,9 +99,9 @@ export function createFx(scene, max = 4096) {
           float fine = snoise(n * 9.0 + o), a = 0.0;
           for (int k = 0; k < 2; k++) { n.z = k == 0 ? z : -z; a += pow(clamp(0.46 + 0.4 * snoise(n * 5.0 + o) + 0.38 * snoise(n * 16.0 - o), 0.0, 1.0), 3.2); }
           float core = exp(-r * r * 26.0) * pow(1.0 - vAge, 6.0) * 2.0;
-          float dens = a * skin * (1.0 - smoothstep(0.55 + 0.3 * fine, 1.0, r)) * pow(1.0 - vAge, 2.6);
+          float dens = a * skin * (1.0 - smoothstep(0.55 + 0.3 * fine, 1.0, r)) * pow(1.0 - vAge, 3.2);
           float temp = (1.0 - vAge) * (1.0 - vAge);
-          vec3 ramp = mix(vec3(0.34, 0.2, 0.14), vec3(1.0, 0.7, 0.42), smoothstep(0.02, 0.4, temp));
+          vec3 ramp = mix(vec3(0.2, 0.19, 0.2), vec3(1.0, 0.7, 0.42), smoothstep(0.02, 0.4, temp));
           ramp = mix(ramp, vec3(1.0, 0.95, 0.88), smoothstep(0.35, 0.8, temp));
           col = vCol * (ramp * dens * 0.75 + vec3(1.0, 0.94, 0.84) * core);
         } else if (vKind < 2.5) {
@@ -185,13 +185,13 @@ export function createFx(scene, max = 4096) {
     },
     /** Something blowing up at p, `scale` ~ 1 for a ship: a white flash, a shell of gas, and grit that flies on. */
     explosion(p, scale = 1) {
-      emit(FLASH, p, null, null, '#ffffff', 0.12, 0.25 * scale, 0.8 * scale, 0, 3);
+      emit(FLASH, p, null, null, '#ffffff', 0.1, 0.15 * scale, 0.5 * scale, 0, 3);
       emit(FLASH, p, null, null, '#ffdcb0', 0.4, 0.2 * scale, 0.4 * scale, 0.03, 0.9);
       emit(FIRE, p, null, null, '#ffffff', 0.8 + Math.random() * 0.3, 0.08 * scale, 1.25 * scale, 0, 0.8);
       emit(FIRE, d.copy(p).add(rnd().multiplyScalar(0.12 * scale)), rnd().multiplyScalar(0.25 * scale), null, '#ffe9cf', 0.5, 0.05 * scale, 0.6 * scale, 0.07, 0.8);
       // Most of the grit is fine and quick; a few pieces are slow, and glow longest.
-      for (let k = 0; k < 40; k++) { const q = Math.random(); emit(SPARK, p, rnd().multiplyScalar((0.5 + 4.2 * q * q) * scale), null, k % 5 ? '#ffb066' : '#fff0d8', 0.5 + Math.random() * 1.3 * (1.2 - q), (0.002 + 0.004 * (1 - q)) * scale, 0.0015 * scale, 0, 2.2); }
-      for (let k = 0; k < 7; k++) emit(FLASH, p, rnd().multiplyScalar((0.15 + Math.random() * 0.5) * scale), null, '#ffc49a', 1.4 + Math.random() * 1.8, 0.009 * scale, 0.005 * scale, 0.05, 2.4);
+      for (let k = 0; k < 40; k++) { const q = Math.random(); emit(SPARK, p, rnd().multiplyScalar((0.5 + 4.2 * q * q) * scale), null, k % 5 ? '#ffb066' : '#fff0d8', 0.5 + Math.random() * 1.3 * (1.2 - q), (0.0015 + 0.0025 * (1 - q)) * scale, 0.001 * scale, 0, 2.2); }
+      for (let k = 0; k < 7; k++) emit(FLASH, p, rnd().multiplyScalar((0.15 + Math.random() * 0.5) * scale), null, '#ffc49a', 1.4 + Math.random() * 1.8, 0.006 * scale, 0.003 * scale, 0.05, 2.4);
     },
     /** A round hitting something: a spit of sparks. */
     impact(p, color, big = false) {

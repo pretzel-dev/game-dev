@@ -1273,8 +1273,8 @@ const seg = (a, list, cur, lab = (x) => x) => `<div class="seg">${list.map((x) =
 
 function titleNav() {
   const day = S.dailySeed().key.slice(5);
-  const old = lastSaved();
-  $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${old.game.campaign ? 'Campaign' : esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="campaign">Campaign${campNote()}</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
+  const old = saved.load();
+  $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="campaign">Campaign${campNote()}</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 const SYS_LABEL = { vast: 'True scale', yellow: 'Yellow', red: 'Red', dust: 'Young', random: 'Random' };
@@ -1305,12 +1305,8 @@ function launch(seed, daily = false) {
 /** Solo matches (not the tutorial or a scenario) are saved as you play, and picked up from the title. */
 const canSave = () => mode === 'solo' && live() && !game.over && !scn && !keepOld && (!tut || tut.free);
 function saveGame() { saveT = 0; if (canSave()) saved.store(game, ais, seats); }
-/** The match put down last: an ordinary one or the campaign's war. */
-function lastSaved() {
-  const a = saved.load(), w = C.isWarOf(C.loadCamp(), { campaign: warTag() }) ? saved.load(true) : null;
-  return a && w ? (w.at > a.at ? w : a) : a || w;
-}
-function resumeSaved(s = lastSaved()) {
+/** (Continue is always the ordinary match: a campaign goes on from its own button, so neither can hide the other.) */
+function resumeSaved(s = saved.load()) {
   if (!s) { titleNav(); return; }
   start(s.game, { players: s.players, ais: s.ais, mode: 'solo' });
   pauseMenu(); // (opens paused: you may have been away a while)
@@ -1325,7 +1321,7 @@ function campaignPanel(sure = false) {
   const c = C.loadCamp();
   campSure = sure;
   if (!c) { campaignNew(); return; }
-  if (c.stage === 'fleet') { showPanel(CUI.fleetPanel(c, head('Ships', c.again ? 'title' : 'cmap'))); panel.dataset.screen = 'camp'; return; }
+  if (c.stage === 'fleet') { showPanel(CUI.fleetPanel(c, head('Ships', c.again ? 'title' : 'cmap'), sure)); panel.dataset.screen = 'camp'; return; }
   showPanel(CUI.mapPanel(c, head(c.stage === 'over' ? (c.won ? 'Campaign won' : 'Campaign over') : 'Campaign'), !!savedWar(c), sure));
   panel.dataset.screen = 'camp';
 }
@@ -1783,7 +1779,7 @@ const keys = new Set();
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (e.key === 'Escape') { if (!$('sheet').hidden) $('sheet').hidden = true; else if (!panel.hidden && panel.dataset.screen === 'pause') { paused = false; hidePanel(); } else if (ui.sel.size || ui.selBody != null || ui.targetShip != null) { clearSel(); ui.selBody = null; } else pauseMenu(); refreshUI(); return; }
+  if (e.key === 'Escape') { if (!$('sheet').hidden) $('sheet').hidden = true; else if (!panel.hidden && panel.dataset.screen === 'pause') { paused = false; hidePanel(); } else if (ui.sel.size || ui.selBody != null || ui.targetShip != null || ui.comet) { clearSel(); ui.selBody = null; } else pauseMenu(); refreshUI(); return; }
   if (!live()) return;
   const k = e.key.toLowerCase();
   if ('wasdqe'.includes(k) || k.startsWith('arrow') || k === '+' || k === '=' || k === '-') { keys.add(k); e.preventDefault(); return; }
@@ -1802,8 +1798,8 @@ function keyNav(dt) {
   if (has('d', 'arrowright')) view.pan(-sp, 0);
   if (has('w', 'arrowup')) view.pan(0, sp);
   if (has('s', 'arrowdown')) view.pan(0, -sp);
-  if (has('q')) view.orbit.az += dt * 1.2;
-  if (has('e')) view.orbit.az -= dt * 1.2;
+  if (has('q')) view.turn(dt * 1.2, 0);
+  if (has('e')) view.turn(-dt * 1.2, 0);
   if (has('+', '=')) view.zoomBy(Math.exp(-dt * 1.5));
   if (has('-')) view.zoomBy(Math.exp(dt * 1.5));
 }

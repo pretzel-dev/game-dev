@@ -246,7 +246,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tag { margin: 0.7rem 0 0; color: var(--dim); font-size: 0.78rem; }
 nav { margin-top: auto; display: flex; flex-direction: column; gap: 0.35rem; max-width: 22rem; }
 nav button { text-align: left; height: 3rem; padding: 0 0.9rem; font-size: 0.9rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; display: flex; align-items: center; gap: 0.7rem; background: var(--raised); box-shadow: var(--raised-edge); }
-nav button small { margin-left: auto; padding-right: 0.5rem; color: var(--dim); font-family: var(--mono); font-size: 0.68rem; font-weight: 400; letter-spacing: 0; }
+nav button small { margin-left: auto; padding-right: 0.5rem; color: var(--ink); opacity: 0.85; font-family: var(--mono); font-size: 0.68rem; font-weight: 400; letter-spacing: 0; }
 nav button:active { background: var(--picked); box-shadow: var(--picked-edge); color: #000; }
 .fine { color: var(--dim); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin: 1rem 0 0; display: flex; gap: 1.1rem; flex-wrap: wrap; }
 .fine button { color: var(--dim); font-weight: inherit; letter-spacing: inherit; text-transform: inherit; padding: 0.3rem 0; border-bottom: 1px solid var(--faint); }

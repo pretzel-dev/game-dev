@@ -213,10 +213,10 @@ function stops(v, bodyPos, bodies) {
 
 export function createLiving() {
   const craft = createCraft();
-  let near = null, nearSr = 0;
+  let near = null, nearSr = 0, lit = [];
   const from = new THREE.Vector3(), to = new THREE.Vector3(), pos = new THREE.Vector3(), nose = new THREE.Vector3();
 
-  function reset() { craft.root.removeFromParent(); near = null; }
+  function reset() { for (const m of lit) { m.geometry.dispose(); m.material.dispose(); } lit = []; craft.root.removeFromParent(); near = null; }
 
   /** One world, each frame. `c`: { t (the wall clock), dt, high, flare }. */
   function world(v, c) {
@@ -230,7 +230,7 @@ export function createLiving() {
     if (look) {
       const giant = look.kind === 3, far = v.sr < 26 || !v.on;
       if (look.atmo && look.atmoK > 0.5) {
-        if (!v.aurora && !far && c.high) { v.aurora = auroraMesh(b, look); v.aurora.rotation.z = v.body.rotation.z; v.g.add(v.aurora); }
+        if (!v.aurora && !far && c.high) { v.aurora = auroraMesh(b, look); lit.push(v.aurora); v.aurora.rotation.z = v.body.rotation.z; v.g.add(v.aurora); }
         if (v.aurora) {
           v.aurora.visible = !far && c.high;
           if (v.aurora.visible) {

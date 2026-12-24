@@ -196,7 +196,7 @@ export function createView(canvas, plot, opts = {}) {
   let views = [];
   let farClip = 6000;
   const orbit = { az: 0.4, pol: 0.95, dist: 300, minDist: 0.8, maxDist: 1400, target: new THREE.Vector3(), vaz: 0, vpol: 0, follow: null, ship: null, goalDist: null };
-  let belt = null, intro = null, wide1 = null; // (wide1: how far to draw back, once, when ships are first picked)
+  let belt = null, intro = null, glide = null, wide1 = null; // (glide: what is left of an opening cut short; wide1: how far to draw back, once, when ships are first picked)
   const bake = createBaker(renderer, () => quality);
   const baked = [];
   const sphereGeos = new Map();
@@ -594,13 +594,24 @@ export function createView(canvas, plot, opts = {}) {
     // The opening: from the night side, with the star coming up over the edge, round to the day side. Any touch ends it.
     if (intro) {
       intro.t += Math.min(realDt, 0.1);
-      if (ui.dragging || orbit.goalDist || goalAz !== null || watch || orbit.follow !== intro.id) intro = null;
-      else if (ui.sel.size || ui.selBody != null) { goalAz = intro.a[1]; orbit.goalDist = intro.d[1]; intro = null; } // (straight to work: go to where it was heading)
+      if (goalAz !== null || watch) intro = null;
+      // Straight to work: go quickly to where it was heading, whatever was pressed. (Turning the view by hand ends that too.)
+      else if (ui.dragging || orbit.goalDist || orbit.follow !== intro.id || ui.sel.size || ui.selBody != null) { glide = { id: intro.id, a: intro.a[1], p: intro.p[1], d: intro.d[1] }; intro = null; }
       else {
         // First a slow drift while the star comes up, then the turn.
         const k = THREE.MathUtils.clamp((intro.t - 4.5) / 10, 0, 1), e = k * k * k * (k * (k * 6 - 15) + 10), slow = intro.drift * THREE.MathUtils.smoothstep(intro.t, 0, 7);
         orbit.az = intro.a[0] + slow + (intro.a[1] - intro.a[0] - slow) * e; orbit.pol = intro.p[0] + (intro.p[1] - intro.p[0]) * e; orbit.dist = intro.d[0] * (intro.d[1] / intro.d[0]) ** e;
         if (k >= 1) intro = null;
+      }
+    }
+    if (glide) {
+      const g = glide, k = Math.min(1, realDt * 3.5);
+      if (goalAz !== null || watch) glide = null;
+      else {
+        orbit.az += (g.a - orbit.az) * k; orbit.pol += (g.p - orbit.pol) * k;
+        if (orbit.goalDist || orbit.follow !== g.id) g.d = null;
+        if (g.d) orbit.dist += (g.d - orbit.dist) * k;
+        if (Math.abs(g.a - orbit.az) < 0.004 && (!g.d || Math.abs(g.d / orbit.dist - 1) < 0.004)) glide = null;
       }
     }
     if (!orbit.goalDist) orbit.slow = false;
@@ -1282,13 +1293,13 @@ export function createView(canvas, plot, opts = {}) {
       a = [sunward - Math.PI - edge * 0.88, sunward - Math.PI * 2 + 0.95]; pol = [1.5, 1.12]; d = [home.size / Math.sin(edge), fits];
       drift = -edge * 0.4;
     }
-    wide1 = map;
+    glide = null; wide1 = play && map ? { id: home.id, dist: map } : null;
     if (play) intro = { id: home.id, t: 0, a, p: pol, d, drift };
     const k = play ? 0 : 1;
     orbit.az = a[k]; orbit.pol = pol[k]; orbit.dist = d[k];
   }
   /** Let the view go with the comet. */
-  function followComet(zoom) { release(); watch = null; orbit.follow = null; orbit.ship = null; orbit.comet = true; orbit.slow = false; if (zoom) orbit.goalDist = comet.size * 9; }
+  function followComet(zoom) { release(); watch = null; orbit.follow = null; orbit.ship = null; orbit.comet = true; orbit.slow = false; if (zoom) orbit.goalDist = comet.size * 9 * Math.max(1, (window.innerHeight / window.innerWidth) * 0.9); }
   function groundAt(x, y) {
     const ndc = new THREE.Vector3((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1, 0.5).unproject(camera);
     const ray = new THREE.Ray(camera.position, ndc.sub(camera.position).normalize());
@@ -1461,10 +1472,17 @@ export function createView(canvas, plot, opts = {}) {
     orbit.az += da * k; orbit.pol += (pol - orbit.pol) * k;
   }
 
+  /** The player has taken the view: an opening under way stops here (after a zoom it still comes round to the day side). */
+  function byHand(zoomed = false) {
+    if (intro && zoomed) glide = { id: null, a: intro.a[1], p: intro.p[1], d: null };
+    else if (glide && zoomed) glide.d = null;
+    else glide = null;
+    intro = null;
+  }
   const release = () => { goalAz = null; orbit.comet = false; orbit.follow = null; orbit.ship = null; watch = null; };
   function zoomAt(x, y, factor) {
     if (watch) { zoomBy(factor); return; }
-    release(); orbit.goalDist = null;
+    release(); orbit.goalDist = null; wide1 = null; byHand(true);
     const before = groundAt(x, y);
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
     const k = next / orbit.dist;
@@ -1472,7 +1490,7 @@ export function createView(canvas, plot, opts = {}) {
     if (before) orbit.target.lerp(before, 1 - k);
   }
   function pan(dx, dy) {
-    release();
+    release(); wide1 = null;
     const perPx = (2 * orbit.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / window.innerHeight;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const fwd = new THREE.Vector3().crossVectors(UP, right).normalize();
@@ -1499,12 +1517,14 @@ export function createView(canvas, plot, opts = {}) {
   }
   /** Turn the view about what it is on. From then on the angle is yours: nothing turns it back. */
   function turn(daz, dpol) {
+    byHand();
     goalAz = null;
     if (watch) { watch.free = true; orbit.goalDist = null; }
     orbit.az += daz; orbit.pol = THREE.MathUtils.clamp(orbit.pol + dpol, 0.12, Math.PI - 0.12);
   }
   /** Turn the view around a pivot (camera and look-at point both swing). */
   function rotateAround(pivot, daz, dpol) {
+    byHand();
     if (watch) { turn(daz, dpol); return; }
     release(); orbit.goalDist = null;
     const off = new THREE.Vector3().subVectors(camera.position, orbit.target);
@@ -1520,13 +1540,14 @@ export function createView(canvas, plot, opts = {}) {
   }
   function followShip(id, zoom = false) {
     if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
+    const first = wide1 && orbit.follow === wide1.id;
     orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id;
-    if (wide1 && !zoom && orbit.dist < wide1) orbit.goalDist = wide1; // (from the opening view: show where they could go)
+    if (first && !zoom && orbit.dist < wide1.dist) orbit.goalDist = wide1.dist; // (from the opening view: show where they could go)
     wide1 = null;
     if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
   const following = () => orbit.comet || orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) {
-    wide1 = null;
+    wide1 = null; byHand(true);
     orbit.goalDist = null; goalAz = null;
     if (watch) watch.zoomed = watch.free = true;
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);

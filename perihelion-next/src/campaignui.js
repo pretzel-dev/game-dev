@@ -82,12 +82,12 @@ export function mapPanel(c, head, saved, sure) {
   return h + cta('cend', sure ? 'End it now' : 'End campaign', true);
 }
 /** Which ships come along. */
-export function fleetPanel(c, head) {
+export function fleetPanel(c, head, sure = false) {
   const fresh = C.newShips(c), n = (k) => c.prizes.filter((p) => p.kind === k).length;
   const also = Object.entries(fresh.reduce((m, k) => ({ ...m, [k]: (m[k] || 0) + 1 }), {}));
-  return `${head}<div class="sts">${stat('Taking', `${c.take.length}/${Math.min(C.places(c), c.roster.length)}`)}${stat('To', C.current(c).name)}</div><div class="opts">${c.roster.map((s, i) => ship(c, s, i, true)).join('')}</div>`
+  return `${head}<div class="sts">${c.roster.length ? stat('Taking', `${c.take.length}/${Math.min(C.places(c), c.roster.length)}`) : ''}${stat('To', C.current(c).name)}</div><div class="opts">${c.roster.map((s, i) => ship(c, s, i, true)).join('')}</div>`
     + `<p class="lbl">Also</p><div class="sts">${also.map(([k, v]) => stat(`New ${CLASSES[k].name.toLowerCase()}`, v)).join('')}${stat('Credits', 300 + 300 * n('credits'))}${n('agent') ? stat('Agents', n('agent')) : ''}</div>`
-    + cta('cstart', 'Start');
+    + cta('cstart', 'Start') + (c.again ? cta('cend', sure ? 'End it now' : 'End campaign', true) : '');
 }
 /** The line under Victory or Defeat, and its buttons. */
 export const endTag = (c, warNo) => `War ${warNo + 1}/${C.WARS}`;
