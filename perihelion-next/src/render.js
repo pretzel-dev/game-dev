@@ -19,6 +19,7 @@ import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
 import { createWorks } from './gfx/structures.js';
 import { createShadows } from './gfx/shadow.js';
+import { createLiving } from './gfx/living.js';
 import { createBaker, lookOf, surfaceMaterial, cloudMaterial, atmosphereMesh, ringMesh, starLights, fineRelief } from './gfx/planets.js';
 
 export const INK = '#eceff0'; // the plot's white
@@ -209,6 +210,7 @@ export function createView(canvas, plot, opts = {}) {
   const dmg = createDamage(scene, fx, shipR);
   const works = createWorks(renderer, shipR.uT); // what is built on the worlds
   const shadows = createShadows(renderer, scene);
+  const living = createLiving(); // aurora, lightning, city lights, small craft
   const hullType = (faction, cls, id) => (shipLib.hullIndex ? shipLib.hullIndex(faction, cls) : id % shipR.hulls);
 
   function build(game) {
@@ -217,7 +219,7 @@ export function createView(canvas, plot, opts = {}) {
     scene.environment = sky.env;
     for (const rt of baked) rt.dispose();
     baked.length = 0;
-    works.reset();
+    works.reset(); living.reset();
     world.clear();
     heads.clear(); ghosts.clear(); trails.clear(); dmg.clear(); fights.clear(); watch = null;
     views = game.bodies.map((b) => {
@@ -638,6 +640,7 @@ export function createView(canvas, plot, opts = {}) {
     comet.update(game, now, camera, t, H);
     works.begin();
     const onWorld = { camera, me, dt: realDt, color: null, sunlit };
+    const alive = { camera, t, dt: realDt, high: quality === 'high', flare: !!game.flare && now >= game.flare.t0 && now < game.flare.t1, px: 0 };
     for (const v of views) {
       const b = v.b, p = bodyPos[b.id];
       v.g.position.set(p.x, p.y, p.z);
@@ -671,7 +674,6 @@ export function createView(canvas, plot, opts = {}) {
             u.uRingOut.value = v.ring.userData.ring.outer;
             v.ring.material.uniforms.uCenter.value.set(p.x, p.y, p.z);
           }
-          if (u.uCity && v.owner !== b.owner) u.uCity.value = b.owner === NEUTRAL ? 0 : 1;
         }
       }
       v.owner = b.owner;
@@ -711,7 +713,9 @@ export function createView(canvas, plot, opts = {}) {
       onWorld.color = colorOf(b.owner);
       v.mark?.userData.step(p, v.sr, onWorld.color, sunlit(p), now);
       works.update(v, v.sr / b.size, onWorld);
+      living.world(v, alive);
     }
+    alive.px = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / (window.innerHeight * pixelRatio); living.finish(now, alive, bodyPos, game.bodies, sunlit);
 
     // ---- Effects from the sim (shots, hits, explosions) ----
     const inSight = (x, y, z) => {
