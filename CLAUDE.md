@@ -367,7 +367,10 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   scored for sun on the ship and lit ground behind it, map lines cleared away
   (`plain`), and sunlight thrown back by the world (`shine` in `gfx/ships.js`).
   The View button, a double tap, F, or zooming right in on a ship opens it;
-  zooming out returns to the map. The title screen uses it (`showcase`).
+  zooming out returns to the map.
+  It picks its angle only until the player turns or zooms (`turn`, `watch.free`),
+  then never again (the owner disliked it springing back); drags must go
+  through `view.turn`, not `orbit.az`. The title screen uses it (`showcase`).
   Judge ship and world art in this view, over the day side.
 - The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
   the view directly must call `endWatch()` first. Hull damage and wreckage are

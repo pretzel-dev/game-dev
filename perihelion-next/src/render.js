@@ -395,6 +395,7 @@ export function createView(canvas, plot, opts = {}) {
   const trails = new Map(); // torpedo id -> recent screen points
   const shipScreen = new Map(); // ship id -> { x, y, r } this frame, for picking
   const fights = new Map(); // ship id -> { t (game time of its last shot or hit), x, y, z (where the other end was) }
+  const hold = { id: null, off: new THREE.Vector3() }; // the ship the view is locked to, and what is left to close
   let watchK = 0, lifted = 0, liftK = 0, goalAz = null;
   let watch = null; // the fight camera: { id, foe, free, lost }
   let W = 1, H = 1, colors = [], heat = 0;
@@ -530,8 +531,18 @@ export function createView(canvas, plot, opts = {}) {
     if (orbit.ship != null) {
       const s = game.ships.find((x) => x.id === orbit.ship);
       if (!s || !sees(s)) orbit.ship = null;
-      else orbit.target.lerp(livePos(s, tmp), Math.min(1, realDt * 8));
+      else {
+        // The middle of the hull, not the model's origin. Whatever is left to close is an offset that fades out: easing
+        // toward a moving ship instead always trails it, by more than its own length at speed.
+        livePos(s, tmp);
+        const r = dmg.get(s.id), h = heads.get(s.id);
+        if (r && h) tmp.addScaledVector(h, r.mid || 0);
+        if (hold.id !== s.id) { hold.id = s.id; hold.off.copy(orbit.target).sub(tmp); }
+        hold.off.multiplyScalar(Math.exp(-realDt * 6));
+        orbit.target.copy(tmp).add(hold.off);
+      }
     }
+    if (orbit.ship == null) hold.id = null;
     if (orbit.follow !== null) { const p = bodyPos[orbit.follow]; orbit.target.lerp(tmp.set(p.x, p.y, p.z), Math.min(1, realDt * 8)); }
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
@@ -563,7 +574,10 @@ export function createView(canvas, plot, opts = {}) {
     // The fight camera keeps its ship in the middle of what the panel leaves free.
     watchK += ((watch ? 1 : 0) - watchK) * Math.min(1, realDt * 4);
     const lens = Math.round((WIDE + (NARROW - WIDE) * watchK) * 20) / 20;
-    if (lens !== camera.fov) { camera.fov = lens; camera.updateProjectionMatrix(); }
+    if (lens !== camera.fov) {
+      // Leaving the long lens: step in as it widens, so what you are looking at keeps its size.
+      if (!watch && !orbit.goalDist) orbit.dist *= Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(lens / 2));
+      camera.fov = lens; camera.updateProjectionMatrix(); }
     // Close in on a ship there is no map: its lines and names clear away.
     plain += ((watch && watch.view ? 1 : 0) - plain) * Math.min(1, realDt * 5);
     const po = (1 - plain).toFixed(2);
@@ -1295,8 +1309,9 @@ export function createView(canvas, plot, opts = {}) {
     const r = dmg.get(s.id), w = nearWorld(p), h = heads.get(s.id) || UP, look = vLook;
     const len = r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1);
     const free = Math.min(H, ui0.panelTop || H) / H; // (how much of the height the panel leaves)
-    watch.dist = Math.max(len * 1.35, (len * 0.95) / (2 * Math.tan(THREE.MathUtils.degToRad(NARROW / 2)) * Math.min(W / H, 1.05) * (W < H ? 0.92 : 0.62) * Math.min(1, free + 0.25)));
-    if (!watch.sized) { watch.sized = true; orbit.goalDist = watch.dist; if (watch.cut) { orbit.dist = watch.dist; orbit.goalDist = null; } }
+    watch.dist = Math.max(len * 1.35, (len * 1.1) / (2 * Math.tan(THREE.MathUtils.degToRad(NARROW / 2)) * Math.min(W / H, 1.05) * (W < H ? 0.92 : 0.62) * Math.min(1, free + 0.25)));
+    // The distance follows the hull (its model may still be loading) and the panel until you zoom.
+    if (!watch.zoomed && !watch.free) { if (watch.cut) orbit.dist = watch.dist; else orbit.goalDist = watch.dist; }
     if (watch.free) return;
     const wid = w ? w.b.id : -1, dir = new THREE.Vector3();
     watch.wait -= dt;
@@ -1347,7 +1362,7 @@ export function createView(canvas, plot, opts = {}) {
     orbit.az += da * k; orbit.pol += (pol - orbit.pol) * k;
   }
 
-  const release = () => { orbit.follow = null; orbit.ship = null; watch = null; };
+  const release = () => { goalAz = null; orbit.follow = null; orbit.ship = null; watch = null; };
   function zoomAt(x, y, factor) {
     if (watch) { zoomBy(factor); return; }
     release(); orbit.goalDist = null;
@@ -1383,9 +1398,15 @@ export function createView(canvas, plot, opts = {}) {
     if (h) return views[h.body].g.position.clone();
     return groundAt(x, y) || orbit.target.clone();
   }
+  /** Turn the view about what it is on. From then on the angle is yours: nothing turns it back. */
+  function turn(daz, dpol) {
+    goalAz = null;
+    if (watch) { watch.free = true; orbit.goalDist = null; }
+    orbit.az += daz; orbit.pol = THREE.MathUtils.clamp(orbit.pol + dpol, 0.12, Math.PI - 0.12);
+  }
   /** Turn the view around a pivot (camera and look-at point both swing). */
   function rotateAround(pivot, daz, dpol) {
-    if (watch) { watch.free = true; orbit.az += daz; orbit.pol = THREE.MathUtils.clamp(orbit.pol + dpol, 0.15, Math.PI - 0.15); return; }
+    if (watch) { turn(daz, dpol); return; }
     release(); orbit.goalDist = null;
     const off = new THREE.Vector3().subVectors(camera.position, orbit.target);
     const sph = new THREE.Spherical().setFromVector3(off);
@@ -1403,11 +1424,12 @@ export function createView(canvas, plot, opts = {}) {
     orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id; if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
   const following = () => orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) {
-    orbit.goalDist = null;
+    orbit.goalDist = null; goalAz = null;
+    if (watch) watch.zoomed = watch.free = true;
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
     // Coming right in on a ship slides into the ship camera; backing well out of it returns to the map.
-    if (!watch && orbit.ship != null && factor < 1 && next < 1.4) { watchShip(orbit.ship); return; }
-    if (watch && watch.view && factor > 1 && watch.dist && next > watch.dist * 3) { const id = watch.id; watch = null; orbit.ship = id; orbit.goalDist = NEAR_SHIP; return; }
+    if (!watch && orbit.ship != null && factor < 1 && next < 1.4) { watchShip(orbit.ship); watch.free = watch.zoomed = true; orbit.goalDist = null; orbit.dist = next; return; } // (at the angle you had)
+    if (watch && watch.view && factor > 1 && watch.dist && next > watch.dist * 3) { const id = watch.id; watch = null; orbit.ship = id; }
     orbit.dist = next;
   }
   function zoomToward(x, y, factor) {
@@ -1447,5 +1469,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }
