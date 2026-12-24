@@ -339,7 +339,7 @@ const parkRate = (b) => (b.gm ? Math.sqrt(b.gm / parkRadius(b)) / parkRadius(b) 
  * players: [{ faction, name, ai }] (ai: a level name, or falsy for a human).
  * Every game rolls a fresh system from the seed.
  */
-export function createGame({ seed = Date.now(), players = [{ faction: 'concord' }, { faction: 'boreal', ai: 'normal' }], mp = false, empty = false, conquest = false, winBy = null, system = 'yellow' } = {}) {
+export function createGame({ seed = Date.now(), players = [{ faction: 'concord' }, { faction: 'boreal', ai: 'normal' }], mp = false, empty = false, conquest = false, winBy = null, system = 'yellow', carry = null } = {}) {
   system = pickSystem(system, seed);
   const star = SYSTEMS[system], young = !!star.dust, U = star.vast ? star.spread : 1, periodAt = (r) => kepler(r, star.gm);
   winBy = winBy || (conquest ? 'conquest' : 'capital'); conquest = winBy === 'conquest';
@@ -513,8 +513,33 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
   }
   if (winBy === 'beacons') { game.beacons = pickBeacons(game); game.score = players.map(() => 0); }
   prepare(game);
+  if (carry) bring(game, carry);
   return game;
 }
+/**
+ * What a campaign brings to a match (see campaign.js). Ships from earlier wars take the places of starting ones; the
+ * rest of the starting fleet is new. `extra` frigates and `agents` come on top, and raise those limits for this match.
+ */
+function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0, tech = [] }) {
+  const h = game.homes[owner], T = game.tech[owner], fresh = FACTIONS[game.factions[owner]].start.slice(0, starOf(game).start), n = fresh.length;
+  game.extra = { owner, ships: extra, agents };
+  game.credits[owner] += credits;
+  for (const line of tech) if (!T[line]) { T[line] = 1; T.picks[TECH[line].tiers[0][0].key] = true; }
+  game.ships = game.ships.filter((s) => s.owner !== owner);
+  game.usedNames = [...game.ships.map((s) => s.name), ...ships.map((s) => s.name)];
+  for (const { name, cls, xp, perks, mod, kills } of ships) {
+    const named = game.usedNames.length, s = spawnShip(game, owner, cls, h, { xp, perks: [...perks], mod, kills });
+    game.usedNames.length = named; s.name = name; // (it has a name)
+    const st = setStats(game, s);
+    Object.assign(s, { hull: st.hull, dv: st.dv, torps: st.mag, stores: st.stores, cd: st.rails.map(() => 0) });
+    const i = fresh.indexOf(cls);
+    if (i >= 0) fresh.splice(i, 1);
+  }
+  for (const cls of fresh.slice(0, Math.max(0, n - ships.length))) spawnShip(game, owner, cls, h);
+  for (let i = 0; i < extra; i++) spawnShip(game, owner, 'frigate', h);
+  for (let i = 0; i < agents; i++) game.spies[owner].push({ ...newAgent(game), xp: AGENT.ranks[0] });
+}
+const extraOf = (game, owner, k) => (game.extra && game.extra.owner === owner ? game.extra[k] : 0);
 
 // ---- Economy ----------------------------------------------------------------------
 
@@ -604,7 +629,7 @@ export const warshipsOf = (game, owner) => game.ships.filter((s) => s.owner === 
 export function fleetCap(game, owner) {
   const f = FACTIONS[game.factions[owner]];
   // Crews come from habitats: each level lets you field one more ship.
-  return Math.min(RULES.capMax, RULES.capBase + (f.cap || 0) + worldsOf(game, owner).reduce((n, b) => n + levelOf(b, 'habitat') * (b.trait === 'garden' ? 2 : 1) * (knows(game, owner, 'arcology') ? 2 : 1), 0)) + (megaOf(game, owner, 'spire') ? MEGA.spire.crew : 0);
+  return Math.min(RULES.capMax, RULES.capBase + (f.cap || 0) + worldsOf(game, owner).reduce((n, b) => n + levelOf(b, 'habitat') * (b.trait === 'garden' ? 2 : 1) * (knows(game, owner, 'arcology') ? 2 : 1), 0)) + (megaOf(game, owner, 'spire') ? MEGA.spire.crew : 0) + extraOf(game, owner, 'ships');
 }
 /** Places a ship of this class takes in the fleet. */
 export const placesOf = (cls) => (cls === 'decoy' ? 0 : TUNE.bigShips && cls === 'battleship' ? 2 : 1);
@@ -720,7 +745,7 @@ export function research(game, owner, line, key) {
 
 // Agents are people: each has a name and gets better with work (`xp`). The free ones, and those guarding a world of yours, are in
 // `game.spies[owner]`; the ones out on a job are in `game.agents`. Agencies train them, and each level of one is a place.
-export const agentCap = (game, owner) => game.bodies.reduce((n, b) => n + (b.owner === owner ? levelOf(b, 'agency') : 0), 0) + (knows(game, owner, 'signals') ? 1 : 0) + (facOf(game, owner).agents || 0);
+export const agentCap = (game, owner) => game.bodies.reduce((n, b) => n + (b.owner === owner ? levelOf(b, 'agency') : 0), 0) + (knows(game, owner, 'signals') ? 1 : 0) + (facOf(game, owner).agents || 0) + extraOf(game, owner, 'agents');
 export const agentCount = (game, owner) => game.spies[owner].length + game.agents.filter((a) => a.owner === owner).length;
 export const agentRank = (a) => AGENT.ranks.filter((x) => (a.xp || 0) >= x).length;
 export const isFree = (game, a) => a.guard == null && !((a.back || 0) > game.time);

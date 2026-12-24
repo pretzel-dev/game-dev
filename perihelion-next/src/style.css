@@ -319,3 +319,17 @@ input:focus { box-shadow: inset 0 0 0 1px var(--ink); }
   #panel > .film { max-width: 44rem; }
   .film .fmap { aspect-ratio: auto; height: min(56vh, 34rem); }
 }
+
+/* ---- Campaign ------------------------------------------------------------------- */
+.cmap { width: 100%; height: auto; flex: none; border-top: 1px solid var(--faint); border-bottom: 1px solid var(--faint); }
+.cmap text { font-family: var(--sans); font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; }
+.cmap .tapn { cursor: pointer; }
+.opt.camp > div { flex: 1; min-width: 0; }
+.opt.camp .sts { margin-top: 0.3rem; }
+.opt.camp .sts .st, .opt.camp .sts .st i { color: var(--ink); display: inline-flex; }
+.opt.camp .sts .st i { color: var(--dim); }
+.opt.camp .st em { font-style: normal; }
+.opt.camp > div > .sub2 { margin-top: 0.35rem; color: var(--ink); }
+.opt.camp.full { opacity: 0.45; }
+.tally.camp { grid-template-columns: 1fr auto; }
+.tally.camp b { justify-self: end; }

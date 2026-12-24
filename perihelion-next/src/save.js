@@ -35,10 +35,12 @@ export function unpack(text) {
   } catch { return null; }
 }
 
-export function store(game, ais, players) { try { localStorage.setItem(KEY, pack(game, ais, players)); return true; } catch { return false; } } // (private mode, or no room)
-export function has() { try { return !!localStorage.getItem(KEY); } catch { return false; } }
-export function clear() { try { localStorage.removeItem(KEY); } catch { /* private mode */ } }
+// Two slots: the campaign's war has its own, so an ordinary match never replaces it.
+const slot = (war) => (war ? `${KEY}-war` : KEY);
+export function store(game, ais, players) { try { localStorage.setItem(slot(game.campaign), pack(game, ais, players)); return true; } catch { return false; } } // (private mode, or no room)
+export function has(war = false) { try { return !!localStorage.getItem(slot(war)); } catch { return false; } }
+export function clear(war = false) { try { localStorage.removeItem(slot(war)); } catch { /* private mode */ } }
 /** The saved game, or null. */
-export function load() {
-  try { const t = localStorage.getItem(KEY); const s = t && unpack(t); if (t && !s) clear(); return s || null; } catch { return null; }
+export function load(war = false) {
+  try { const t = localStorage.getItem(slot(war)); const s = t && unpack(t); if (t && !s) clear(war); return s || null; } catch { return null; }
 }
