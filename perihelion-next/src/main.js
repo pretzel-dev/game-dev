@@ -125,7 +125,7 @@ function start(g, opts = {}) {
   else if (opts.look) { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(opts.look.x, 0, opts.look.z); view.orbit.dist = opts.look.dist; }
   else {
     const reach = Math.max(12, ...game.bodies.filter((b) => b.parent === home.id).map((b) => b.r), home.parent !== null ? home.r * 1.6 : 0);
-    view.open(game, home, !opts.tutorial && game.time < 5);
+    view.open(game, home, !opts.tutorial && game.time < 5, reach * 4.5);
     if (opts.tutorial) view.orbit.dist = reach * 5.5; // (the first steps are about the map)
   }
   ui.fight = null; $('fight').hidden = true;

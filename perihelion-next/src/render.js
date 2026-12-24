@@ -195,7 +195,7 @@ export function createView(canvas, plot, opts = {}) {
   let views = [];
   let farClip = 6000;
   const orbit = { az: 0.4, pol: 0.95, dist: 300, minDist: 0.8, maxDist: 1400, target: new THREE.Vector3(), vaz: 0, vpol: 0, follow: null, ship: null, goalDist: null };
-  let belt = null, intro = null;
+  let belt = null, intro = null, wide1 = null; // (wide1: how far to draw back, once, when ships are first picked)
   const bake = createBaker(renderer, () => quality);
   const baked = [];
   const sphereGeos = new Map();
@@ -1262,7 +1262,7 @@ export function createView(canvas, plot, opts = {}) {
     return best;
   }
   /** Come in on the capital: with `play`, by way of a sunrise. */
-  function open(game, home, play) {
+  function open(game, home, play, map) {
     release(); keep.id = null; orbit.follow = home.id; orbit.slow = false; orbit.goalDist = null; intro = null;
     const p = posAt(game, home, game.time), g = home.parent !== null ? game.bodies[home.parent] : null, sunward = Math.atan2(-p.x, -p.z), wide = Math.min(1, window.innerWidth / window.innerHeight);
     orbit.target.set(p.x, p.y, p.z);
@@ -1276,6 +1276,7 @@ export function createView(canvas, plot, opts = {}) {
       a = [sunward - Math.PI - edge * 0.88, sunward - Math.PI * 2 + 0.95]; pol = [1.5, 1.12]; d = [home.size / Math.sin(edge), home.size * (wide < 1 ? 8.5 : 7)];
       drift = -edge * 0.4;
     }
+    wide1 = map;
     if (play) intro = { id: home.id, t: 0, a, p: pol, d, drift };
     const k = play ? 0 : 1;
     orbit.az = a[k]; orbit.pol = pol[k]; orbit.dist = d[k];
@@ -1513,9 +1514,13 @@ export function createView(canvas, plot, opts = {}) {
   }
   function followShip(id, zoom = false) {
     if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
-    orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id; if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
+    orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id;
+    if (wide1 && !zoom && orbit.dist < wide1) orbit.goalDist = wide1; // (from the opening view: show where they could go)
+    wide1 = null;
+    if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
   const following = () => orbit.comet || orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) {
+    wide1 = null;
     orbit.goalDist = null; goalAz = null;
     if (watch) watch.zoomed = watch.free = true;
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
