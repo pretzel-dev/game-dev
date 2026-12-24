@@ -19,6 +19,8 @@ import { SCENARIOS, SCENARIO_KEYS } from './scenarios.js';
 import { STEPS, firstTarget } from './tutorial.js';
 import { filmFor } from './film.js';
 import { createFilm } from './filmview.js';
+import * as C from './campaign.js';
+import * as CUI from './campaignui.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1257,8 +1259,8 @@ const seg = (a, list, cur, lab = (x) => x) => `<div class="seg">${list.map((x) =
 
 function titleNav() {
   const day = S.dailySeed().key.slice(5);
-  const old = saved.load();
-  $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
+  const old = lastSaved();
+  $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${old.game.campaign ? 'Campaign' : esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="campaign">Campaign${campNote()}</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
 }
 const SYS_LABEL = { vast: 'True scale', yellow: 'Yellow', red: 'Red', dust: 'Young', random: 'Random' };
@@ -1289,11 +1291,62 @@ function launch(seed, daily = false) {
 /** Solo matches (not the tutorial or a scenario) are saved as you play, and picked up from the title. */
 const canSave = () => mode === 'solo' && live() && !game.over && !scn && !keepOld && (!tut || tut.free);
 function saveGame() { saveT = 0; if (canSave()) saved.store(game, ais, seats); }
-function resumeSaved() {
-  const s = saved.load();
+/** The match put down last: an ordinary one or the campaign's war. */
+function lastSaved() {
+  const a = saved.load(), w = C.isWarOf(C.loadCamp(), { campaign: warTag() }) ? saved.load(true) : null;
+  return a && w ? (w.at > a.at ? w : a) : a || w;
+}
+function resumeSaved(s = lastSaved()) {
   if (!s) { titleNav(); return; }
   start(s.game, { players: s.players, ais: s.ais, mode: 'solo' });
   pauseMenu(); // (opens paused: you may have been away a while)
+}
+// ---- Campaign (rules in campaign.js, screens in campaignui.js) ----
+let campSure = false; // End was pressed once
+const warTag = (c = C.loadCamp()) => (c ? { id: c.id, war: c.war } : null);
+/** The saved war of this campaign, if there is one to go on with. */
+const savedWar = (c) => { const s = saved.load(true); return s && C.isWarOf(c, s.game) ? s : null; };
+const campNote = () => { const c = C.loadCamp(); return c && c.stage !== 'over' ? `<small>War ${c.war + 1}/${C.WARS}</small>` : ''; };
+function campaignPanel(sure = false) {
+  const c = C.loadCamp();
+  campSure = sure;
+  if (!c) { campaignNew(); return; }
+  if (c.stage === 'fleet') { showPanel(CUI.fleetPanel(c, head('Ships', c.again ? 'title' : 'cmap'))); panel.dataset.screen = 'camp'; return; }
+  showPanel(CUI.mapPanel(c, head(c.stage === 'over' ? (c.won ? 'Campaign won' : 'Campaign over') : 'Campaign'), !!savedWar(c), sure));
+  panel.dataset.screen = 'camp';
+}
+function campaignNew() {
+  showPanel(CUI.newPanel(head('New campaign'), factionOpts(side()), seg, prefs.ladder || 'normal'));
+  panel.dataset.screen = 'campnew';
+}
+function campaignWar(c) {
+  const w = C.warSetup(c);
+  C.storeCamp(c); saved.clear(true);
+  start(S.createGame(w), { players: w.players, mode: 'solo' });
+  game.campaign = warTag(c);
+  hidePanel();
+}
+function clickCampaign(a, v) {
+  const c = C.loadCamp(), top = panel.scrollTop;
+  if (a === 'cladder') { prefs.ladder = v; save(); campaignNew(); panel.scrollTop = top; return; }
+  if (a === 'cfresh') { C.clearCamp(); campaignNew(); return; }
+  if (a === 'cnew') C.storeCamp(C.newCampaign({ seed: (Math.random() * 1e9) | 0, faction: side(), ladder: prefs.ladder || 'normal', name: prefs.name || 'You' }));
+  else if (!c) { campaignNew(); return; }
+  else if (a === 'cresume') { const s = savedWar(c); if (s) resumeSaved(s); else campaignWar(c); return; }
+  else if (a === 'cagain') { campaignWar(c); return; }
+  else if (a === 'cstart') { if (c.stage === 'pick') C.toFleet(c); if (C.startWar(c)) campaignWar(c); return; }
+  else if (a === 'cend') { if (!campSure) { campaignPanel(true); panel.scrollTop = top; return; } C.clearCamp(); saved.clear(true); titleNav(); hidePanel(); return; }
+  else {
+    if (a === 'cpick') C.pickSystemAt(c, +v);
+    else if (a === 'cfleet') C.toFleet(c);
+    else if (a === 'cmap') C.toMap(c);
+    else if (a === 'cship') C.toggleShip(c, +v);
+    else if (a === 'cretry') C.retryWar(c);
+    C.storeCamp(c);
+  }
+  if (inGame()) { demo(); } // (from the end screen)
+  campaignPanel();
+  if (a === 'cpick' || a === 'cship') panel.scrollTop = top;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 window.addEventListener('pagehide', saveGame);
@@ -1403,7 +1456,10 @@ function showFilm() {
   window.__perihelion.film = film;
 }
 function endPanel(won, why) {
-  if (mode === 'solo' && !scn && !keepOld) { saved.clear(); titleNav(); }
+  // A campaign's war counts the moment it ends, so closing the page here changes nothing.
+  let camp = game.campaign ? C.loadCamp() : null;
+  if (camp) { if (C.finishWar(camp, game, won)) C.storeCamp(camp); else camp = null; }
+  if (mode === 'solo' && !scn && !keepOld) { saved.clear(!!game.campaign); titleNav(); }
   ended = true; endWon = won; endWhy = why || '';
   $('strip').hidden = true; $('sheet').hidden = true; $('hud').hidden = true; $('fight').hidden = true; $('date').hidden = true; $('brief').hidden = true; if (tut) endTutorial(true);
   sfx(won ? 'won' : 'defeat');
@@ -1427,10 +1483,10 @@ function endPanel(won, why) {
     const axis = `<text x="${Lm}" y="${H - 4}" font-size="9" fill="${DIMC}">0</text><text x="${W - Rm}" y="${H - 4}" font-size="9" fill="${DIMC}" text-anchor="end">${mmss(t1)}</text>`;
     return `<div class="chart" data-key="${k}"><span>${label}</span><svg viewBox="0 0 ${W} ${H}" data-l="${Lm}" data-r="${W - Rm}" data-w="${W}">${grid}${axis}${lines}<line class="cross" y1="${T}" y2="${H - B}" stroke="${INK}" stroke-opacity="0.5" visibility="hidden"/></svg><div class="readout">&nbsp;</div></div>`;
   };
-  showPanel(`<div class="mast"><h1 style="font-size:2rem;color:${won ? AMBER : HOSTILE}">${won ? 'Victory' : 'Defeat'}</h1><p class="tag">${[why || (game.daily ? `Daily ${game.daily}` : ''), mmss(game.time)].filter(Boolean).map(esc).join(' · ')}</p></div><div class="film" hidden></div>`
+  showPanel(`<div class="mast"><h1 style="font-size:2rem;color:${won ? AMBER : HOSTILE}">${won ? 'Victory' : 'Defeat'}</h1><p class="tag">${[why || (game.daily ? `Daily ${game.daily}` : camp ? CUI.endTag(camp, game.campaign.war) : ''), mmss(game.time)].filter(Boolean).map(esc).join(' · ')}</p></div>${camp ? CUI.endBits(camp, won) : ''}<div class="film" hidden></div>`
     + `<div class="tally" style="grid-template-columns:1fr ${'auto '.repeat(N)}"><span></span>${cols.map((o) => `<b style="color:${ui.colors[o]}">${esc(game.names[o])}</b>`).join('')}${row('Ships built', 'built')}${row('Ships lost', 'lost')}${row('Ships destroyed', 'killed')}${row('Worlds taken', 'captured')}${row('Worlds lost', 'worldsLost')}${row('Freighters home', 'hauled')}${row('Freighters raided', 'raided')}${row('Research', 'research')}</div>`
     + chart('Fleet strength', 'pow') + chart('Worlds', 'worlds') + chart('Income a day', 'inc', (v) => perDay(v))
-    + `<button class="cta ghost" data-a="share">Share</button><button class="cta" data-a="again">Again</button><button class="cta ghost" data-a="quit">Title</button>`);
+    + `<button class="cta ghost" data-a="share">Share</button>${camp ? CUI.endButton(camp) : game.campaign ? '' : '<button class="cta" data-a="again">Again</button>'}<button class="cta ghost" data-a="quit">Title</button>`);
   if (scn && won) { prefs.done[scn.key] = true; save(); }
   showFilm();
   // Touch or hover a chart: a line at that moment and every side's value then. All three charts move together.
@@ -1522,11 +1578,13 @@ const winBy = () => (WIN_BY.includes(prefs.winBy) ? prefs.winBy : prefs.conquest
 function closeRoom() { if (room) { try { room.close(); } catch { /* gone */ } room = null; } lobby = null; }
 
 function clickPanel(a, v) {
+  if (/^c(ladder|new|fresh|pick|fleet|map|ship|start|again|resume|retry|end)$/.test(a)) { clickCampaign(a, v); sfx(['cnew', 'cstart', 'cagain'].includes(a) ? 'confirm' : 'tap'); return; }
   switch (a) {
+    case 'campaign': if (inGame()) demo(); campaignPanel(); break;
     case 'title': hidePanel(); break;
     case 'setup': setupPanel(); break;
     case 'daily': setupPanel(true); break;
-    case 'faction': prefs.faction = v; save(); if (panel.dataset.screen === 'mp') { const n = $('mpname').value, c = $('mpcode').value; prefs.name = cleanName(n); mpPanel(); $('mpcode').value = c; } else setupPanel(panel.dataset.screen === 'daily'); break;
+    case 'faction': prefs.faction = v; save(); if (panel.dataset.screen === 'campnew') campaignNew(); else if (panel.dataset.screen === 'mp') { const n = $('mpname').value, c = $('mpcode').value; prefs.name = cleanName(n); mpPanel(); $('mpcode').value = c; } else setupPanel(panel.dataset.screen === 'daily'); break;
     case 'rivals': prefs.rivals = +v; save(); setupPanel(panel.dataset.screen === 'daily'); break;
     case 'level': prefs.level = v; save(); setupPanel(panel.dataset.screen === 'daily'); break;
     case 'launch': launch((Math.random() * 1e9) | 0); break;
@@ -1555,7 +1613,7 @@ function clickPanel(a, v) {
     case 'gfx': prefs.gfx = prefs.gfx === 'low' ? 'high' : 'low'; save(); view.setQuality(gfx()); titleNav(); if (panel.dataset.screen === 'pause' && !panel.hidden) pauseMenu(); break;
     case 'tutorial': { const players = [{ faction: 'concord', name: prefs.name || 'You' }, { faction: 'boreal', ai: LEVEL_KEYS[0] }]; start(S.createGame({ seed: 4, players }), { players, mode: 'solo', tutorial: true }); hidePanel(); break; }
     case 'winby': prefs.winBy = v; prefs.conquest = v === 'conquest'; save(); if (lobby) lobbyPanel(); else setupPanel(panel.dataset.screen === 'daily'); break;
-    case 'powers': { const at = S.POWERS[powersPref()].indexOf(side()); prefs.powers = v; prefs.faction = S.POWERS[v][Math.max(0, at)]; save(); if (panel.dataset.screen === 'mp') mpPanel(); else setupPanel(panel.dataset.screen === 'daily'); break; }
+    case 'powers': { const at = S.POWERS[powersPref()].indexOf(side()); prefs.powers = v; prefs.faction = S.POWERS[v][Math.max(0, at)]; save(); if (panel.dataset.screen === 'campnew') campaignNew(); else if (panel.dataset.screen === 'mp') mpPanel(); else setupPanel(panel.dataset.screen === 'daily'); break; }
     case 'system': prefs.system = v; save(); if (lobby) lobbyPanel(); else setupPanel(false); break;
     case 'share': shareReport(); break;
     default:
