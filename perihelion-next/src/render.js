@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { starOf, agentReport, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
+import { starOf, arrayReach, reportOn, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -843,7 +843,7 @@ export function createView(canvas, plot, opts = {}) {
       const bm = batteryMax(b);
       if (bm > 0 && !far && near > 0.02) {
         // The battery: ticks round the top, lit while it can still fire.
-        const n = Math.round(bm / RULES.batteryHp) * 3, rep = agentReport(game, me, b), lit = Math.ceil(((rep ? rep.bhp : b.bhp) / bm) * n);
+        const n = Math.round(bm / RULES.batteryHp) * 3, rep = reportOn(game, me, b), lit = Math.ceil(((rep ? rep.bhp : b.bhp) / bm) * n);
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.22;
           ctx.strokeStyle = i < lit ? c : DIM; ctx.globalAlpha = (i < lit ? 0.95 : 0.5) * near; ctx.lineWidth = 2;
@@ -1080,11 +1080,9 @@ export function createView(canvas, plot, opts = {}) {
       };
       const sight = RULES.cold * worldSight(b, game) * worldVeil(game, b, p);
       ringOn(p.x, p.y, p.z, sight, INK, 0.3, [1, 5]); named(sight, 'Sensors', INK, 0.55);
-      // Picking a sensor array to build: how far the world would see with it.
-      if (ui.armed === 'build:array' || (ui.struct || '').startsWith('array')) {
-        const withA = (ui.struct || '').startsWith('array') ? sight : sight * RULES.arraySensor * (b.trait === 'listening' ? 2 : 1);
-        if (withA !== sight) { ringOn(p.x, p.y, p.z, withA, AMBER, 0.7, [4, 4]); named(withA, 'With array', AMBER, 0.85); }
-      }
+      // A sensor array's reach, or the reach it would have while it is being picked to build.
+      const far = arrayReach(game, b, ui.armed === 'build:array' ? 1 : undefined);
+      if (far) { const on = ui.armed === 'build:array'; ringOn(p.x, p.y, p.z, far, on ? AMBER : INK, on ? 0.7 : 0.3, [4, 4]); named(far, 'Sensor array', on ? AMBER : INK, on ? 0.85 : 0.55); }
       if (batteryMax(b)) { ringOn(p.x, p.y, p.z, RULES.railRange + b.size, INK, 0.35, null); named(RULES.railRange + b.size, 'Guns', INK, 0.55); }
     }
     // A burn being plotted by hand: the arrow from the ship.

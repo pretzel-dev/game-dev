@@ -8,7 +8,7 @@ import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
 const F = S.POWERS[process.env.POWERS] || S.POWERS.new; // (POWERS=old plays the original three)
 
-const SYSTEM = process.env.SYSTEM || 'yellow'; // (SYSTEM=red, white or dust plays the other kinds of system)
+const SYSTEM = process.env.SYSTEM || 'vast'; // (true scale is the main map; SYSTEM=yellow, red, white or dust plays the other kinds of system)
 
 function play(i, level) {
   const three = i % 4 === 3;

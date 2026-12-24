@@ -6,7 +6,7 @@
 // planets, and only change course by burning. A handful of named hulls per
 // side; battles happen wherever ships meet and are decided by range, closing
 // speed, torpedoes against point defence and who saw whom first.
-import { PLANET_NAMES, MOON_NAMES, STATION_NAMES, ROCK_NAMES, SHIP_NAMES } from './names.js';
+import { PLANET_NAMES, MOON_NAMES, STATION_NAMES, ROCK_NAMES, SHIP_NAMES, AGENT_NAMES } from './names.js';
 import { record, filmNote } from './film.js';
 
 export const NEUTRAL = -1;
@@ -35,7 +35,7 @@ export const SYSTEMS = {
 export const SYSTEM_KEYS = Object.keys(SYSTEMS);
 /** Those on the menu and in Random. The white dwarf waits until the Holds stop winning nearly every match there. */
 export const LISTED = SYSTEM_KEYS.filter((k) => k !== 'white');
-const RANDOM = LISTED.filter((k) => k !== 'vast'); // (true scale is a trial: only when picked)
+const RANDOM = LISTED.filter((k) => k !== 'vast'); // (true scale is the main map: random picks among the others)
 export const starOf = (game) => SYSTEMS[game.system] || SYSTEMS.yellow;
 /** How many times further apart the worlds are than in the plain game (only true scale is far off 1). */
 export const unitOf = (game) => (starOf(game).vast ? starOf(game).spread : 1);
@@ -60,7 +60,8 @@ export const RULES = {
     habitat: { name: 'Habitat', cost: 300, time: 60, where: ['planet', 'station'], rocky: true, maxLevel: 2 },
     lab: { name: 'Lab', cost: 300, time: 60, where: ['planet', 'moon', 'station'], rocky: true, maxLevel: 2 },
     exchange: { name: 'Exchange', cost: 400, time: 70, where: ['station'], home: true, garden: true, maxLevel: 2, income: 1.5 },
-    array: { name: 'Sensor array', cost: 250, time: 45, where: ['moon', 'station', 'asteroid'], maxLevel: 1 },
+    array: { name: 'Sensor array', cost: 250, time: 45, where: ['planet', 'moon', 'station', 'asteroid'], maxLevel: 2 },
+    agency: { name: 'Agency', cost: 300, time: 50, where: ['planet', 'moon', 'station'], rocky: true, maxLevel: 3 },
     depot: { name: 'Fuel depot', cost: 250, time: 45, where: ['moon', 'station', 'asteroid'], maxLevel: 1 },
   },
   batteryHp: 140, // per level
@@ -83,7 +84,8 @@ export const RULES = {
   turnaround: 20, // seconds a ship that has just made orbit needs before it can leave again
   upkeep: { corvette: 0.05, frigate: 0.1, escort: 0.1, tender: 0.08, battleship: 0.35 }, // credits a second to keep a ship in service
   capBase: 4, capMax: 12, // ships you may field: the base, plus one per habitat level
-  arraySensor: 2.5, // a sensor array sees this much further than a bare world
+  arrayReach: 180, // a sensor array sees every burning drive this far off, per level (and a coasting ship at `arrayCold` of it)
+  arrayCold: 0.15, arraySwing: 24, // seconds to turn it on a world
 };
 
 // Ship classes. accel in units/s^2, dv is the tank as a total speed change.
@@ -181,8 +183,8 @@ export const TECH = {
     [{ key: 'spire', name: 'Arcology spire', text: "Lets you build the Arcology spire.", mega: true }],
   ] },
   intel: { name: 'Intelligence', tiers: [
-    [{ key: 'signals', name: 'Signals intercept', text: "Lets you use agents, decoys and false signals. Shows where enemy ships are going." }],
-    [{ key: 'sabot', name: 'Saboteurs', text: "Agents can sabotage batteries, yards and research." }, { key: 'rings', name: 'Spy rings', text: "Agents can take a third of a world's income." }],
+    [{ key: 'signals', name: 'Signals intercept', text: "One more agent. Lets you use decoys and false signals. Shows where enemy ships are going." }],
+    [{ key: 'sabot', name: 'Saboteurs', text: "Agents can sabotage batteries, yards and research." }, { key: 'rings', name: 'Spy rings', text: "Agents can take a third of a world's income, or copy research." }],
     [{ key: 'counter', name: 'Counter-intelligence', text: "Agents leave more traces on your worlds. Searches find them more often." }],
     [{ key: 'fifth', name: 'Fifth column', text: "Worlds with your agent yield twice as fast." }, { key: 'cipher', name: 'Broken cipher', text: "Identify any enemy ship while its drive burns." }],
     [{ key: 'blackout', name: 'Blackout', text: "Lets you build Blackout.", mega: true }],
@@ -234,10 +236,13 @@ export const TRAITS = {
   hulk: { name: 'Drydock hulk', text: "Has a yard that builds 50% faster. Its ships start with a rank.", kinds: ['station', 'moon'], boost: 'yard' },
   forge: { name: 'Tidal forge', text: "Everything builds twice as fast. No labs.", kinds: ['moon'], no: ['lab'] },
   garden: { name: 'Garden world', text: "Earns 4.8 more a day. A habitat here gives 2 ships a level. Exchanges, no mines.", kinds: ['planet'], boost: 'habitat', no: ['mine'] },
-  listening: { name: 'Listening post', text: "Identifies ships far away while their drives burn. A sensor array here sees twice as far again.", kinds: ['asteroid', 'moon', 'station'], boost: 'array' },
+  listening: { name: 'Listening post', text: "Identifies ships far away while their drives burn. A sensor array here sees twice as far.", kinds: ['asteroid', 'moon', 'station'], boost: 'array' },
 };
 export const AGENT = {
-  cost: 200, opCost: 150, skim: 0.33,
+  cost: 200, train: 60, home: 40, // to train one, the seconds it takes, and the seconds one needs to get home
+  ranks: [2, 6], // experience for each rank: a better agent gets ready faster and leaves fewer traces
+  plans: 0.15, // share of your own research project that a small job copies (two and three times that for the larger)
+  opCost: 150, skim: 0.33,
   ready: [80, 200, 400], // seconds on the ground before it is ready for a small, a medium and a large job
   quiet: [50, 110, 200], stall: [40, 100], // what each does to a battery (seconds silent) and a yard (seconds lost; the largest loses the ship)
   traces: { watch: 0.0005, steal: 0.0016, incite: 0.002, low: -0.003 }, // a second
@@ -464,12 +469,13 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     names: players.map((p, i) => p.name || FACTIONS[p.faction || 'concord'].short || `Player ${i + 1}`),
     credits: players.map(() => RULES.startCredits),
     tech: players.map(() => ({ drives: 0, weapons: 0, sensors: 0, industry: 0, intel: 0, picks: {}, project: null })),
-    agents: [],
+    agents: [], spies: players.map(() => []),
     blackout: players.map(() => ({ until: 0, ready: 0 })), strikeReady: players.map(() => 0),
     alive: players.map(() => true), eco: players.map(() => 1),
     stats: players.map(() => ({ built: 0, lost: 0, killed: 0, captured: 0, worldsLost: 0, hauled: 0, raided: 0, earned: 0 })),
     over: null, usedNames: [],
   };
+  players.forEach((p, i) => { for (let k = 0; k < (FACTIONS[p.faction || 'concord'].agents || 0); k++) game.spies[i].push(newAgent(game)); });
   // Capitals start spread round the sun.
   const base = rand() * Math.PI * 2;
   homes.forEach((hm, owner) => {
@@ -518,7 +524,38 @@ export const structure = (b, type, i = null) => (i != null && b.structures[i] &&
 export const has = (b, type) => b.structures.some((x) => x.type === type && working(x));
 const levelOf = (b, type) => { let n = 0; for (const x of b.structures) if (x.type === type && working(x)) n += x.level; return n; }; // (all of that kind, when more than one is allowed)
 /** How far a held world sees, against a ship's sensors. */
-export const worldSight = (b, game = null) => RULES.worldSensor * (levelOf(b, 'array') ? RULES.arraySensor : 1) * (b.trait === 'relay' ? 4 : 1) * (b.trait === 'listening' && levelOf(b, 'array') ? 2 : 1) * (game && knows(game, b.owner, 'network') ? 2 : 1);
+export const worldSight = (b, game = null) => RULES.worldSensor * (b.trait === 'relay' ? 4 : 1) * (game && knows(game, b.owner, 'network') ? 2 : 1);
+/** How far a sensor array makes out a burning drive. */
+export const arrayReach = (game, b, lv = levelOf(b, 'array')) => lv * RULES.arrayReach * unitOf(game) * (b.trait === 'listening' ? 2 : 1) * (knows(game, b.owner, 'network') ? 2 : 1);
+// An array can also be turned on worlds, one a level: what is there is then seen as it is, whatever an agent says.
+const aimed = (b) => (b.watch || []).slice(0, levelOf(b, 'array'));
+/** The array a power has turned on this world: { array, at }, or null. It sees once `at` has passed. */
+export function watchOn(game, owner, b) {
+  for (const w of game.bodies) if (w.owner === owner && w.watch) { const e = aimed(w).find((x) => x.id === b.id); if (e) return { array: w, at: e.at }; }
+  return null;
+}
+export const watching = (game, owner, b) => { const w = watchOn(game, owner, b); return !!w && w.at <= game.time; };
+const freeArray = (game, owner, b) => game.bodies.filter((w) => w.owner === owner && !w.blockaded && aimed(w).length < levelOf(w, 'array')).sort((x, y) => Math.abs(x.r - b.r) - Math.abs(y.r - b.r))[0] || null;
+export function cantWatch(game, owner, b) {
+  if (b.owner === owner) return 'Your own world';
+  if (!game.bodies.some((w) => w.owner === owner && levelOf(w, 'array'))) return 'Needs a sensor array';
+  if (watchOn(game, owner, b)) return 'Already watched';
+  return freeArray(game, owner, b) ? null : 'No array free';
+}
+export function watchWorld(game, owner, b, on = true) {
+  if (!on) { const w = watchOn(game, owner, b); if (!w) return false; w.array.watch = w.array.watch.filter((x) => x.id !== b.id); return true; }
+  if (cantWatch(game, owner, b)) return false;
+  const w = freeArray(game, owner, b);
+  w.watch = [...aimed(w), { id: b.id, at: game.time + RULES.arraySwing }];
+  return true;
+}
+/** What an array turned on this world sees: the same facts as an agent's report, and always true. */
+export function scan(game, owner, b) {
+  if (!watching(game, owner, b)) return null;
+  return { ships: game.ships.filter((s) => s.at === b.id && s.owner === b.owner && !s.st.civil && !s.fake).length, bhp: Math.round(b.bhp), building: b.queue.map((q) => q.cls) };
+}
+/** The best word there is on a world: an array's, or else an agent's (which may be a lie). */
+export const reportOn = (game, owner, b) => scan(game, owner, b) || agentReport(game, owner, b);
 export const batteryMax = (b) => RULES.batteryHp * levelOf(b, 'battery') * (b.trait === 'fortress' ? 2 : 1) * (b.home ? 2 : 1);
 /** Rail guns a battery fires: one per level, and one more at a capital. */
 export const batteryGuns = (b) => (levelOf(b, 'battery') ? levelOf(b, 'battery') + (b.home ? 1 : 0) : 0);
@@ -678,44 +715,80 @@ export function research(game, owner, line, key) {
 // leaves traces (`trace`, 0 to 1): half way the owner is told something is wrong and can search; at 1 it is caught.
 // Whoever finds an agent may arrest it, or leave it in place and feed it a false picture (`fed`), which its side is not told.
 
-export const agentCap = (game, owner) => (knows(game, owner, 'signals') ? 1 + game.tech[owner].intel : 0) + (facOf(game, owner).agents || 0);
+// Agents are people: each has a name and gets better with work (`xp`). The free ones, and those guarding a world of yours, are in
+// `game.spies[owner]`; the ones out on a job are in `game.agents`. Agencies train them, and each level of one is a place.
+export const agentCap = (game, owner) => game.bodies.reduce((n, b) => n + (b.owner === owner ? levelOf(b, 'agency') : 0), 0) + (knows(game, owner, 'signals') ? 1 : 0) + (facOf(game, owner).agents || 0);
+export const agentCount = (game, owner) => game.spies[owner].length + game.agents.filter((a) => a.owner === owner).length;
+export const agentRank = (a) => AGENT.ranks.filter((x) => (a.xp || 0) >= x).length;
+export const isFree = (game, a) => a.guard == null && !((a.back || 0) > game.time);
+/** The agents that can be sent now, the best first. */
+export const freeAgents = (game, owner) => game.spies[owner].filter((a) => isFree(game, a)).sort((x, y) => (y.xp || 0) - (x.xp || 0));
+function newAgent(game) {
+  const n = (game.agentNo = (game.agentNo || 0) + 1);
+  return { id: n, name: AGENT_NAMES[(game.seed + n * 7) % AGENT_NAMES.length], xp: 0 };
+}
+/** One comes home from the field. */
+const comeHome = (game, a, xp = 0) => { game.agents = game.agents.filter((x) => x !== a); game.spies[a.owner].push({ id: a.id, name: a.name, xp: (a.xp || 0) + xp, back: game.time + AGENT.home }); };
+export function cantTrain(game, b) {
+  if (!levelOf(b, 'agency')) return 'Needs an agency';
+  if (b.train) return 'Already training';
+  if (agentCount(game, b.owner) + game.bodies.filter((w) => w.owner === b.owner && w.train).length >= agentCap(game, b.owner)) return 'No room for another agent';
+  if (game.credits[b.owner] < AGENT.cost) return 'Not enough credits';
+  return null;
+}
+export function trainAgent(game, b) {
+  if (cantTrain(game, b)) return false;
+  game.credits[b.owner] -= AGENT.cost;
+  b.train = { left: AGENT.train, total: AGENT.train };
+  return true;
+}
+/** The agent guarding this world for its owner, or null. */
+export const guardOf = (game, b) => (b.owner >= 0 && game.spies[b.owner].find((a) => a.guard === b.id)) || null;
+export function cantGuard(game, b) { return guardOf(game, b) ? 'Already guarded' : freeAgents(game, b.owner).length ? null : 'No agents free'; }
+/** Keep an agent on a world of your own (or let it go): others leave more traces there, and it finds them by itself. */
+export function guardWorld(game, b, on = true) {
+  const g = guardOf(game, b);
+  if (!on) { if (g) g.guard = null; return !!g; }
+  if (cantGuard(game, b)) return false;
+  freeAgents(game, b.owner).at(-1).guard = b.id; // (the least experienced: the best are for the field)
+  return true;
+}
 /** Decoys, false colours and false courses come with the first step of Intelligence (the Vigil has them from the start). */
 export const cunning = (game, owner) => knows(game, owner, 'signals') || !!facOf(game, owner).agents;
 export const agentAt = (game, owner, b) => game.agents.find((a) => a.owner === owner && a.body === b.id) || null;
 const agentIn = (game, owner, b) => { const a = agentAt(game, owner, b); return a && a.at <= game.time ? a : null; };
 export function cantSendAgent(game, owner, b) {
-  if (!agentCap(game, owner)) return 'Needs Signals intercept';
   if (b.owner === owner) return 'Your own world';
   if (agentAt(game, owner, b)) return 'Already there';
-  if (game.agents.filter((a) => a.owner === owner).length >= agentCap(game, owner)) return 'No agents free';
+  if (!freeAgents(game, owner).length) return 'No agents free';
   if (!game.homes[owner] || game.homes[owner].blockaded) return 'Under blockade';
-  if (game.credits[owner] < AGENT.cost) return 'Not enough credits';
   return null;
 }
 const UNDERWAY = 1e12; // (an agent still aboard its courier; a number, so it survives being saved and sent)
 export function sendAgent(game, owner, b) {
   if (cantSendAgent(game, owner, b)) return false;
-  game.credits[owner] -= AGENT.cost;
+  const who = freeAgents(game, owner)[0];
+  game.spies[owner] = game.spies[owner].filter((a) => a !== who);
   const home = game.homes[owner], f = spawnShip(game, owner, 'freighter', home, { cargo: 0, src: null, courier: b.id });
   f.name = 'Courier'; setStats(game, f);
   const order = { type: 'orbit', body: b.id, profile: 'cruise', amax: f.st.accel };
   const plan = dryRun(game, f, order);
   giveOrder(game, f, order, game.nextId++);
-  game.agents.push({ owner, body: b.id, at: UNDERWAY, eta: game.time + plan.time, ship: f.id, op: 'watch', cool: 0, prep: 0, trace: 0 });
+  game.agents.push({ id: who.id, name: who.name, xp: who.xp || 0, owner, body: b.id, at: UNDERWAY, eta: game.time + plan.time, ship: f.id, op: 'watch', cool: 0, prep: 0, trace: 0 });
   return true;
 }
 /** A courier has made orbit: its agent goes down. */
 function landAgent(game, s, b) {
   const a = game.agents.find((x) => x.ship === s.id);
   if (!a) return;
-  if (b.owner === s.owner) { game.agents = game.agents.filter((x) => x !== a); return; }
+  if (b.owner === s.owner) { comeHome(game, a); return; }
   a.at = game.time; a.ship = null;
   note(game, { type: 'agentIn', owner: s.owner, at: b.id });
 }
 export function recallAgent(game, owner, b) {
-  const n = game.agents.length;
-  game.agents = game.agents.filter((a) => !(a.owner === owner && a.body === b.id && a.ship == null));
-  return game.agents.length < n;
+  const a = game.agents.find((x) => x.owner === owner && x.body === b.id && x.ship == null);
+  if (a) comeHome(game, a);
+  return !!a;
 }
 /** Standing work: 'watch' (getting ready), 'low' (nothing, and the traces fade), 'steal' (needs Spy rings), 'incite' (needs Fifth column). */
 export function setAgentOp(game, owner, b, op) {
@@ -733,8 +806,9 @@ export const sabotageCost = (a) => AGENT.opCost * Math.max(1, readiness(a));
 export function cantSabotage(game, owner, b, what) {
   const a = agentIn(game, owner, b);
   if (!a) return 'No agent in place';
-  if (!knows(game, owner, 'sabot')) return 'Needs Saboteurs';
+  if (!knows(game, owner, what === 'plans' ? 'rings' : 'sabot')) return what === 'plans' ? 'Needs Spy rings' : 'Needs Saboteurs';
   if (!readiness(a)) return 'Not ready yet';
+  if (what === 'plans') { if (b.owner < 0 || !(b.home || has(b, 'lab'))) return 'Nothing to copy'; if (!game.tech[owner].project) return 'Start some research first'; return game.credits[owner] < sabotageCost(a) ? 'Not enough credits' : null; }
   const rep = agentReport(game, owner, b); // (what the agent sees, which may be a lie; a guest does not know the other side's research)
   if (what === 'battery' ? rep.bhp <= 0 : what === 'lab' ? b.owner < 0 || !(b.home || has(b, 'lab')) || (!game.isGuest && !game.tech[b.owner].project) : !rep.building.length) return 'Nothing to hit';
   if (game.credits[owner] < sabotageCost(a)) return 'Not enough credits';
@@ -749,17 +823,20 @@ export function sabotage(game, owner, b, what) {
   // An agent being fed lies is told it worked. Nothing happened.
   note(game, { type: 'sabotaged', owner, at: b.id, what });
   if (a.fed) return true;
-  if (what === 'battery') { b.bhp = 0; b.bquiet = game.time + AGENT.quiet[n - 1]; }
+  if (what === 'plans') { const p = game.tech[owner].project; p.left = Math.max(0.1, p.left - p.total * AGENT.plans * n); }
+  else if (what === 'battery') { b.bhp = 0; b.bquiet = game.time + AGENT.quiet[n - 1]; }
   else if (what === 'lab') { const p = game.tech[b.owner].project; p.left = Math.min(p.total, p.left + p.total * 0.2 * n); }
   else if (n === 3) b.queue.shift();
   else b.queue[0].left += AGENT.stall[n - 1];
-  note(game, { type: 'sabotage', owner: b.owner, by: owner, at: b.id, what });
-  a.trace = (a.trace || 0) + (0.2 + 0.1 * n) * wary(game, b);
+  if (what !== 'plans') note(game, { type: 'sabotage', owner: b.owner, by: owner, at: b.id, what });
+  a.trace = (a.trace || 0) + (0.2 + 0.1 * n) * wary(game, b) * care(a); a.xp = (a.xp || 0) + n;
   if (a.trace >= 1) catchAgent(game, a, b);
   return true;
 }
 /** How quickly traces are noticed on a world. */
-const wary = (game, b) => (knows(game, b.owner, 'counter') ? 1.6 : 1) * (b.trait === 'listening' ? 1.6 : 1);
+const wary = (game, b) => (knows(game, b.owner, 'counter') ? 1.6 : 1) * (b.trait === 'listening' ? 1.6 : 1) * (guardOf(game, b) ? 1.8 : 1);
+/** A better agent leaves fewer. */
+const care = (a) => 1 - 0.2 * agentRank(a);
 /** Something is wrong here: an agent has left enough traces for the owner to notice. */
 export const suspicious = (game, b) => b.owner >= 0 && game.agents.some((a) => a.body === b.id && a.owner !== b.owner && a.at <= game.time && !a.found && (a.trace || 0) >= 0.5);
 /** The agent its owner knows about on this world, or null. */
@@ -814,7 +891,7 @@ export function buyWorld(game, owner, b) {
   const keep = b.bhp;
   capture(game, b, owner);
   b.bhp = keep; // (she came over willingly: the guns are intact)
-  game.agents = game.agents.filter((x) => x.body !== b.id || x.owner !== owner);
+  comeHome(game, agentAt(game, owner, b), 1);
   note(game, { type: 'bought', owner, at: b.id });
   return true;
 }
@@ -823,6 +900,20 @@ function catchAgent(game, a, b) {
   note(game, { type: 'agentCaught', owner: a.owner, by: b.owner, at: b.id });
 }
 function stepAgents(game, dt) {
+  for (const b of game.bodies) {
+    if (!b.train || b.blockaded) continue;
+    if (!levelOf(b, 'agency')) { game.credits[b.owner] += AGENT.cost; b.train = null; continue; }
+    b.train.left -= dt;
+    if (b.train.left > 0) continue;
+    const a = newAgent(game); b.train = null; game.spies[b.owner].push(a);
+    note(game, { type: 'agentReady', owner: b.owner, at: b.id, name: a.name });
+  }
+  for (const list of game.spies) for (const a of list) if (a.guard != null) {
+    const b = game.bodies[a.guard];
+    if (b.owner !== game.spies.indexOf(list)) { a.guard = null; a.back = game.time + AGENT.home; continue; } // (it slips away when the world falls)
+    const x = game.agents.find((q) => q.body === b.id && q.owner !== b.owner && q.at <= game.time && !q.found && (q.trace || 0) >= 0.35);
+    if (x) { x.found = true; a.xp = (a.xp || 0) + 1; note(game, { type: 'searched', owner: b.owner, at: b.id, hit: true }); }
+  }
   for (const a of game.agents.slice()) {
     const b = game.bodies[a.body];
     if (!game.alive[a.owner]) { game.agents = game.agents.filter((x) => x !== a); continue; }
@@ -832,12 +923,12 @@ function stepAgents(game, dt) {
       continue;
     }
     if (a.at > game.time) continue;
-    if (b.owner === a.owner) { game.agents = game.agents.filter((x) => x !== a); continue; }
+    if (b.owner === a.owner) { comeHome(game, a, 1); continue; }
     if (b.owner === NEUTRAL) { a.op = 'watch'; a.found = false; a.fed = null; continue; } // nobody is hunting it on an independent world
-    a.prep = Math.min(AGENT.ready[2], (a.prep || 0) + (a.op === 'watch' ? dt : a.op === 'low' ? 0 : dt * 0.4));
+    a.prep = Math.min(AGENT.ready[2], (a.prep || 0) + (a.op === 'watch' ? dt : a.op === 'low' ? 0 : dt * 0.4) * (1 + 0.25 * agentRank(a)));
     if (a.found) continue; // (its keepers let it carry on)
     const was = a.trace || 0;
-    a.trace = Math.max(0, was + AGENT.traces[a.op] * (a.op === 'low' ? 1 : wary(game, b)) * dt);
+    a.trace = Math.max(0, was + AGENT.traces[a.op] * (a.op === 'low' ? 1 : wary(game, b) * care(a)) * dt);
     if (was < 0.5 && a.trace >= 0.5) note(game, { type: 'suspicion', owner: b.owner, at: b.id });
     if (a.trace >= 1) catchAgent(game, a, b);
   }
@@ -1701,6 +1792,13 @@ function detect(game) {
     eyes[b.owner].push({ x: p.x, y: p.y, z: p.z, cold: RULES.cold * wide * worldSight(b, game), ident: RULES.ident * wide * worldSight(b, game) * (b.trait === 'listening' ? 6 : 1), skip: b.id, near: false });
     { const k = worldVeil(game, b, p); if (k < 1) { const e = eyes[b.owner][eyes[b.owner].length - 1]; e.cold *= k; e.ident *= k; e.near = true; } }
   }
+  // Sensor arrays: a wide look round, and a close look at whatever each is turned on.
+  for (const b of game.bodies) {
+    if (b.owner < 0 || !levelOf(b, 'array') || (b.stun || 0) > game.time) continue;
+    const p = game.bp[b.id], k = worldVeil(game, b, p), R = arrayReach(game, b) * k;
+    eyes[b.owner].push({ x: p.x, y: p.y, z: p.z, cold: R * RULES.arrayCold, ident: R, skip: b.id, near: k < 1 });
+    for (const w of aimed(b)) if (w.at <= game.time) { const q = game.bp[w.id]; eyes[b.owner].push({ x: q.x, y: q.y, z: q.z, cold: RULES.cold * RULES.worldSensor * wide, ident: 0, skip: w.id, near: true, clear: true }); }
+  }
   // An agent is a pair of eyes on the world she is on.
   for (const a of game.agents) {
     if (a.at > game.time || a.fed) continue; // (one that is being fed sees what it is shown)
@@ -1726,6 +1824,7 @@ function detect(game) {
       for (const e of lv ? [] : eyes[o]) {
         const d = Math.hypot(e.x - s.x, e.y - s.y, e.z - s.z);
         if (d < far) far = d;
+        if (e.clear) { if (d < e.cold && !blocked(game, e, s, e.skip, s.at ?? -1)) { lv = 2; break; } continue; }
         const near = s.fake ? d < e.cold * 0.8 : lit ? d < e.ident * veil : d < e.cold * s.st.sig * veil;
         if (!near && (!lit || hid || e.near)) continue;
         if (blocked(game, e, s, e.skip, s.at ?? -1)) continue;
@@ -2133,7 +2232,7 @@ export function capture(game, b, to) {
   const from = b.owner;
   tally(game, from, 'worldsLost'); tally(game, to, 'captured');
   game.credits[to] += b.stock; b.stock = 0;
-  b.owner = to; b.yt = 0; b.yo = NEUTRAL; b.queue = []; b.bhp = 0; b.bquiet = game.time + 30;
+  b.owner = to; b.yt = 0; b.yo = NEUTRAL; b.queue = []; b.train = null; b.watch = null; b.bhp = 0; b.bquiet = game.time + 30;
   if (b.mega && b.mega.done && b.mega.key === 'ark') b.mega.hold = MEGA.ark.hold; // (a captured Ark starts its count again)
   b.structures = b.structures.filter((x) => x.left <= 0 || x.next);
   for (const x of b.structures) { if (x.next) { delete x.next; x.left = 0; } delete x.scrap; }
@@ -2286,6 +2385,7 @@ export function step(game, dt) {
 }
 /** Set up the derived, unsaved parts of a game (also after loading one). */
 export function prepare(game) {
+  game.spies ||= Array.from({ length: game.players }, () => []); // (a game saved before agents were trained)
   game.rand = rng((game.seed ^ 0x9e3779b9) + Math.floor(game.time * 5));
   refreshBodies(game);
   game.homes = Array.from({ length: game.players }, (_, o) => game.bodies.find((b) => b.home && b.owner === o) || null);
@@ -2477,8 +2577,8 @@ function stepEvents(game) {
 export function snapshot(game, owner) {
   const r2 = (v) => Math.round(v * 100) / 100;
   return {
-    time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
-    bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner ? b.queue : [], stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
+    time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, spies: game.spies[owner], alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
+    bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
     ships: game.ships.filter((s) => s.seen[owner]).map((s) => {
       const mine = s.owner === owner, id2 = s.seen[owner] === 2, q = plotted(s, owner, game.time), old = s.fix && s.fix[owner] ? Math.round(game.time - s.fix[owner].t) : 0;
       return {
@@ -2494,7 +2594,7 @@ export function snapshot(game, owner) {
 /** Guest side: fold a snapshot into the local game, keeping body objects in place. */
 export function applySnapshot(game, snap, owner) {
   game.time = snap.time; game.over = snap.over; game.credits[owner] = snap.credits; game.tech[owner] = snap.tech;
-  if (snap.flare) game.flare = snap.flare; game.megaDone = snap.megaDone || {}; game.strikes = snap.strikes || []; if (snap.blackout) game.blackout = snap.blackout; if (snap.strikeReady) game.strikeReady = snap.strikeReady; game.agents = snap.agents || []; game.embargo = snap.embargo; game.isGuest = true; if (snap.series) game.series = snap.series; game.alive = snap.alive; game.stats = snap.stats;
+  if (snap.flare) game.flare = snap.flare; game.megaDone = snap.megaDone || {}; game.strikes = snap.strikes || []; if (snap.blackout) game.blackout = snap.blackout; if (snap.strikeReady) game.strikeReady = snap.strikeReady; game.agents = snap.agents || []; game.embargo = snap.embargo; game.isGuest = true; if (snap.spies) game.spies[owner] = snap.spies; if (snap.series) game.series = snap.series; game.alive = snap.alive; game.stats = snap.stats;
   snap.bodies.forEach((sb, i) => Object.assign(game.bodies[i], sb));
   for (const b of game.bodies) if (b.home && b.owner >= 0) game.homes[b.owner] = b; // a capital can move (conquest)
   const old = new Map(game.ships.map((s) => [s.id, s]));
