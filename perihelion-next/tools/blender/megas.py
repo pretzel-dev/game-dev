@@ -308,4 +308,5 @@ def plant():
 PARTS = [array_a, array_b, array_c, ark_a, ark_b, ark_c, spire_a, spire_b, spire_c, spire_wheel, platform, picket, ring_bay, ring_hub, berth, driver_a, driver_b, driver_c, plant]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.11, bays=0.14, glow=0.5)
     run('megas', 'megas', lambda: parts(PARTS, 6.0, 60), views=[(0.7, 0.5, 5.5, (i * 6.0, 0, 0)) for i in (1, 4, 6, 10, 14)] + [(1.5, 0.3, 7.0, (16 * 6.0, 0.4, 0))])

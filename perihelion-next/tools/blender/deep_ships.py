@@ -3,6 +3,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from new_powers import FLEETS, LOD
-from kit import fleet, run
+from kit import K, fleet, run
 
+K.dress = dict(size=0.05, bays=0.2, copper=True)
 run('deep_ships', 'deep-ships', lambda: fleet(FLEETS['union'], LOD, 100, 1.8))

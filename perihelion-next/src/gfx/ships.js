@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, GROUND_DETAIL, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 import { rng } from '../sim.js';
-import { SHADOW_GLSL, addShadowUniforms } from './shadow.js';
+import { SHADOW_GLSL, addShadowUniforms, HULL_LAYER } from './shadow.js';
 import { whenModel, sized } from './models.js';
 
 /**
@@ -25,51 +25,14 @@ export const HULL = 0, DARK = 1, PAINT = 2, WINDOW = 3, NAV_R = 4, NAV_G = 5, ST
 /** Worked ground (spoil, berms, pit benches): the world's own colour (`iGround`), not plating. */
 export const GROUND = 10;
 
-/** Hull plating: panels of slightly different tone, seams, hatches, scuffs. */
+/** Hull plating (made by tools/textures/plating.py): red is height, green tone, blue where edges are rubbed to bare metal. */
 let plating = null;
 export function platingTex() {
   if (plating) return plating;
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const r = rng(17);
-  g.fillStyle = '#d8d8d8';
-  g.fillRect(0, 0, S, S);
-  const plate = (x, y, w, h, depth) => {
-    if (depth > 4 || w < 18 || h < 18 || (depth > 1 && r() < 0.18)) {
-      const v = (196 + r() * 52) | 0;
-      g.fillStyle = `rgb(${v},${v},${v + 2})`;
-      g.fillRect(x + 1, y + 1, w - 2, h - 2);
-      // Panel seam, with a light edge on one side (reads as relief).
-      g.strokeStyle = 'rgba(30,34,40,0.6)';
-      g.lineWidth = 1;
-      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      g.strokeStyle = 'rgba(255,255,255,0.25)';
-      g.beginPath(); g.moveTo(x + 1.5, y + h - 1.5); g.lineTo(x + 1.5, y + 1.5); g.lineTo(x + w - 1.5, y + 1.5); g.stroke();
-      // Details: hatches, vents, rivet rows, a hazard stripe now and then.
-      const k = r();
-      if (k < 0.15) { g.fillStyle = 'rgba(40,44,52,0.45)'; g.fillRect(x + w * 0.3, y + h * 0.3, w * 0.3, h * 0.25); }
-      else if (k < 0.25) { g.fillStyle = 'rgba(30,32,36,0.5)'; for (let i = 0; i < 5; i++) g.fillRect(x + 3, y + 3 + i * 3, w * 0.4, 1); }
-      else if (k < 0.33) { g.fillStyle = 'rgba(30,30,30,0.45)'; for (let i = 3; i < w - 3; i += 4) { g.fillRect(x + i, y + 2, 1, 1); g.fillRect(x + i, y + h - 3, 1, 1); } }
-      else if (k < 0.36) {
-        g.save(); g.beginPath(); g.rect(x + 2, y + h - 7, w - 4, 5); g.clip();
-        for (let i = -10; i < w; i += 6) { g.fillStyle = 'rgba(190,140,30,0.7)'; g.beginPath(); g.moveTo(x + i, y + h); g.lineTo(x + i + 3, y + h); g.lineTo(x + i + 8, y + h - 8); g.lineTo(x + i + 5, y + h - 8); g.fill(); }
-        g.restore();
-      }
-      return;
-    }
-    if (w > h) { const cut = (w * (0.3 + r() * 0.4)) | 0; plate(x, y, cut, h, depth + 1); plate(x + cut, y, w - cut, h, depth + 1); }
-    else { const cut = (h * (0.3 + r() * 0.4)) | 0; plate(x, y, w, cut, depth + 1); plate(x, y + cut, w, h - cut, depth + 1); }
-  };
-  plate(0, 0, S, S, 0);
-  // Scuffs and streaks of grime.
-  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(20,20,26,${0.03 + r() * 0.06})`; g.fillRect(r() * S, r() * S, 1 + r() * 14, 1); }
-  for (let i = 0; i < 1200; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.04)'; g.fillRect(r() * S, r() * S, 1, 1); }
-  plating = new THREE.CanvasTexture(c);
-  plating.colorSpace = THREE.SRGBColorSpace;
+  plating = new THREE.TextureLoader().load(new URL('../assets/plating.webp', import.meta.url).href);
+  plating.colorSpace = THREE.NoColorSpace;
   plating.wrapS = plating.wrapT = THREE.RepeatWrapping;
-  plating.anisotropy = 4;
+  plating.anisotropy = 8;
   return plating;
 }
 
@@ -924,7 +887,7 @@ white.needsUpdate = true;
  */
 export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false) {
   const pl = platingTex();
-  const mat = new THREE.MeshStandardMaterial({ color: '#d4d8de', map: pl, roughnessMap: pl, metalness: 0.35, roughness: 0.62, emissive: '#06070a' });
+  const mat = new THREE.MeshStandardMaterial({ color: '#d4d8de', map: pl, metalness: 0.06, roughness: 0.6, emissive: '#06070a' });
   // A Blender-made model brings a shade map (`gnd.xy` on it): red is how open
   // each spot is to the sky (dark in joints and recesses), green its weathering.
   if (bakeTex) mat.defines = { ...mat.defines, BAKED: '' };
@@ -936,6 +899,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tBake = { value: bakeTex };
     if (look) { sh.uniforms.uHullC = { value: new THREE.Color(...look.hull) }; sh.uniforms.uLook = { value: new THREE.Vector2(look.rim, look.glow) }; }
+    sh.uniforms.uGlow = { value: new THREE.Color(...(bakeTex?.userData.glow || [1.0, 0.42, 0.12])) };
     sh.uniforms.uT = uT;
     sh.uniforms.uPxK = hullPx; sh.uniforms.uFill = fill; sh.uniforms.uShine = shine.at; sh.uniforms.uShineC = shine.color;
     sh.uniforms.tGround = { value: groundTex || white };
@@ -951,7 +915,11 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         uniform float uPxK; varying float vPx; varying vec3 vLocal; varying vec3 vShW; varying vec3 vSun3; varying float vDmg;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLocal = position;
-        vKind = kind; vTint = tint; vPaint = iPaint; vSun = iSun; vSeed = iSeed; vLit = iLit; vGround = iGround; vGnd = gnd;
+        vKind = kind; vTint = tint; vPaint = iPaint; vSun = iSun; vSeed = iSeed; vLit = mod(iLit, 2.0); vGround = iGround; vGnd = gnd;
+        #ifdef BAKED
+        // The drives (iLit above 2: how hard they burn) light the stern: what is near them, most of all what faces back.
+        vGnd.z = max(0.0, iLit - vLit) * 0.5 * exp(-max(0.0, gnd.z) / 0.075) * (0.22 + 0.78 * max(0.0, -normal.z));
+        #endif
         // (whole numbers of iHull are damage in tenths; what is left is the hull's grey)
         vDmg = floor(iHull + 0.001) * 0.1; vHull = iHull - floor(iHull + 0.001);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -969,14 +937,31 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         ${GROUND_DETAIL}
         uniform float uGroundR, uBare; vec3 gGp; float gFine;
         #ifdef BAKED
-        uniform sampler2D tBake;
+        uniform sampler2D tBake; uniform vec3 uGlow;
         #endif
         #ifdef LOOK
         uniform vec3 uHullC; uniform vec2 uLook;
         #endif
         ${SHADOW_GLSL}
+        #define PLATE_TX ${(1 / 1024).toFixed(8)}
+        vec2 plateUv; float plated = 0.0, worn = 0.0; vec3 geoN;
         float isK(float k) { return 1.0 - step(0.5, abs(vKind - k)); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        geoN = normal;
+        if (plated > 0.0) {
+          // The plating's relief: seams sunk, hatches and boxes proud. Sampled a texel to each side, and turned by how the map lies on the hull.
+          float hx = texture2D(map, plateUv + vec2(PLATE_TX, 0.0)).r - texture2D(map, plateUv - vec2(PLATE_TX, 0.0)).r;
+          float hy = texture2D(map, plateUv + vec2(0.0, PLATE_TX)).r - texture2D(map, plateUv - vec2(0.0, PLATE_TX)).r;
+          if (closeK > 0.0) {
+            hx += (texture2D(map, fineUv + vec2(0.0, PLATE_TX)).r - texture2D(map, fineUv - vec2(0.0, PLATE_TX)).r) * 0.4 * closeK;
+            hy += (texture2D(map, fineUv + vec2(PLATE_TX, 0.0)).r - texture2D(map, fineUv - vec2(PLATE_TX, 0.0)).r) * 0.4 * closeK;
+          }
+          vec3 qx = dFdx(-vViewPosition), qy = dFdy(-vViewPosition), g1 = cross(qy, normal), g2 = cross(normal, qx);
+          float dt = dot(qx, g1); dt = dt < 0.0 ? min(dt, -1e-14) : max(dt, 1e-14);
+          vec2 ux = dFdx(plateUv), uy = dFdy(plateUv);
+          vec3 gu = (ux.x * g1 + uy.x * g2) / dt, gv = (ux.y * g1 + uy.y * g2) / dt;
+          normal = normalize(normal - (hx * gu / max(length(gu), 1e-6) + hy * gv / max(length(gv), 1e-6)) * 2.6 * plated);
+        }
         if (gFine > 0.0) {
           // Its relief, from how the height changes across the screen.
           float gh = groundBumps(gGp) * 0.012;
@@ -985,7 +970,20 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           vec3 grd = sign(det) * (dFdx(gh) * r1 + dFdy(gh) * r2);
           normal = normalize(max(abs(det), 1e-12) * normal - clamp(grd / max(abs(det), 1e-12), -0.45, 0.45) * max(abs(det), 1e-12));
         }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <map_fragment>', `
+        plateUv = vMapUv * 0.72 + vec2(vSeed * 0.37, 0.0);
+        vec3 plate = texture2D(map, plateUv).rgb;
+        // Close to, a finer layer of the same: what looked like a plate turns out to be many.
+        vec2 fineUv = plateUv.yx * 3.7 + 0.31;
+        vec3 small = texture2D(map, fineUv).rgb;
+        float closeK = smoothstep(260.0, 700.0, vPx);
+        plate.g *= mix(1.0, 0.62 + small.g * 0.52, closeK * 0.55);
+        plate.b = max(plate.b, small.b * closeK * 0.3);
+        // Radiators, cells, tanks, mirrors, lights and ground aren't armour plate.
+        plated = isK(0.0) + isK(1.0) * 0.8 + isK(2.0);
+        vec3 sampledDiffuseColor = mix(vec3(1.0), vec3(plate.g * 1.22), plated);
+        diffuseColor.rgb *= sampledDiffuseColor;
+        worn = plate.b * plated;
         #ifdef WRECK
         {
           float jag = snoise(vec3(vLocal.xy * 14.0, vSeed * 9.0)) * 0.05 + snoise(vec3(vLocal.xy * 45.0, vSeed * 3.0)) * 0.02;
@@ -994,8 +992,6 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           gHot = exp(-min(a, b) * 22.0) * vGround.z;
         }
         #endif
-        // Radiators and solar cells aren't armour plate: no plating pattern.
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, isK(8.0) + isK(9.0) + isK(11.0) + isK(12.0) + isK(13.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), isK(10.0));`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dark = isK(1.0) + isK(7.0);
@@ -1020,12 +1016,15 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         base = mix(base, vec3(0.55, 0.58, 0.62), sol * cell * 0.6 * fine);
         diffuseColor.rgb *= mix(base, vPaint * 0.9 + 0.04, paint);
         #ifdef BAKED
-        vec2 bk = texture2D(tBake, vGnd.xy).rg;
-        // (plating drawn fainter: the shade map and the model's own detail carry it)
-        float plateK = isK(0.0) + isK(1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / max(sampledDiffuseColor.rgb, vec3(0.05)) * mix(vec3(0.8), sampledDiffuseColor.rgb, 0.5), plateK);
-        diffuseColor.rgb *= mix(0.66, 1.0, bk.g) * mix(0.5, 1.0, bk.r);
+        vec3 bk = texture2D(tBake, vGnd.xy).rgb;
+        diffuseColor.rgb *= mix(0.62, 1.0, bk.g) * mix(0.55, 1.0, bk.r);
         #endif
+        // Paint rubbed through at the edges, down to bare metal.
+        #ifdef BAKED
+        worn = max(worn, bk.b * clamp(bk.g * 1.5 - 0.35, 0.0, 1.0) * (isK(0.0) + isK(1.0) + isK(2.0)));
+        #endif
+        worn *= smoothstep(18.0, 60.0, vPx);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.61, 0.59), worn * 0.62);
         {
           // Worked ground: the world's colour, with grit up close.
           vec3 q = floor(vLocal * 900.0);
@@ -1067,24 +1066,26 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // Bare structure is worked metal (it catches the sun), radiators are
         // matte ceramic, solar cells glassy.
+        roughnessFactor = mix(roughnessFactor + (0.8 - plate.g) * 0.35 * plated, 0.36, worn);
         roughnessFactor = mix(roughnessFactor, 0.45, isK(1.0));
         roughnessFactor = mix(roughnessFactor, 0.9, isK(8.0));
         roughnessFactor = mix(roughnessFactor, 0.22, isK(9.0));
         roughnessFactor = mix(roughnessFactor, 1.0, isK(10.0));
-        roughnessFactor = mix(roughnessFactor, 0.48, isK(11.0));
+        roughnessFactor = mix(roughnessFactor, 0.34, isK(11.0));
         roughnessFactor = mix(roughnessFactor, 0.42, isK(12.0));
         roughnessFactor = mix(roughnessFactor, 0.5, isK(13.0));
         #ifdef BAKED
         roughnessFactor = clamp(roughnessFactor + (0.55 - bk.g) * 0.3, 0.2, 1.0);
         #endif`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.7, isK(1.0));
+        metalnessFactor = mix(metalnessFactor, 0.55, isK(1.0));
         metalnessFactor = mix(metalnessFactor, 0.05, isK(8.0));
         metalnessFactor = mix(metalnessFactor, 0.5, isK(9.0));
         metalnessFactor = mix(metalnessFactor, 0.0, isK(10.0));
-        metalnessFactor = mix(metalnessFactor, 0.6, isK(11.0));
-        metalnessFactor = mix(metalnessFactor, 0.5, isK(12.0));
-        metalnessFactor = mix(metalnessFactor, 0.1, isK(13.0));`)
+        metalnessFactor = mix(metalnessFactor, 0.82, isK(11.0));
+        metalnessFactor = mix(metalnessFactor, 0.65, isK(12.0));
+        metalnessFactor = mix(metalnessFactor, 0.1, isK(13.0));
+        metalnessFactor = mix(metalnessFactor, 0.75, worn);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           // Soft pulses, not on/off: a light switching on in one frame reads as a flash.
@@ -1102,6 +1103,12 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           totalEmissiveRadiance += isK(6.0) * vec3(2.2) * flash * vLit * near;
           totalEmissiveRadiance += isK(7.0) * vec3(0.6, 0.9, 1.6) * vLit * near;
           totalEmissiveRadiance += paint * vPaint * 0.05;
+          #ifdef BAKED
+          // Machinery bays lit from inside: hottest under the lamp, a slow waver, no two ships' quite alike.
+          float lamp = isK(14.0) * vTint * 0.5;
+          totalEmissiveRadiance += (uGlow * lamp * 4.2 + mix(uGlow, vec3(1.0), 0.45) * pow(lamp * 2.0, 5.0) * 1.3) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.68, 1.0) * vGnd.z * 2.4 * (1.0 - isK(7.0));
+          #endif
           #ifdef LOOK
           totalEmissiveRadiance += paint * vPaint * uLook.y * 0.9 * vLit * near;
           #endif
@@ -1113,7 +1120,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // In the sun's eye (an eclipse: vSun) and out of other buildings' shadows.
-        float shd = vSun * sunShadow(vShW, 0.004);
+        float shd = vSun * sunShadow(vShW + geoN * uShadowBias * 1.5, uShadowBias);
         reflectedLight.directDiffuse *= shd;
         reflectedLight.directSpecular *= shd;
         {
@@ -1122,7 +1129,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // sun stays the one strong, directional light.
           float ndv = abs(dot(normal, normalize(vViewPosition)));
           float rim = pow(1.0 - ndv, 3.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.5, 0.58, 0.78) * (0.1 + rim * 0.42) * uFill;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.56, 0.6, 0.7) * (0.055 + rim * 0.1) * uFill;
           #ifdef LOOK
           // A dark hull keeps a thin cold edge, or it is lost against the sky.
           reflectedLight.indirectDiffuse += vec3(0.05, 0.06, 0.085) * (0.12 + rim) * uLook.x * uFill;
@@ -1140,6 +1147,10 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
             vec3 nw = inverseTransformDirection(normal, viewMatrix);
             float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
             reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 4.6 * (1.0 - isK(10.0));
+            // The world mirrored, blurred, in bare metal and gloss.
+            vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+            float edge = sqrt(max(0.0, 1.0 - big * big)), soft = 0.12 + roughnessFactor * 0.7;
+            reflectedLight.indirectSpecular += material.specularColor * uShineC * day * 2.2 * smoothstep(edge - soft, edge + soft, dot(rw, tw)) * (1.0 - isK(10.0));
           }
         }
         #ifdef BAKED
@@ -1270,6 +1281,7 @@ export function singleHull(geo, uT, groundTex = null) {
   const a = (n, v) => { const at = new THREE.InstancedBufferAttribute(new Float32Array(v), v.length); g.setAttribute(n, at); return at; };
   const paint = a('iPaint', [0.6, 0.6, 0.6]), sun = a('iSun', [1]), lit = a('iLit', [0]), ground = a('iGround', [0.2, 0.19, 0.18]);
   a('iSeed', [Math.random()]); a('iHull', [0.95]);
+  m.layers.enable(HULL_LAYER);
   m.setMatrixAt(0, new THREE.Matrix4());
   m.frustumCulled = false;
   m.userData.set = (color, sunV, on) => {
@@ -1303,6 +1315,8 @@ const SHIP_MODELS = { concord: 'concordShips', boreal: 'borealShips', holds: 'ho
  * How a new power's hulls are coloured: `hull` multiplies its plating (bone for the Union, near black for the Vigil),
  * `rim` lifts the edges off a black sky, `glow` lights its paint. Carried on the shade map, so wreckage matches.
  */
+/** The light inside each fleet's machinery bays. */
+const GLOW = { mirror: [1.0, 0.55, 0.2], deep: [1.0, 0.4, 0.1], vigil: [0.42, 0.5, 1.0], concord: [1.0, 0.6, 0.28], boreal: [1.0, 0.27, 0.06], holds: [1.0, 0.48, 0.13] };
 const HULL_LOOK = { mirror: { hull: [1, 1, 1], rim: 0, glow: 0 }, deep: { hull: [0.8, 0.775, 0.72], rim: 0, glow: 0 }, vigil: { hull: [0.76, 0.79, 0.86], rim: 1, glow: 1 } };
 /** One per world with a surface map (same shader; only its ground texture differs). */
 const groundMats = new WeakMap();
@@ -1322,6 +1336,7 @@ export function createShipRenderer(scene, max) {
     const attr = (n, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; };
     m.userData = { paint: attr('iPaint', 3), sun: attr('iSun', 1), seed: attr('iSeed', 1), hull: attr('iHull', 1), n: 0 };
     m.userData.lit = attr('iLit', 1);
+    m.layers.enable(HULL_LAYER);
     m.frustumCulled = false;
     m.count = 0;
     scene.add(m);
@@ -1362,7 +1377,7 @@ export function createShipRenderer(scene, max) {
   // A faction's models are fetched the first time one of its ships is drawn.
   const asked = new Set();
   const fetchModels = (faction) => whenModel(SHIP_MODELS[faction], (m) => {
-    m.bake.userData.look = HULL_LOOK[faction];
+    m.bake.userData.look = HULL_LOOK[faction]; m.bake.userData.glow = GLOW[faction];
     const n = HULL_CLASSES.length, f = HULL_FACTIONS.indexOf(faction), bm = bakedHullMaterial(uT, m.bake);
     const X = m.extras, own = !!X.true_size;
     let eo = 0;
@@ -1476,7 +1491,7 @@ export function createShipRenderer(scene, max) {
         m.userData.paint.setXYZ(i, col.r, col.g, col.b);
         m.userData.sun.setX(i, sun);
         m.userData.seed.setX(i, (seed * 0.137) % 1);
-        m.userData.hull.setX(i, hull); m.userData.lit.setX(i, lit ? 1 : 0);
+        m.userData.hull.setX(i, hull); m.userData.lit.setX(i, (lit ? 1 : 0) + (burning ? 2 : 0));
         const rm = rotors[type];
         if (rm) {
           const j = rm.userData.n++;

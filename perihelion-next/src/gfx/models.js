@@ -105,6 +105,8 @@ function prepare(src, extras) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), fn = new THREE.Vector3();
   return lists.map((tris, part) => {
     if (!tris) return null;
+    let stern = Infinity;
+    for (const i of tris) for (let j = i; j < i + 3; j++) stern = Math.min(stern, pos.getZ(j));
     const m = tris.length * 3, ox = (part % hulls) * spacing, oy = part >= hulls ? lodY : 0;
     const P = new Float32Array(m * 3), N = new Float32Array(m * 3), kind = new Float32Array(m), tint = new Float32Array(m), gnd = new Float32Array(m * 3), uv = new Float32Array(m * 2);
     let k = 0;
@@ -118,7 +120,7 @@ function prepare(src, extras) {
         N[k * 3] = nor.getX(j); N[k * 3 + 1] = nor.getY(j); N[k * 3 + 2] = nor.getZ(j);
         kind[k] = Math.round(col.getX(j) * 15);
         tint[k] = col.getY(j) * 2;
-        gnd[k * 3] = uv0.getX(j); gnd[k * 3 + 1] = 1 - uv0.getY(j); gnd[k * 3 + 2] = 1;
+        gnd[k * 3] = uv0.getX(j); gnd[k * 3 + 1] = 1 - uv0.getY(j); gnd[k * 3 + 2] = z - stern; // (how far forward of the drives: they light what is near them)
         if (ax >= ay && ax >= az) { uv[k * 2] = z; uv[k * 2 + 1] = y; }
         else if (ay >= az) { uv[k * 2] = x; uv[k * 2 + 1] = z; }
         else { uv[k * 2] = x; uv[k * 2 + 1] = y; }

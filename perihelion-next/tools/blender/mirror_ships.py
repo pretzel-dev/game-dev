@@ -3,6 +3,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from new_powers import FLEETS, LOD
-from kit import fleet, run
+from kit import K, fleet, run
 
+K.dress = dict(size=0.045, bays=0.15, tone=(0.88, 1.05), paint=0.012)
 run('mirror_ships', 'mirror-ships', lambda: fleet(FLEETS['league'], LOD, 100, 1.8))

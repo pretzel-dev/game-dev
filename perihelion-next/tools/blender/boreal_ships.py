@@ -277,4 +277,5 @@ def freighter():
 HULLS = [corvette, frigate, escort, battleship, tender, freighter]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.055, bays=0.22, thick=0.0038)
     run('boreal_ships', 'boreal-ships', lambda: fleet(HULLS, LOD, 130), views=[(0.5, 0.35, LEN[i] * 2.6, (i * 1.6, 0, LEN[i] * 0.45)) for i in range(6)])

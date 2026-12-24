@@ -371,4 +371,5 @@ def build():
 
 
 # Previews: each hull from above its port quarter, then from below its bow.
+K.dress = dict(size=0.045, bays=0.17)
 run('concord_ships', 'concord-ships', build, views=[(2.2, 0.45, LEN[i] * 2.3, (i * SPACING, 0, LEN[i] * 0.48)) for i in range(6)] + [(0.9, -0.35, LEN[i] * 2.3, (i * SPACING, 0, LEN[i] * 0.48)) for i in (1, 3)])

@@ -13,10 +13,11 @@ ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 STEPS = tuple(ARGS) or ('build', 'bake', 'export')
 OUT = os.path.join(ROOT, 'src', 'assets')
 BAKE_PX = 2048
-OUT_PX = 1024
+OUT_PX = 2048
 
 HULL, DARK, PAINT, WINDOW, NAV_R, NAV_G, STROBE, THROAT, RAD, SOLAR = range(10)
 GOLD, COPPER, ICE = 11, 12, 13  # mirror gold, copper pipes and tanks, pale aerials (10 is worked ground, in the game)
+GLOW = 14  # lit from inside: `tint` is how brightly
 TAU = math.pi * 2
 D = math.radians
 rnd = random.Random(11)
@@ -33,6 +34,8 @@ class K:
     engines = []      # this model's drive bells in housings: (x, y, where the torch starts, radius)
     jets = []         # where its attitude jets sit: (z, distance out from the axis)
     file = 'model'
+    dress = {}        # how bare hull is covered in plates (dress.py), or None to leave it
+    far = set()       # which parts are far-off versions: those are left bare
     views = ((0.9, 0.35, 3.3, (0, 0, 0)),)
 
 
@@ -40,6 +43,8 @@ def begin(part, offset=(0, 0, 0), lod=0.0, seed=11):
     K.part, K.base, K.lod = part, Matrix.Translation(Vector(offset)), lod
     K.origin = K.base.copy()
     K.engines, K.jets = [], []
+    if lod:
+        K.far.add(part)
     rnd.seed(seed)
 
 
@@ -761,22 +766,33 @@ def bake(ob):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
+    # Three more passes: the shade in tight corners, and the edges that stand out (where paint wears through): how much of
+    # a small ball round each spot, inside the hull, is hull.
+    def ao_node(dist, inside):
+        n = nt.nodes.new('ShaderNodeAmbientOcclusion'); n.inside = inside; n.samples = 16; n.inputs['Distance'].default_value = dist
+        return n.outputs['AO']
+    near_, edge_ = ao_node(0.022, False), ao_node(0.0045, True)
     res = []
-    for kind in ('AO', 'EMIT'):
+    for kind in ('AO', 'EMIT', 'NEAR', 'EDGE'):
+        if kind in ('NEAR', 'EDGE'):
+            nt.links.new(near_ if kind == 'NEAR' else edge_, em.inputs['Color']); sc.cycles.samples = 24
         im = image(f'{K.name}_{kind}')
         tex.image = im
         nt.nodes.active = tex
-        bpy.ops.object.bake(type=kind, margin=6, use_clear=True)
+        bpy.ops.object.bake(type='AO' if kind == 'AO' else 'EMIT', margin=6, use_clear=True)
         a = np.empty(BAKE_PX * BAKE_PX * 4, dtype=np.float32)
         im.pixels.foreach_get(a)
         res.append(a.reshape(BAKE_PX, BAKE_PX, 4)[:, :, 0].copy())
-    ao, wx = res
+    ao, wx, near, edge = res
+    ao = ao * (0.35 + 0.65 * near)  # broad shade, and dark lines in the joints
+    edge = np.clip((1 - edge) * 2.2 - 0.25, 0, 1)
     c = int(BAKE_PX * 0.02)
     ao[:c, :c] = 0.92
     wx[:c, :c] = 0.7
+    edge[:c, :c] = 0
     final = image(K.name + '_bake')
     px = np.ones((BAKE_PX, BAKE_PX, 4), dtype=np.float32)
-    px[:, :, 0], px[:, :, 1], px[:, :, 2] = ao, wx, 0.0
+    px[:, :, 0], px[:, :, 1], px[:, :, 2] = ao, wx, edge
     final.pixels.foreach_set(px.ravel())
     final.update()
     return final
@@ -785,10 +801,10 @@ def bake(ob):
 def export(ob, im):
     os.makedirs(OUT, exist_ok=True)
     if im:
-        im.scale(OUT_PX, OUT_PX)  # baked large, shipped small: the shade is soft
+        im.scale(OUT_PX, OUT_PX)  # (blue is the worn edges: they need the size)
         im.filepath_raw = os.path.join(OUT, K.file + '-bake.webp')
         im.file_format = 'WEBP'
-        im.save(quality=82)
+        im.save(quality=80)
     ob.data.materials.clear()
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
@@ -875,11 +891,18 @@ def run(name, file, build, views=None, extras=None):
         unwrap(ob)
     if 'bake' in STEPS:
         im = bake(ob)
+    if K.dress is not None and ('build' in STEPS):
+        from dress import dress
+        dress(ob, K.dress, K.far, part_div=K.part_div)
+        me = ob.data
+        me.color_attributes.active_color = me.color_attributes['Col']
+        me.color_attributes.render_color_index = list(me.color_attributes).index(me.color_attributes['Col'])
     if 'export' in STEPS:
         export(ob, im)
     if 'preview' in STEPS:
         preview(ob)
     if bpy.app.background:
         os.makedirs(os.path.join(ROOT, 'tools', 'blender', 'out'), exist_ok=True)
+        if im: im.pack()
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'tools', 'blender', 'out', name + '.blend'))
     print('MODEL', name, 'verts', len(ob.data.vertices), 'tris', sum(len(p.vertices) - 2 for p in ob.data.polygons))

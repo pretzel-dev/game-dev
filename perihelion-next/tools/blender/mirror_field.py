@@ -172,4 +172,5 @@ def build():
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.08, bays=0.12, paint=0.0)
     run('mirror_field', 'mirror-field', build, views=[(0.9, 0.3, 9, (0, 0, 0.8)), (-0.9, 0.3, 7, (0, 0, 0)), (0.9, 0.3, 8, (6, 0, 0))])

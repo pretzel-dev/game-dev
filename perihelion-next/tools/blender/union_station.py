@@ -343,4 +343,5 @@ def build():
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.2, bays=0.18, copper=True)
     run('union_station', 'union-station', build, views=[(0.7, 0.35, 8.5, (0, 0, 0)), (0.5, -0.3, 4.5, (0, -0.3, 1.2)), (0.4, 0.4, 7, (6, 0, 0)), (0.7, 0.35, 9, (12, 0, 0))])

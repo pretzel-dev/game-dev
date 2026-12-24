@@ -283,4 +283,5 @@ def freighter():
 HULLS = [corvette, frigate, escort, battleship, tender, freighter]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.04, bays=0.17, tone=(0.72, 1.1), paint=0.05)
     run('holds_ships', 'holds-ships', lambda: fleet(HULLS, LOD, 160), views=[(0.5, 0.35, LEN[i] * 2.6, (i * 1.6, 0, LEN[i] * 0.45)) for i in range(6)])

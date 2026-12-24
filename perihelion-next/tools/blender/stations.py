@@ -156,4 +156,5 @@ def yard():
 PARTS = [wheel_body, wheel_rim, hub, yard]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.028, bays=0.16)
     run('stations', 'stations', lambda: parts(PARTS, 2.0, 40), views=[(0.6, 0.4, 2.4, (i * 2.0, 0, 0)) for i in range(4)])

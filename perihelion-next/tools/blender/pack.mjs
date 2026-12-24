@@ -10,7 +10,7 @@ const from = process.env.MESHOPT_DIR ? createRequire(process.env.MESHOPT_DIR + '
 const { MeshoptEncoder: E } = await import(pathToFileURL(from.resolve('meshoptimizer')).href);
 await E.ready;
 
-const BITS = { POSITION: 14, NORMAL: 9, TEXCOORD_0: 12 }; // kept as floats, rounded to this many bits
+const BITS = { POSITION: 16, NORMAL: 9, TEXCOORD_0: 12 }; // kept as floats, rounded to this many bits
 
 for (const file of process.argv.slice(2)) {
   const d = readFileSync(file), n = d.readUInt32LE(12), j = JSON.parse(d.toString('utf8', 20, 20 + n));

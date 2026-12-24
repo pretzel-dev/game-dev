@@ -125,4 +125,5 @@ def build():
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.16, bays=0.14, paint=0.0)
     run('listening_tower', 'listening-tower', build, views=[(1.2, 0.2, 10, (0, 0, 2.5)), (2.0, 0.1, 5, (0, 0, 1)), (1.2, 0.2, 10, (7, 0, 2.5))])
