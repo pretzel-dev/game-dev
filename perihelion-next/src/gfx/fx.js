@@ -6,14 +6,14 @@ import { NOISE, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
  * when spawned (a ring buffer), and the shader works out where each one is
  * and how it looks from its age, so there's no per-frame work on the CPU.
  *
- * Kinds: flash (a hot, brief glow), fireball (billowing, cooling from white
- * to deep red), spark (a streak along its velocity that cools as it flies),
+ * Kinds: flash (a hot, brief glow), burst (a hollow shell of gas, cooling as
+ * it thins), spark (a streak along its velocity that cools as it flies),
  * shockwave (an expanding ring), bolt (a tracer round flying a straight
  * line), beam (a railgun's instant line, fading).
  *
  * In vacuum there's no smoke and nothing hangs about: explosions are a
- * flash, a short-lived fireball of venting atmosphere and fuel, and a cloud
- * of glowing debris that keeps going.
+ * flash, a thin shell of gas flying straight out, and fine glowing grit that
+ * keeps going. No orange fireballs and no shock rings (there is no air).
  */
 const FLASH = 0, FIRE = 1, SPARK = 2, RING = 3, BOLT = 4, BEAM = 5;
 
@@ -47,17 +47,17 @@ export function createFx(scene, max = 4096) {
         if (age < 0.0 || age > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         float t = age * aTime.y;
         // Debris and sparks slow a little (a tidy look, not physics).
-        float drag = aKind.x == ${SPARK}.0 ? 1.2 : aKind.x == ${FIRE}.0 ? 2.5 : 0.0;
+        float drag = aKind.x == ${SPARK}.0 ? 0.25 : 0.0;
         float travel = drag > 0.0 ? (1.0 - exp(-drag * t)) / drag : t;
         vec3 p = aP0 + aVel * travel + aDrift * (uG - aTime.z); // drift: carried along with the ship or world it is at, by the game's clock (which can run fast, or stop)
-        float size = mix(aSize.x, aSize.y, aKind.x == ${FIRE}.0 ? sqrt(age) : age);
+        float size = mix(aSize.x, aSize.y, age);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         // Far away, a flash only a pixel or two across fades rather than sparkles.
         vFade = aKind.x == ${FLASH}.0 || aKind.x == ${FIRE}.0 || aKind.x == ${RING}.0 ? clamp(size / (uPx * -mv.z) / 4.0, 0.12, 1.0) : 1.0;
         // Rounds, beams and sparks never get thinner than about a pixel.
         if (aKind.x == ${SPARK}.0 || aKind.x == ${BOLT}.0 || aKind.x == ${BEAM}.0) size = max(size, uPx * -mv.z * (aKind.x == ${BEAM}.0 ? 2.0 : 1.3));
         vec3 dirW = aDir;
-        if (aKind.x == ${SPARK}.0) dirW = -aVel * exp(-drag * t) * 0.06;
+        if (aKind.x == ${SPARK}.0) dirW = -aVel * 0.035;
         float len = length(dirW);
         vLen = len;
         if (len > 1e-5) {
@@ -91,19 +91,24 @@ export function createFx(scene, max = 4096) {
           float k = (exp(-r * r * 6.0) * 1.5 + exp(-r * 3.5) * 0.35) * smoothstep(1.0, 0.6, r);
           col = vCol * k * pow(abs(1.0 - vAge), 2.0);
         } else if (vKind < 1.5) {
-          // Fireball: billowing noise, cooling from white-yellow to red, thinning out.
-          float n = fbm(vec3(vQ * 1.8, vSeed * 10.0 + vAge * 1.5), 4) * 0.5 + 0.5;
-          float edge = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.7);
-          float dens = edge * smoothstep(0.15, 0.6, n + (1.0 - vAge) * 0.4 - r * 0.3);
-          float temp = (1.0 - vAge) * (0.6 + n * 0.6) - r * 0.25;
-          vec3 ramp = mix(vec3(0.6, 0.05, 0.01), vec3(1.0, 0.45, 0.08), smoothstep(0.05, 0.45, temp));
-          ramp = mix(ramp, vec3(1.0, 0.9, 0.7), smoothstep(0.5, 0.95, temp));
-          col = ramp * vCol * dens * (1.0 - vAge * 0.7) * (1.0 + smoothstep(0.6, 1.0, temp) * 2.0);
+          // A burst in vacuum: a shell of gas and grit flying straight out, so it is drawn as a hollow ball, brightest
+          // where you look along its skin, torn into fingers that keep their direction. It thins and cools; it never billows.
+          if (r > 1.0) discard;
+          float z = sqrt(1.0 - r * r), skin = min(0.32 / max(z, 0.16), 1.6);
+          vec3 n = vec3(vQ, z), o = vec3(vSeed * 37.0);
+          float fine = snoise(n * 9.0 + o), a = 0.0;
+          for (int k = 0; k < 2; k++) { n.z = k == 0 ? z : -z; a += pow(clamp(0.46 + 0.4 * snoise(n * 5.0 + o) + 0.38 * snoise(n * 16.0 - o), 0.0, 1.0), 3.2); }
+          float core = exp(-r * r * 26.0) * pow(1.0 - vAge, 6.0) * 2.0;
+          float dens = a * skin * (1.0 - smoothstep(0.55 + 0.3 * fine, 1.0, r)) * pow(1.0 - vAge, 3.2);
+          float temp = (1.0 - vAge) * (1.0 - vAge);
+          vec3 ramp = mix(vec3(0.2, 0.19, 0.2), vec3(1.0, 0.7, 0.42), smoothstep(0.02, 0.4, temp));
+          ramp = mix(ramp, vec3(1.0, 0.95, 0.88), smoothstep(0.35, 0.8, temp));
+          col = vCol * (ramp * dens * 0.75 + vec3(1.0, 0.94, 0.84) * core);
         } else if (vKind < 2.5) {
           // Spark: a thin hot streak, cooling.
-          float k = exp(-vQ.x * vQ.x * 4.0) * smoothstep(1.0, 0.2, abs(vQ.y));
+          float tail = vQ.y * 0.5 + 0.5, k = exp(-vQ.x * vQ.x * (4.0 + 14.0 * tail)) * pow(1.0 - tail, 1.6) * smoothstep(-1.0, -0.9, vQ.y); // (sharp at the head, drawn out behind)
           vec3 hot = mix(vCol, vec3(1.0, 0.95, 0.85), 1.0 - vAge);
-          col = hot * k * (1.0 - vAge) * 2.0;
+          col = hot * k * pow(1.0 - vAge, 1.4) * 3.2;
         } else if (vKind < 3.5) {
           // Shockwave: a thin bright ring.
           float k = exp(-pow(abs((r - 0.85) / 0.06), 2.0));
@@ -178,20 +183,20 @@ export function createFx(scene, max = 4096) {
         dirty = false;
       }
     },
-    /** A ship blowing up at p, `scale` ~ 1 for a ship. */
+    /** Something blowing up at p, `scale` ~ 1 for a ship: a white flash, a shell of gas, and grit that flies on. */
     explosion(p, scale = 1) {
-      emit(FLASH, p, null, null, '#ffffff', 0.16, 0.3 * scale, 1.5 * scale, 0, 3.5);
-      emit(RING, p, null, null, '#9fd4ff', 0.5, 0.15 * scale, 1.9 * scale, 0, 1.2);
-      emit(FIRE, p, rnd().multiplyScalar(0.2), null, '#ffffff', 0.75 + Math.random() * 0.2, 0.25 * scale, 0.95 * scale, 0.02, 2.2);
-      for (let k = 0; k < 2; k++) emit(FIRE, d.copy(p).add(rnd().multiplyScalar(0.25 * scale)), rnd().multiplyScalar(0.4), null, '#ffffff', 0.55, 0.12 * scale, 0.5 * scale, 0.08 + k * 0.12, 2);
-      for (let k = 0; k < 16; k++) emit(SPARK, p, rnd().multiplyScalar((1.5 + Math.random() * 3.5) * scale), null, '#ff9a40', 0.5 + Math.random() * 0.8, 0.025 * scale, 0.015 * scale, 0, 3);
-      // Glowing debris that keeps going.
-      for (let k = 0; k < 6; k++) emit(FLASH, p, rnd().multiplyScalar(0.4 + Math.random() * 0.8), null, '#ff7a30', 1.5 + Math.random() * 1.5, 0.06 * scale, 0.025 * scale, 0.05, 2.5);
+      emit(FLASH, p, null, null, '#ffffff', 0.1, 0.15 * scale, 0.5 * scale, 0, 3);
+      emit(FLASH, p, null, null, '#ffdcb0', 0.4, 0.2 * scale, 0.4 * scale, 0.03, 0.9);
+      emit(FIRE, p, null, null, '#ffffff', 0.8 + Math.random() * 0.3, 0.08 * scale, 1.25 * scale, 0, 0.8);
+      emit(FIRE, d.copy(p).add(rnd().multiplyScalar(0.12 * scale)), rnd().multiplyScalar(0.25 * scale), null, '#ffe9cf', 0.5, 0.05 * scale, 0.6 * scale, 0.07, 0.8);
+      // Most of the grit is fine and quick; a few pieces are slow, and glow longest.
+      for (let k = 0; k < 40; k++) { const q = Math.random(); emit(SPARK, p, rnd().multiplyScalar((0.5 + 4.2 * q * q) * scale), null, k % 5 ? '#ffb066' : '#fff0d8', 0.5 + Math.random() * 1.3 * (1.2 - q), (0.0015 + 0.0025 * (1 - q)) * scale, 0.001 * scale, 0, 2.2); }
+      for (let k = 0; k < 7; k++) emit(FLASH, p, rnd().multiplyScalar((0.15 + Math.random() * 0.5) * scale), null, '#ffc49a', 1.4 + Math.random() * 1.8, 0.006 * scale, 0.003 * scale, 0.05, 2.4);
     },
     /** A round hitting something: a spit of sparks. */
     impact(p, color, big = false) {
       emit(FLASH, p, null, null, color, 0.15, 0.1, big ? 0.6 : 0.35, 0, 1.6);
-      for (let k = 0; k < (big ? 6 : 3); k++) emit(SPARK, p, rnd().multiplyScalar(1.5 + Math.random() * 3), null, '#ffd090', 0.25 + Math.random() * 0.3, 0.02, 0.01, 0, 2.5);
+      for (let k = 0; k < (big ? 10 : 5); k++) emit(SPARK, p, rnd().multiplyScalar(1.5 + Math.random() * 3), null, '#ffd8a8', 0.25 + Math.random() * 0.3, 0.008, 0.004, 0, 2.5);
     },
     /** Point defence swatting a round. */
     intercept(p) { emit(FLASH, p, null, null, '#dff4ff', 0.12, 0.05, 0.3, 0, 3); },
@@ -211,20 +216,20 @@ export function createFx(scene, max = 4096) {
     vent(p, dir, size, hot) {
       v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5).add(dir).multiplyScalar(size * (1 + Math.random() * 1.4));
       if (hot) {
-        emit(FIRE, p, v, null, '#ffffff', 0.35 + Math.random() * 0.35, size * 0.12, size * 0.5, 0, 1.3);
-        if (Math.random() < 0.3) emit(SPARK, p, v.multiplyScalar(1.6), null, '#ff9a40', 0.4 + Math.random() * 0.5, size * 0.03, size * 0.02, 0, 2.5);
+        emit(FLASH, p, v, null, '#ffb27a', 0.3 + Math.random() * 0.3, size * 0.07, size * 0.4, 0, 0.55);
+        if (Math.random() < 0.3) emit(SPARK, p, v.multiplyScalar(1.6), null, '#ff9a40', 0.4 + Math.random() * 0.5, size * 0.014, size * 0.008, 0, 2.5);
       } else emit(FLASH, p, v, null, '#a9c4d8', 0.5 + Math.random() * 0.3, size * 0.06, size * 0.45, 0, 0.16);
     },
     /** A rail firing: a hard flash at the muzzle and a short spray along the shot. */
     muzzle(p, dir, size) {
       emit(FLASH, p, null, null, '#cfe4ff', 0.12, size * 0.5, size * 1.6, 0, 2.2);
-      for (let k = 0; k < 5; k++) emit(SPARK, p, v.copy(dir).multiplyScalar(4 + Math.random() * 5).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)), null, '#bcd8ff', 0.12 + Math.random() * 0.14, size * 0.05, size * 0.02, 0, 2);
+      for (let k = 0; k < 5; k++) emit(SPARK, p, v.copy(dir).multiplyScalar(4 + Math.random() * 5).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)), null, '#bcd8ff', 0.12 + Math.random() * 0.14, size * 0.016, size * 0.008, 0, 2);
     },
     /** A slug striking plate: metal thrown back the way it came. */
     strike(p, from, size) {
-      emit(FLASH, p, null, null, '#ffe2b8', 0.2, size * 0.4, size * 2, 0, 2.6);
-      emit(FIRE, p, null, null, '#ffffff', 0.45, size * 0.2, size * 0.9, 0.02, 1.8);
-      for (let k = 0; k < 14; k++) emit(SPARK, p, v.copy(from).multiplyScalar(1 + Math.random() * 3).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3.2)).multiplyScalar(size * 1.5), null, '#ffb060', 0.35 + Math.random() * 0.7, size * 0.035, size * 0.02, 0, 3);
+      emit(FLASH, p, null, null, '#ffe2b8', 0.2, size * 0.25, size * 1.1, 0, 2.2);
+      emit(FIRE, p, v.copy(from).multiplyScalar(size * 0.8), null, '#ffffff', 0.6, size * 0.1, size * 1.0, 0.01, 0.9);
+      for (let k = 0; k < 26; k++) emit(SPARK, p, v.copy(from).multiplyScalar(1 + Math.random() * 3).add(d.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3.2)).multiplyScalar(size * 1.5), null, '#ffb060', 0.35 + Math.random() * 0.7, size * 0.008, size * 0.005, 0, 3);
     },
     /** An expanding ring (a capture, say). */
     ring(p, color, size, life = 1.2) { emit(RING, p, null, null, color, life, size * 0.3, size, 0, 1.5); },

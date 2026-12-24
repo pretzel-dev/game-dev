@@ -427,6 +427,22 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   then never again (the owner disliked it springing back); drags must go
   through `view.turn`, not `orbit.az`. The title screen uses it (`showcase`).
   Judge ship and world art in this view, over the day side.
+- A match opens on a sunrise over the capital (`open` in `render.js`: night side, the star over the edge, round to
+  the day side in 14 s; any touch ends it) and stays near. The end distance must show the parked ships on a phone.
+  The first time ships are picked the view draws back once (`wide1`) to show where they could go.
+- The camera sits exactly on the world or ship it follows, plus an offset that fades (`keep`, `hold`). Never ease
+  `orbit.target` toward something that moves: at true scale it trails by more than a planet's width.
+- The comet (`src/comet.js`, `gfx/comet.js`): one per match, on a true parabola, from the seed and clock alone. The
+  rules never look at it, and it is not saved or sent. Tapping it shows a readout, and again flies in on it.
+- Explosions (`gfx/fx.js`) are what a vacuum allows: a short white flash, a thin hollow shell of gas, fine sparks. No
+  orange fireballs, no shock rings, no fat streaks: they looked like a cartoon beside these ships.
+- `gfx/living.js`: aurora, lightning, city lights (from `b.structures`) and small craft near worlds. Scenery worked
+  out from the clocks. Craft find their stops from `v.mark`'s child groups. `${LD_FRAG}` needs its own line in a shader.
+- Campaign (`src/campaign.js` rules, no DOM; `src/campaignui.js` screens; solo): five wars, a choice of two systems
+  each, up to four ships and every prize carried on, one retry. It reaches a match only through
+  `createGame({ carry })`; without `carry` a match must stay exactly as it was (a check compares them). `game.campaign`
+  ties a match to it and `save.js` has a slot of its own for it. Rivals start with more ships each war (`FOES`):
+  without that the last wars were the easiest, since veterans rushed the capital in 12 minutes.
 - The fight camera (`watchFight`, `endWatch`, `fightOf` in `render.js`): code that moves
   the view directly must call `endWatch()` first. Hull damage and wreckage are
   `gfx/damage.js` and the hull shader (damage rides in the instance colour's

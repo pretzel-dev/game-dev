@@ -32,7 +32,8 @@ await page.tap('[data-a="launch"]');
 await page.waitForFunction(() => window.__perihelion && window.__perihelion.me === 0);
 // (wait until the first frames have drawn the player's ships)
 await page.waitForFunction(() => { const { game, view } = window.__perihelion; const s = game.ships.find((x) => x.owner === 0); return s && view.screenOfShip(s.id); });
-// (and until the opening shot has drawn back: taps miss while the view is moving)
+// (and until the opening shot is over: taps miss while the view is moving)
+await page.evaluate(() => window.__perihelion.view._debug.intro(99));
 for (let last = 0, i = 0; i < 30; i++) { const d = await page.evaluate(() => window.__perihelion.view.orbit.dist); if (Math.abs(d - last) < d * 0.01) break; last = d; await page.waitForTimeout(700); }
 const P = () => page.evaluate(() => {
   const { game, view } = window.__perihelion;

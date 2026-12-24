@@ -5,6 +5,7 @@ import { createAI, stepAI } from '../src/ai.js';
 import { pack, unpack } from '../src/save.js';
 import { SCENARIOS, SCENARIO_KEYS } from '../src/scenarios.js';
 import { filmFor, ownersAt } from '../src/film.js';
+import * as C from '../src/campaign.js';
 
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { failed++; console.log('FAIL', msg); } };
@@ -865,6 +866,72 @@ for (const k of SCENARIO_KEYS) {
   for (const s of [a, b]) s.torpsFree = s.fireFree = false;
   run(h, 1);
   ok(a.seen[1] > 0 && b.seen[0] > 0, 'under a yellow star both do');
+}
+// Campaign: five wars, ships and prizes carried on, one second try.
+{
+  const flat = (g) => JSON.stringify(g, (k, v) => (k === 'st' ? undefined : v));
+  const vs = [{ faction: 'mirror' }, { faction: 'deep', ai: 'easy' }], plain = S.createGame({ seed: 9, players: vs, system: 'vast' }), none = S.createGame({ seed: 9, players: vs, system: 'vast', carry: null });
+  ok(flat(plain) === flat(none) && plain.rand() === none.rand() && !('extra' in plain), 'a match with nothing carried is the plain match');
+  for (let seed = 1; seed <= 60; seed++) {
+    const c = C.newCampaign({ seed, faction: ['mirror', 'deep', 'vigil', 'concord', 'boreal', 'holds'][seed % 6], ladder: C.LADDER_KEYS[seed % 3] }), all = c.wars.flat();
+    ok(c.wars.length === 5 && all.every((o) => S.LISTED.includes(o.system) && !o.rivals.includes(c.faction)) && all.filter((o) => o.system === 'vast').length === 8, `campaign ${seed}: systems and rivals are fair, most at true scale`);
+    ok(new Set(all.map((o) => o.name)).size === 10 && c.wars.every((p, i) => p.every((o) => (i < 4) === !!o.prize)), `campaign ${seed}: ten names, a prize in every war but the last`);
+    ok(new Set(all.filter((o) => o.prize?.kind === 'tech').map((o) => o.prize.line)).size === 2, `campaign ${seed}: no research prize twice`);
+  }
+  ok(JSON.stringify(C.newCampaign({ seed: 4, faction: 'deep' })) === JSON.stringify(C.newCampaign({ seed: 4, faction: 'deep' })), 'the same seed is the same campaign');
+  let c = C.newCampaign({ seed: 5, faction: 'mirror' });
+  const keep = () => { const b = C.unpackCamp(C.packCamp(c)); ok(b && C.packCamp(b) === C.packCamp(c), 'a campaign saves and loads as it was'); c = b; };
+  const go = () => { const w = C.warSetup(c), g = S.createGame(w); g.campaign = { id: c.id, war: c.war }; C.startWar(c); return g; };
+  const pickKind = (k) => { const i = C.choices(c).findIndex((o) => o.prize?.kind === k); C.pickSystemAt(c, i < 0 ? 0 : i); C.toFleet(c); };
+  ok(!C.toFleet(c) && !C.startWar(c) && !C.retryWar(c), 'nothing starts before a system is picked');
+  pickKind('tech');
+  let g = go();
+  ok(g.ships.filter((s) => s.owner === 0).length === 3 && g.credits[0] === 300, 'the first war starts as any match');
+  // One ship earns a name for itself, one is lost, and there are things that cannot come along.
+  const [a, b] = g.ships.filter((s) => s.owner === 0);
+  Object.assign(a, { xp: 20, perks: ['marksman', 'navigator'], mod: 'plating', kills: 3, hull: 5 });
+  g.ships = g.ships.filter((s) => s !== b);
+  S.spawnShip(g, 0, 'decoy', g.homes[0]); S.spawnShip(g, 0, 'freighter', g.homes[0]); S.spawnShip(g, 0, 'corvette', g.homes[0]); S.spawnShip(g, 0, 'tender', g.homes[0]);
+  ok(!C.finishWar(c, S.createGame(C.warSetup(c)), true), 'another match does not count for the campaign');
+  const saved = unpack(pack(g, [], [])).game;
+  ok(C.isWarOf(c, saved), 'a saved war still belongs to its campaign');
+  ok(C.finishWar(c, saved, true) && !C.finishWar(c, saved, true), 'a war counts once');
+  ok(c.war === 1 && c.stage === 'pick' && c.prizes.length === 1 && c.roster.length === 4 && !c.roster.some((s) => ['decoy', 'freighter'].includes(s.cls)) && !c.roster.some((s) => s.name === b.name), 'the ships that lived go on, the lost one does not');
+  keep();
+  pickKind('ship');
+  ok(c.take.length === 2 && c.roster[c.take[0]].name === a.name, 'the best ships are picked to begin with');
+  const out = c.roster.findIndex((s, i) => !c.take.includes(i));
+  ok(!C.toggleShip(c, out), 'no more than the places there are');
+  C.toggleShip(c, c.take[1]); ok(C.toggleShip(c, out) && c.take.length === 2 && C.toMap(c), 'ships can be swapped, and the map gone back to');
+  pickKind('ship');
+  const before = C.newShips(c).length;
+  g = go();
+  const was = S.createGame({ ...C.warSetup(c), carry: null }), mine = g.ships.filter((s) => s.owner === 0), A = mine.find((s) => s.name === a.name), dull = S.spawnShip(g, 0, a.cls, g.homes[0]);
+  ok(g.ships.filter((s) => s.owner > 0).length === C.foeCount(c, C.current(c)) && C.foesOf(c, C.current(c)).length > 0, 'the rivals have more ships in later wars, as many as the map says');
+  ok(mine.length === 3 && before === 1 && new Set(g.ships.map((s) => s.name)).size === g.ships.length, 'they take the places of starting ships, and no two share a name');
+  ok(A && A.cls === a.cls && A.xp === 20 && A.kills === 3 && A.mod === 'plating' && A.perks.join() === 'marksman,navigator' && A.hull === A.st.hull && A.st.hull > dull.st.hull && A.dv > dull.dv, 'with their crew and module, repaired and full of fuel');
+  ok(g.tech[0][c.prizes[0].line] === 1 && Object.keys(g.tech[0].picks).length === 1 && !Object.keys(g.tech[1].picks).length, 'the research won is known from the start');
+  ok(flat(g.bodies) === flat(was.bodies) && flat(g.ships.filter((s) => s.owner > 0 && was.ships.some((w) => w.id === s.id))) === flat(was.ships.filter((s) => s.owner > 0)) && g.credits[1] === was.credits[1], 'and the worlds and the ships they would have had anyway are unchanged');
+  run(g, 60);
+  ok(g.ships.every((s) => Number.isFinite(s.x)), 'and it plays');
+  // Lost: once more with the ships from before it, then it is over.
+  const crew = JSON.stringify(c.roster), seed = C.warSetup(c).seed;
+  C.finishWar(c, g, false); keep();
+  ok(c.stage === 'lost' && c.war === 1 && C.retryWar(c) && c.stage === 'fleet' && !C.toMap(c) && JSON.stringify(c.roster) === crew && C.warSetup(c).seed === seed, 'a lost war can be tried again as it was');
+  const again = JSON.parse(JSON.stringify(c));
+  g = go(); C.finishWar(c, g, false);
+  ok(c.stage === 'over' && !c.won && !C.retryWar(c), 'only once');
+  c = again; g = go(); C.finishWar(c, g, true);
+  ok(c.war === 2 && !c.retry, 'the second try stays used');
+  for (const [kind, places] of [['agent', 3], ['ship', 3], ['', 4]]) {
+    pickKind(kind); ok(C.places(c) === places, 'places grow');
+    const W = C.warSetup(c), P = c.prizes; g = go();
+    const n = (k) => P.filter((p) => p.kind === k).length, cap = S.fleetCap(S.createGame({ ...W, carry: null }), 0);
+    ok(S.fleetCap(g, 0) === cap + n('ship') && S.freeAgents(g, 0).length === n('agent') && S.agentCap(g, 0) >= n('agent') && g.credits[0] === 300 + 300 * n('credits') && g.ships.filter((s) => s.owner === 0).length === c.take.length + C.newShips(c).length, 'every prize is there at the start');
+    C.finishWar(c, g, true); keep();
+  }
+  ok(c.stage === 'over' && c.won && c.path.length === 5, 'five wars won is the campaign');
+  ok(C.unpackCamp('nonsense') === null && C.unpackCamp('{"v":0}') === null, 'an unreadable campaign is refused');
 }
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);
