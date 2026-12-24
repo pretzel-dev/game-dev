@@ -373,6 +373,11 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   caught or lost. Sensor arrays were useless to the owner, so they are strong now
   (`arrayReach`, `watchWorld`, `scan`): what an array sees is always true, so read a
   world through `reportOn`, which puts it before an agent's report.
+- Landmarks at the new powers' capitals (`gfx/capitals.js`, the owner asked for a
+  grander home station): the Union's dockyard, the League's mirror field, the Vigil's
+  listening tower. Scripts `union_station.py`, `mirror_field.py`, `listening_tower.py`
+  in `tools/blender/`; `pack.mjs` compresses the files when Blender runs as a Python
+  module (needs `meshoptimizer`, not a dependency). The old powers keep the old station.
 - Beacons (`winBy: 'beacons'`): `game.beacons`, `game.score`; the owner suggested more
   modes on the true-scale map.
 - Spying (December 2026): agents travel by courier, prepare, and leave traces;
