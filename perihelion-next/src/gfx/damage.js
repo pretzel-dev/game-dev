@@ -12,9 +12,10 @@ export function createDamage(scene, fx, shipR) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0);
   let nextLight = 0;
 
+  let clock = 0;
   function light(p, color, peak, life) {
     const L = lights[nextLight]; nextLight = (nextLight + 1) % lights.length;
-    L.l.position.copy(p); L.l.color.set(color); L.t = 0; L.life = life; L.peak = peak;
+    L.l.position.copy(p); L.l.color.set(color); L.t = 0; L.life = life; L.peak = peak; (L.v = L.v || new THREE.Vector3()).copy(fx.drift);
   }
   /** A point on a ship's hull: k picks one of its holes, else anywhere along it. */
   function onHull(r, out, dir, k = null) {
@@ -30,7 +31,8 @@ export function createDamage(scene, fx, shipR) {
     /** Each frame, for each ship drawn as a hull. `loss` is 0 (sound) to 1 (gone). */
     ship(s, type, p, h, scale, color, px, loss, dt, now, body) {
       let r = seen.get(s.id);
-      if (!r) { r = { id: s.id, p: p.clone(), h: h.clone(), v: new THREE.Vector3(), acc: 0 }; seen.set(s.id, r); } else if (dt > 0) { r.v.subVectors(p, r.p).divideScalar(dt); if (r.v.length() > 60) r.v.set(0, 0, 0); }
+      if (!r) { r = { id: s.id, p: p.clone(), h: h.clone(), v: new THREE.Vector3(), acc: 0 }; seen.set(s.id, r); } else if (now > r.t) { r.v.subVectors(p, r.p).divideScalar(now - r.t); // (by the game's clock)
+        if (r.v.length() > 60 + Math.hypot(s.vx, s.vy, s.vz) * 10) r.v.set(0, 0, 0); }
       const span = shipR.span(type);
       r.p.copy(p); r.h.copy(h); r.type = type; r.scale = scale; r.color = color; r.len = (span[1] - span[0]) * scale; r.mid = ((span[0] + span[1]) / 2) * scale; r.at = s.at; r.t = now; r.body = body ? c.copy(p).sub(body).clone() : null;
       if (loss < 0.3 || px < 14 || dt <= 0) return;
@@ -54,7 +56,7 @@ export function createDamage(scene, fx, shipR) {
       const base = new THREE.Quaternion().setFromUnitVectors(Z, r.h);
       const three = r.len > 0.7;
       const cuts = three ? [[0, cut1], [cut1, cut2], [cut2, 1]] : [[0, 0.5], [0.5, 1]];
-      const w = { id: e.id, t0: now, p: r.p.clone(), v: new THREE.Vector3(e.vx, e.vy, e.vz), at: r.at, off: r.body, rate: 0, type: r.type, scale: r.scale, color: r.color, len: r.len, bits: [] };
+      const w = { id: e.id, t0: now, p: r.p.clone().add(c.set(e.vx, e.vy, e.vz).multiplyScalar(now - r.t)), v: new THREE.Vector3(e.vx, e.vy, e.vz), at: r.at, off: r.body, rate: 0, type: r.type, scale: r.scale, color: r.color, len: r.len, bits: [] };
       cuts.forEach(([from, to], i) => {
         const along = (i - (cuts.length - 1) / 2) * 0.05;
         w.bits.push({ from, to, base: base.clone(), mid: (from + to) / 2 - 0.5, axis: new THREE.Vector3(h01(e.id, i + 3) - 0.5, h01(e.id, i + 4) - 0.5, h01(e.id, i + 5) - 0.5).normalize(), spin: 0.05 + h01(e.id, i + 6) * 0.13,
@@ -65,7 +67,8 @@ export function createDamage(scene, fx, shipR) {
       return true;
     },
     update(now, dt, bodyPos, velOf, sunlit, ppuAt) {
-      for (const L of lights) { L.t += dt; const k = Math.max(0, 1 - L.t / L.life); L.l.intensity = L.peak * k * k; }
+      const gone = Math.max(0, now - clock); clock = now;
+      for (const L of lights) { L.t += dt; const k = Math.max(0, 1 - L.t / L.life); L.l.intensity = L.peak * k * k; if (L.v) L.l.position.addScaledVector(L.v, gone); }
       for (let i = wrecks.length - 1; i >= 0; i--) {
         const w = wrecks[i], age = now - w.t0;
         if (age > LAST || age < -1) { wrecks.splice(i, 1); continue; }

@@ -485,6 +485,7 @@ export function createView(canvas, plot, opts = {}) {
     const me = ui.me;
     const now = game.time + (game.acc || 0);
     const lead = game.acc || 0;
+    fx.clock(now);
     starLights.pos.value[0].set(0, 0, 0);
     starLights.col.value[1].set(0, 0, 0);
     sun.group.scale.setScalar(game.stars[0].size);
@@ -693,43 +694,49 @@ export function createView(canvas, plot, opts = {}) {
     for (const e of ui.fx || []) {
       if (!inSight(e.x, e.y, e.z)) continue;
       const c = colorOf(e.owner);
-      const a = tmp.set(e.x, e.y, e.z).clone();
+      // Everything here is moving: a shot or a blast is placed where its fight is now, and carried along with it.
+      const [vx, vy, vz] = e.v || [e.vx || 0, e.vy || 0, e.vz || 0];
+      const at = (x, y, z) => new THREE.Vector3(x + vx * lead, y + vy * lead, z + vz * lead);
+      fx.drift.set(vx, vy, vz);
+      const a = at(e.x, e.y, e.z);
       const F = e.f != null ? dmg.get(e.f) : null, G = e.g != null ? dmg.get(e.g) : null;
+      // (A hull's record is from the last frame. How far it has come since: at true scale that is its own length and more.)
+      const since = (rec, id) => { const s = game.ships.find((q) => q.id === id); return s ? livePos(s, new THREE.Vector3()).sub(rec.p) : new THREE.Vector3(vx, vy, vz).multiplyScalar(now - rec.t); };
+      const dF = F ? since(F, e.f) : null, dG = G ? since(G, e.g) : null;
       if (e.type !== 'launch' && e.type !== 'boom') {
         if (e.f != null) inFight(e.f, now, e.g, e.tx ?? e.x, e.ty ?? e.y, e.tz ?? e.z);
         if (e.g != null && e.type !== 'torpHit') inFight(e.g, now, e.f, e.x, e.y, e.z);
         else if (e.g != null) { const f = fights.get(e.g); if (f) f.t = now; }
       }
       if (e.type === 'rail') {
-        const b = new THREE.Vector3(e.tx, e.ty, e.tz), hard = Math.min(1.6, 0.6 + (e.d || 8) / 16);
-        if (F) a.copy(F.p).addScaledVector(F.h, F.len * 0.3);
-        if (G) b.copy(G.p);
+        const b = at(e.tx, e.ty, e.tz), hard = Math.min(1.6, 0.6 + (e.d || 8) / 16);
+        if (F) a.copy(F.p).add(dF).addScaledVector(F.h, F.len * 0.3);
+        if (G) b.copy(G.p).add(dG);
         const back = a.clone().sub(b).normalize();
-        if (e.hit && G) { dmg.onHull(G, b, tmp2); b.addScaledVector(back, G.len * 0.04); }
-        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.6)).lerp(a, -0.6);
+        if (e.hit && G) { dmg.onHull(G, b, tmp2); b.add(dG).addScaledVector(back, G.len * 0.04); }
+        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((G ? G.len : 0.5) * (0.7 + Math.random()))).lerp(a, -0.2); // (a near miss, a little way past)
         fx.beam(a, b, '#dfeaff', 0.4, FXK);
         fx.bolt(a, b, '#ffffff', 0.12, 1.2, 0.05 * FXK);
         const w = (F ? F.len : 0.5) * 0.35;
-        if (F) fx.drift.copy(F.v);
         fx.muzzle(a, back.clone().negate(), w);
-        fx.drift.set(0, 0, 0);
         dmg.light(a, '#cfe0ff', 5 * hard, 0.16);
-        if (e.hit) { if (G) fx.drift.copy(G.v); fx.strike(b, back, (G ? G.len : 0.6) * 0.22 * hard); fx.drift.set(0, 0, 0); dmg.light(b.addScaledVector(back, 0.15), '#ffc890', 9 * hard, 0.3); }
+        if (e.hit) { fx.strike(b, back, (G ? G.len : 0.6) * 0.22 * hard); dmg.light(b.addScaledVector(back, 0.15), '#ffc890', 9 * hard, 0.3); }
         sound('rail', e.x, e.y, e.z); if (e.hit) sound('railHit', e.tx, e.ty, e.tz, 0.8);
         heat = Math.min(1, heat + 0.12);
       } else if (e.type === 'pdc') {
-        const b = new THREE.Vector3(e.tx, e.ty, e.tz);
+        const b = at(e.tx, e.ty, e.tz);
+        if (F) a.copy(F.p).add(dF);
         for (let k = 0; k < 5; k++) fx.bolt(a, tmp2.copy(b).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5)), '#ffc46b', 0.22, 0.25, 0.016 * FXK, k * 0.04);
         sound('pdc', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.04);
       } else if (e.type === 'pdcKill') {
-        const f = new THREE.Vector3(e.fx, e.fy, e.fz);
+        const f = F ? F.p.clone().add(dF) : at(e.fx, e.fy, e.fz);
         for (let k = 0; k < 6; k++) fx.bolt(f, tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.4)), '#ffc46b', 0.2, 0.25, 0.016 * FXK, k * 0.03);
         fx.intercept(a); fx.explosion(a, 0.25 * FXK);
         sound('pdc', e.fx, e.fy, e.fz, 0.7); sound('pdcKill', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.06);
-      } else if (e.type === 'torpHit') { if (G) { a.copy(G.p); fx.drift.copy(G.v); } dmg.light(a, '#ffd2a0', 30, 0.6);
-        fx.explosion(a, 1.3 * FXK); fx.ring(a, '#ffd6a8', 2.2 * FXK, 0.9); fx.drift.set(0, 0, 0); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
+      } else if (e.type === 'torpHit') { if (G) a.copy(G.p).add(dG); dmg.light(a, '#ffd2a0', 30, 0.6);
+        fx.explosion(a, 1.3 * FXK); fx.ring(a, '#ffd6a8', 2.2 * FXK, 0.9); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
       else if (e.type === 'boom') {
         if (e.id != null) dmg.breakUp(e, now);
         dmg.light(a, '#ffd9b0', 60 * e.size, 1.1);
@@ -1030,15 +1037,18 @@ export function createView(canvas, plot, opts = {}) {
       if (!ui.dev && m.owner !== me && !inSight(m.x, m.y, m.z)) continue;
       liveT.add(m.id);
       const p = tmp.set(m.x + m.vx * lead, m.y + m.vy * lead, m.z + m.vz * lead).clone();
-      const sp2 = Math.hypot(m.vx, m.vy, m.vz) || 1;
-      tmp2.set(m.vx / sp2, m.vy / sp2, m.vz / sp2);
+      // Its heading and wake are shown against what it is chasing: across the system both are moving far faster than that.
+      const T = m.ship != null ? game.ships.find((s) => s.id === m.ship) : null, bv = !T && m.body != null ? game.bv[m.body] : null;
+      const o = T ? livePos(T, new THREE.Vector3()) : bv ? new THREE.Vector3(bodyPos[m.body].x, bodyPos[m.body].y, bodyPos[m.body].z) : new THREE.Vector3();
+      tmp2.set(m.vx - (T ? T.vx : bv ? bv.x : 0), m.vy - (T ? T.vy : bv ? bv.y : 0), m.vz - (T ? T.vz : bv ? bv.z : 0));
+      if (tmp2.lengthSq() < 1e-6) tmp2.set(0, 0, 1); else tmp2.normalize();
       shipR.add(0, p, tmp2, [0.01, 0.01, 0.01], '#ffd9b0', 1, m.id, !!m.burn, 0.7, [m.burn ? 5 : 2.5, m.burn ? 1 : 0.5, !!m.burn], Math.min(40, ppuAt(p) * 0.3), 1);
       const q = proj(p.x, p.y, p.z);
       if (!q.ok) continue;
       let tr = trails.get(m.id);
       if (!tr) { tr = []; trails.set(m.id, tr); }
-      tr.push(p); if (tr.length > 14) tr.shift();
-      pathOn(tr, m.owner === me ? INK : HOSTILE, 0.7, null, 1);
+      tr.push(p.clone().sub(o)); if (tr.length > 14) tr.shift();
+      pathOn(tr.map((q) => q.clone().add(o)), m.owner === me ? INK : HOSTILE, 0.7, null, 1);
       ctx.fillStyle = m.owner === me ? INK : HOSTILE; ctx.fillRect(q.x - 1.5, q.y - 1.5, 3, 3);
     }
     for (const id of trails.keys()) if (!liveT.has(id)) trails.delete(id);
