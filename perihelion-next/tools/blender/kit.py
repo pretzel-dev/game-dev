@@ -18,6 +18,7 @@ OUT_PX = 2048
 HULL, DARK, PAINT, WINDOW, NAV_R, NAV_G, STROBE, THROAT, RAD, SOLAR = range(10)
 GOLD, COPPER, ICE = 11, 12, 13  # mirror gold, copper pipes and tanks, pale aerials (10 is worked ground, in the game)
 GLOW = 14  # lit from inside: `tint` is how brightly
+TANK = 15  # round tanks: a smooth painted skin, no armour plates
 TAU = math.pi * 2
 D = math.radians
 rnd = random.Random(11)
@@ -172,7 +173,7 @@ def sphere(p, r, kind=HULL, tint=1.0, u=24, v=14, bake=True, squash=1.0):
     b = bucket(0.0)
     m = K.base @ Matrix.Translation(Vector(p)) @ Matrix.Diagonal((1, 1, squash, 1))
     vs = bmesh.ops.create_uvsphere(b.bm, u_segments=u, v_segments=v, radius=r, matrix=m)['verts']
-    b.tag({f for x in vs for f in x.link_faces}, kind, tint, bake)
+    b.tag({f for x in vs for f in x.link_faces}, TANK if kind == HULL else kind, tint, bake)
 
 
 def pipe(pts, r, kind=DARK, tint=0.9, seg=6):
@@ -306,7 +307,7 @@ def capsule(p, d, r, L, kind=HULL, tint=1.0, seg=16, bake=True):
     n = 4
     cap = [(r * (1 - math.cos(math.pi / 2 * i / n)), r * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
     prof = cap + [(L - z, rr) for z, rr in reversed(cap)]
-    lathe(prof, M, seg, kind, tint, 0.0, bake)
+    lathe(prof, M, seg, TANK if kind == HULL else kind, tint, 0.0, bake)
     return M
 
 

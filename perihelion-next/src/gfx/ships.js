@@ -981,7 +981,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         plate.b = max(plate.b, small.b * closeK * 0.3);
         // Radiators, cells, tanks, mirrors, lights and ground aren't armour plate.
         plated = isK(0.0) + isK(1.0) * 0.8 + isK(2.0);
-        vec3 sampledDiffuseColor = mix(vec3(1.0), vec3(plate.g * 1.22), plated);
+        vec3 sampledDiffuseColor = mix(vec3(1.0), vec3(plate.g * 1.22), max(plated, isK(15.0) * 0.4));
         diffuseColor.rgb *= sampledDiffuseColor;
         worn = plate.b * plated;
         #ifdef WRECK
@@ -1000,7 +1000,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         float sol = isK(9.0); // solar cells: deep blue
         vec3 base = mix(mix(mix(vec3(vHull), vec3(0.26, 0.27, 0.3), dark), vec3(0.9, 0.88, 0.84), rad), vec3(0.06, 0.09, 0.2), sol) * vTint;
         #ifdef LOOK
-        base = mix(base, base * uHullC, isK(0.0));
+        base = mix(base, base * uHullC, isK(0.0) + isK(15.0));
         // Mirror gold, copper, and the pale skin of aerials and cold tanks.
         base = mix(base, vec3(0.92, 0.66, 0.3) * vTint, isK(11.0));
         base = mix(base, vec3(0.62, 0.29, 0.13) * vTint, isK(12.0));
