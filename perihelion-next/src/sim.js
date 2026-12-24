@@ -140,9 +140,9 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.2, armour: 2, cost: 1, income: 1.7, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
   deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
-  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.85, dv: 1.3, hull: 1.15, armour: 1, rail: 1.15, sig: 0.5, income: 1.5, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
+  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
 export const POWERS = { new: ['mirror', 'deep', 'vigil'], old: ['concord', 'boreal', 'holds'] };
 export const artOf = (key) => (FACTIONS[key] && FACTIONS[key].art) || key;
@@ -399,7 +399,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     const size = big ? 5.2 : 3.4 + rand() * 1.2;
     specs.push({ owner, giant: true, size, moons: moonsOf(size, owner !== NEUTRAL && TUNE.holdsMoons ? TUNE.holdsMoons + (rand() * 0 | 0) : big ? 4 : 2 + Math.floor(rand() * 2)), station: owner !== NEUTRAL, stationHome: owner !== NEUTRAL, e: 0.02 + rand() * 0.04, incl: (rand() - 0.5) * 0.04 });
   }
-  for (const owner of farHomes) { const size = 1.6 + rand() * 0.5; specs.push({ owner, giant: false, size, moons: moonsOf(size, 2), station: false, e: 0.03, incl: (rand() - 0.5) * 0.05, far: true }); }
+  for (const owner of farHomes) { const size = 1.6 + rand() * 0.5; specs.push({ owner, giant: false, size, moons: moonsOf(size, 3), station: false, e: 0.03, incl: (rand() - 0.5) * 0.05, far: true }); }
   if (!farHomes.length && !young && rand() < 0.4) { const size = 1.2 + rand() * 0.5; specs.push({ owner: NEUTRAL, giant: false, size, moons: moonsOf(size, Math.floor(rand() * 2)), station: false, e: 0.14 + rand() * 0.1, incl: (rand() - 0.5) * 0.14, dwarf: true }); }
   const hosts = shuffle(specs.filter((s) => s.owner === NEUTRAL && !s.dwarf)).slice(0, 1 + Math.floor(rand() * 2));
   for (const s of hosts) s.station = true;
@@ -735,7 +735,8 @@ export function cantSabotage(game, owner, b, what) {
   if (!a) return 'No agent in place';
   if (!knows(game, owner, 'sabot')) return 'Needs Saboteurs';
   if (!readiness(a)) return 'Not ready yet';
-  if (what === 'battery' ? b.bhp <= 0 : what === 'lab' ? b.owner < 0 || !game.tech[b.owner].project || !(b.home || has(b, 'lab')) : !b.queue.length) return 'Nothing to hit';
+  const rep = agentReport(game, owner, b); // (what the agent sees, which may be a lie; a guest does not know the other side's research)
+  if (what === 'battery' ? rep.bhp <= 0 : what === 'lab' ? b.owner < 0 || !(b.home || has(b, 'lab')) || (!game.isGuest && !game.tech[b.owner].project) : !rep.building.length) return 'Nothing to hit';
   if (game.credits[owner] < sabotageCost(a)) return 'Not enough credits';
   return null;
 }

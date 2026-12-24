@@ -72,7 +72,7 @@ function dustLane({ r0, r1 }, quality) {
         varying vec2 vU; varying vec3 vW;
         void main() {
           vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
-          gl_Position = projectionMatrix * viewMatrix * w;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           ${LD_VERT}
         }`,
       fragmentShader: /* glsl */ `${LD_FRAG_PARS}

@@ -5,7 +5,7 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
   tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, unitOf, facOf, looksLike, plotted, shownDest, agentReport, readiness, suspicious, startSearch, foundAgent, arrestAgent, feedAgent, setEmbargo, warshipsOf, worldsOf,
 } from './sim.js';
@@ -98,7 +98,7 @@ function think(game, ai) {
   const home = game.homes[o];
   if (!home) return;
   const mine = worldsOf(game, o);
-  const fleet = warshipsOf(game, o);
+  const fleet = warshipsOf(game, o).filter((s) => !s.fake);
   const t = game.time, U = unitOf(game), near = U > 1 ? U / 10 : 1; // (how much further apart things are; near: for what counts as close to a world)
   // A flare is on or close (red dwarf): fleets stay in the shelter of their worlds. Lone ships still go, as nobody sees them.
   const storm = flareWithin(game, FLARE_HOLD);
@@ -370,6 +370,20 @@ function crews(game, ai, fleet) {
   }
 }
 
+const t2 = (game) => game.time > 900;
+/** Send any decoys to a world of an enemy that the fleet is not after, and let the fleet's signals name another world. */
+function deceive(game, ai, home, fleet) {
+  const o = ai.owner;
+  if (!cunning(game, o) || ai.d.skill < 0.6) return;
+  const idle = fleet.filter((s) => s.fake && s.at !== null && !s.order);
+  if (idle.length && ai.siege != null) {
+    const to = game.bodies.filter((b) => b.owner >= 0 && b.owner !== o && b.id !== ai.siege && b.kind === 'planet')[0];
+    if (to) setOrder(game, o, idle.map((s) => s.id), { type: 'orbit', body: to.id, profile: 'cruise' });
+  }
+  const honest = fleet.filter((s) => !s.fake && !s.lie && s.order && s.order.body != null).map((s) => s.id);
+  if (honest.length) setStance(game, o, honest, { lie: true });
+}
+
 /** Signs of an agent: search. One that is found is arrested, or (by the better admirals) left there to report the opposite of the truth. */
 function counterspy(game, ai, mine, fleet) {
   for (const b of mine) {
@@ -383,6 +397,7 @@ function counterspy(game, ai, mine, fleet) {
 /** Money: ships first until there's a fleet, then mines, research and more ships in turn. */
 function spend(game, ai, home, mine, fleet, will) {
   counterspy(game, ai, mine, fleet);
+  deceive(game, ai, home, game.ships.filter((s) => s.owner === ai.owner && !s.st.civil));
   const guns = (b) => { const rep = agentReport(game, ai.owner, b); return rep ? rep.bhp : b.bhp; };
   const o = ai.owner, f = game.factions[o];
   const credits = () => game.credits[o];
@@ -493,6 +508,8 @@ function spend(game, ai, home, mine, fleet, will) {
       const want = mineHere && knows(game, o, 'fifth') ? 'incite' : (a.trace || 0) > (a.op === 'low' ? 0.15 : 0.6) ? 'low' : n < 1 ? 'watch' : knows(game, o, 'rings') ? 'steal' : 'watch';
       if (a.op !== want) setAgentOp(game, o, b, want);
     }
+    // Decoys: a couple of them go out ahead, to somewhere the fleet is not going.
+    if (credits() > 700 && ai.d.skill > 0.6 && t2(game) && !cantOrderShip(game, home, 'decoy') && home.queue.length === 0 && ai.siege == null && will()) { orderShip(game, home, 'decoy'); return; }
     if (credits() > 600) {
       const foe = game.homes.find((h, i) => h && i !== o && game.alive[i] && !agentAt(game, o, h));
       if (foe && !cantSendAgent(game, o, foe) && !game.agents.some((a) => a.owner === o && game.bodies[a.body].owner !== NEUTRAL)) { sendAgent(game, o, foe); return; }

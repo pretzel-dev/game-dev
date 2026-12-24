@@ -17,7 +17,7 @@ export function ghost(uT) {
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vW = wp.xyz;
-        vec4 mv = viewMatrix * wp;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
         ${LD_VERT}

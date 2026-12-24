@@ -341,6 +341,26 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (`MODULES` in `gfx/structures.js`; the old `setStationModules` is not used). The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
+- True scale (`SYSTEMS.vast`, December 2026, the owner asked for "a test world at
+  real scale"): distances times 220 (`unitOf(game)`; scale any fixed distance by
+  it), worlds the same size. `push(game, s, G)` multiplies the main drive by how
+  far the ship is from any planet, so near a planet everything plays as usual.
+  Far contacts are drawn and chased from `plotted(s, owner, t)`, never `s.x`.
+  Drawing: the graphics card cannot hold places that far out, so ships, plumes
+  and particles are placed from an origin near the camera (`shipR.begin(.., o)`,
+  `fx.centre`) and every shader must use `modelViewMatrix * position`, never
+  `viewMatrix * modelMatrix`. Shadow lookups are in view space (`vShW`).
+- Powers come in two sets (`POWERS` in `sim.js`): `new` (mirror, deep, vigil) and
+  `old` (concord, boreal, holds). The owner found the old ones too close to The
+  Expanse but **asked for them to be kept in case they go back**: `prefs.powers`
+  picks the set, and the default is one word in `main.js`. New powers borrow the
+  old ones' ships and stations through `art` (`artOf`); never key art by
+  `game.factions` directly. `POWERS=old npm run check:matches` plays the originals.
+- Spying (December 2026): agents travel by courier, prepare, and leave traces;
+  found ones can be fed lies (`a.fed`). Anything a player learns through an agent
+  must come from `agentReport`, and anything about a contact from `looksLike`,
+  `plotted` and `shownDest`, or the lie leaks out (check the panel, the callouts,
+  the plot and `snapshot()`).
 - Saves (`src/save.js`): solo only, one slot. `pack` drops what `prepare(game)`
   rebuilds; anything new on `game` is saved unless it is in `DERIVED`. Raise
   `SAVE_V` when an old save would no longer play.

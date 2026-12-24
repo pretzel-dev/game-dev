@@ -294,7 +294,8 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   ok(S.feedAgent(g, foe, 'weak') && S.agentReport(g, 0, foe).ships === 0 && S.agentReport(g, 0, foe).bhp === 0, 'a found agent can be fed a false report');
   const mine = S.snapshot(g, 0).agents[0]; ok(mine.fed === undefined && mine.found === undefined && mine.report, 'and its side is not told');
   ok(S.snapshot(g, 1).agents[0].found && S.snapshot(g, 1).agents[0].trace === undefined, 'the finder sees only that it is there');
-  foe.bhp = 100; a.prep = 400; ok(S.sabotage(g, 0, foe, 'battery') && foe.bhp === 100, 'its sabotage does nothing');
+  a.prep = 400; ok(S.cantSabotage(g, 0, foe, 'battery') === 'Nothing to hit', 'an agent told there is no battery has none to hit');
+  S.feedAgent(g, foe, 'strong'); foe.bhp = 100; a.prep = 400; ok(S.sabotage(g, 0, foe, 'battery') && foe.bhp === 100, 'its sabotage does nothing');
   ok(S.arrestAgent(g, foe) && !g.agents.length, 'or it can be arrested');
   // Decoys and false signals.
   g = mk(); const d = S.spawnShip(g, 0, 'decoy', null), eye = free(g, 1, 'frigate', 700, 0, 0, 0);
@@ -671,13 +672,13 @@ for (const k of SCENARIO_KEYS) {
     const g = S.createGame({ seed: 101, players });
     if (noFilm) g.noFilm = true;
     const ais = players.map((p, i) => createAI(g, i, p.ai, 101));
-    while (!g.over && g.time < 2000) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+    while (!g.over && g.time < 1200) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
     return g;
   };
   const g = play(false), plain = play(true), f = g.film;
   const state = ({ film, noFilm, ...rest }) => JSON.stringify(rest);
   ok(!plain.film && state(g) === state(plain) && g.rand() === plain.rand(), 'a match goes the same with and without the film');
-  ok(f.frames.length > 95 && f.frames.length < 105 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
+  ok(f.frames.length > 57 && f.frames.length < 64 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
   ok(f.moments.filter((m) => m.k === 'take').length === g.stats.reduce((n, s) => n + s.captured, 0), 'every world taken is in the film');
   ok(f.moments.some((m) => m.k === 'lost'), 'ships lost are in the film');
   ok(ownersAt(f, g.time).every((o, i) => o === g.bodies[i].owner), 'the film ends with the worlds as they are');

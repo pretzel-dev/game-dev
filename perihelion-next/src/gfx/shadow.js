@@ -100,7 +100,7 @@ export function createShadows(renderer, scene) {
       cam.near = 0.01; cam.far = back + hw * 2;
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
-      shadowU.uShadowMat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      shadowU.uShadowMat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(camera.matrixWorld); // (from what the camera sees: see vShW)
       shadowU.uShadowRange.value = cam.far - cam.near;
       shadowU.uShadowOn.value = 1;
       // Draw the casters' depth.

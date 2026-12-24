@@ -937,7 +937,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         attribute float kind; attribute float tint; attribute vec3 iPaint; attribute float iSun; attribute float iSeed; attribute float iHull; attribute float iLit; attribute vec3 iGround; attribute vec3 gnd;
         varying vec3 vGnd;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying vec3 vGround;
-        uniform float uPxK; varying float vPx; varying vec3 vLocal; varying vec3 vShW; varying float vDmg;`)
+        uniform float uPxK; varying float vPx; varying vec3 vLocal; varying vec3 vShW; varying vec3 vSun3; varying float vDmg;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLocal = position;
         vKind = kind; vTint = tint; vPaint = iPaint; vSun = iSun; vSeed = iSeed; vLit = iLit; vGround = iGround; vGnd = gnd;
@@ -946,13 +946,14 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
       .replace('#include <project_vertex>', `#include <project_vertex>
         // How big the whole vessel is on screen, in pixels.
         vPx = uPxK * length((modelMatrix * instanceMatrix)[0].xyz) * 0.6 / max(-mvPosition.z, 1e-3);
-        vShW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
+        vShW = (modelViewMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; // (as the camera has it: exact however far out the ship is)
+        vSun3 = -(modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uT; uniform float uFill; uniform vec4 uShine; uniform vec3 uShineC;
         varying float vKind; varying float vTint; varying vec3 vPaint; varying float vSun; varying float vSeed; varying float vHull; varying float vLit; varying float vPx; varying vec3 vLocal; varying vec3 vGround;
         varying vec3 vGnd; uniform sampler2D tGround; uniform float uGroundTex;
-        varying vec3 vShW; varying float vDmg; float gHot = 0.0;
+        varying vec3 vShW; varying vec3 vSun3; varying float vDmg; float gHot = 0.0;
         ${NOISE}
         ${GROUND_DETAIL}
         uniform float uGroundR, uBare; vec3 gGp; float gFine;
@@ -1099,9 +1100,9 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           reflectedLight.directDiffuse *= 1.0 + close * 1.1;
           // Sunlight thrown back by the world below, on the side turned to it.
           if (uShine.w > 0.0) {
-            vec3 tw = uShine.xyz - vShW; float dw = length(tw); tw /= dw;
+            vec3 tw = uShine.xyz + vSun3; float dw = length(tw); tw /= dw;
             float big = min(1.0, uShine.w / dw);
-            float day = clamp(0.5 - 0.62 * dot(tw, normalize(-vShW)), 0.0, 1.0) * 0.96 + 0.04;
+            float day = clamp(0.5 - 0.62 * dot(tw, normalize(vSun3)), 0.0, 1.0) * 0.96 + 0.04;
             vec3 nw = inverseTransformDirection(normal, viewMatrix);
             float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
             reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 4.6 * (1.0 - isK(10.0));
@@ -1125,14 +1126,15 @@ function plumeMaterial(uT) {
       attribute float part; attribute float iPow; attribute float iSeed; attribute vec3 iTint;
       varying vec2 vQ; varying float vPart; varying float vPow; varying float vSeed; varying vec3 vTint; varying float vClose;
       void main() {
-        mat4 m = modelMatrix * instanceMatrix;
+        // (worked out near the camera: the mesh stands at the origin the ships are placed from)
+        mat4 m = instanceMatrix; vec3 eye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz);
         vec3 origin = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         vec3 ax = mat3(m) * vec3(0.0, 0.0, -1.0);
         float len = length(ax);
         ax /= max(len, 1e-6);
         float wid = length(mat3(m) * vec3(1.0, 0.0, 0.0));
-        vec3 toCam = normalize(cameraPosition - origin);
-        vClose = smoothstep(0.004, 0.02, wid / max(distance(cameraPosition, origin), 1e-4));
+        vec3 toCam = normalize(eye - origin);
+        vClose = smoothstep(0.004, 0.02, wid / max(distance(eye, origin), 1e-4));
         vec3 wp;
         if (part < 0.5) {
           // The jet: a ribbon along the drive axis, turned to face the camera.
@@ -1145,7 +1147,7 @@ function plumeMaterial(uT) {
           wp = origin + (r * position.x + u * position.y) * wid * 5.0 + ax * wid * 0.5;
         }
         vQ = position.xy; vPart = part; vPow = iPow; vSeed = iSeed; vTint = iTint;
-        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
         ${LD_VERT}
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
@@ -1383,6 +1385,8 @@ export function createShipRenderer(scene, max) {
   const up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
   let nPlume = 0, nGlint = 0, total = 0;
+  // Ships are placed from an origin near the camera: at true scale the graphics card cannot hold a place 200,000 out finely enough.
+  const org = new THREE.Vector3(), rel = new THREE.Vector3(), rel2 = new THREE.Vector3();
   const PLUME_TINT = new THREE.Color(0.35, 0.6, 1.0);
   const JET_TINT = new THREE.Color(0.85, 0.9, 1.0); // cold-gas / monoprop puffs: pale, not the torch's blue
   const q2 = new THREE.Quaternion(), xAxis = new THREE.Vector3(1, 0, 0);
@@ -1394,7 +1398,11 @@ export function createShipRenderer(scene, max) {
     probeType: geos.length,
     probes: geos.probes.length,
     uT,
-    begin(t, pr) {
+    begin(t, pr, o) {
+      org.copy(o);
+      for (const m of all) m.position.copy(org);
+      for (const w of wrecks.values()) w.mesh.position.copy(org);
+      plumes.position.copy(org); glints.position.copy(org);
       uT.value = t;
       gMat.uniforms.uPR.value = pr;
       for (const m of all) m.userData.n = 0;
@@ -1409,6 +1417,7 @@ export function createShipRenderer(scene, max) {
      * dmg: 0..1 how badly damaged it looks, lit: its lights are on.
      */
     add(type, p, n, s, paint, hull, seed, burning, plume, glint, px, sun, dmg = 0, lit = true) {
+      p = rel.copy(p).sub(org);
       hull = Math.min(0.98, hull) + Math.round(Math.min(1, dmg) * 10);
       if (total >= max) return;
       total++;
@@ -1476,6 +1485,7 @@ export function createShipRenderer(scene, max) {
     piece(type, p, quat, s, paint, seed, from, to, heat, sun) {
       const m = wreckMesh(type), U = m.userData, i = U.n;
       if (i >= WMAX) return;
+      m.position.copy(org); p = rel.copy(p).sub(org);
       U.n++;
       m4.compose(p, quat, sc.set(s, s, s));
       m.setMatrixAt(i, m4);
@@ -1490,6 +1500,7 @@ export function createShipRenderer(scene, max) {
      */
     jet(o, d, len, wid, pow, seed) {
       if (nPlume >= pMax) return;
+      o = rel2.copy(o).sub(org);
       const i = nPlume++;
       // The plume runs along local -Z: point -Z along d.
       tgt.copy(o).sub(d);

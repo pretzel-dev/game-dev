@@ -26,7 +26,7 @@ await host.tap('[data-a="host"]');
 await host.waitForFunction(() => /^[A-Z]{5}$/.test(document.querySelector('.code')?.textContent || ''));
 const code = await host.textContent('.code');
 await guest.fill('#mpname', 'Guest');
-await guest.tap('[data-v="holds"]');
+await guest.tap('[data-v="deep"]');
 await guest.fill('#mpcode', code);
 await guest.tap('[data-a="join"]');
 await host.waitForFunction(() => document.querySelectorAll('#panel .opt').length === 2);

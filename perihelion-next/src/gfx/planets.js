@@ -517,7 +517,7 @@ export function surfaceMaterial(b, look, maps, ring) {
         vWN = normalize(mat3(modelMatrix) * n);
         vWT = normalize(mat3(modelMatrix) * t);
         vWB = cross(vWN, vWT);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         ${LD_VERT}
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
@@ -649,7 +649,7 @@ export function cloudMaterial(maps) {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
         vWN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         ${LD_VERT}
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
@@ -718,7 +718,7 @@ export function atmosphereMesh(b, look, quality = 'high') {
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           ${LD_VERT}
         }`,
       fragmentShader: /* glsl */ `${LD_FRAG_PARS}
@@ -839,7 +839,7 @@ export function ringMesh(b) {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
         vN = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         ${LD_VERT}
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
