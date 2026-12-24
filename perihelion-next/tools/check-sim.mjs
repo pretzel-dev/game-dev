@@ -907,6 +907,10 @@ for (const k of SCENARIO_KEYS) {
   const before = C.newShips(c).length;
   g = go();
   const was = S.createGame({ ...C.warSetup(c), carry: null }), mine = g.ships.filter((s) => s.owner === 0), A = mine.find((s) => s.name === a.name), dull = S.spawnShip(g, 0, a.cls, g.homes[0]);
+  {
+    const last = S.createGame({ ...C.warSetup({ ...c, war: 4 }) });
+    ok(last.homes.every((b) => S.structure(b, 'battery').level === 4 && b.bhp === S.batteryMax(b)) && g.homes.every((b) => S.structure(b, 'battery').level === 2), 'every capital has stronger guns in the last war');
+  }
   ok(g.ships.filter((s) => s.owner > 0).length === C.foeCount(c, C.current(c)) && C.foesOf(c, C.current(c)).length > 0, 'the rivals have more ships in later wars, as many as the map says');
   ok(mine.length === 3 && before === 1 && new Set(g.ships.map((s) => s.name)).size === g.ships.length, 'they take the places of starting ships, and no two share a name');
   ok(A && A.cls === a.cls && A.xp === 20 && A.kills === 3 && A.mod === 'plating' && A.perks.join() === 'marksman,navigator' && A.hull === A.st.hull && A.st.hull > dull.st.hull && A.dv > dull.dv, 'with their crew and module, repaired and full of fuel');

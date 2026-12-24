@@ -520,9 +520,10 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
  * What a campaign brings to a match (see campaign.js). Ships from earlier wars take the places of starting ones; the
  * rest of the starting fleet is new. `extra` frigates and `agents` come on top, and raise those limits for this match.
  */
-function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0, tech = [], foes = [] }) {
+function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0, tech = [], foes = [], guns = 2 }) {
   const h = game.homes[owner], T = game.tech[owner], fresh = FACTIONS[game.factions[owner]].start.slice(0, starOf(game).start), n = fresh.length;
   game.extra = { owner, ships: extra, agents, foes: foes.length };
+  for (const b of game.homes) { structure(b, 'battery').level = guns; b.bhp = batteryMax(b); }
   // (what the other side has more of, war by war)
   for (let o = 0; o < game.players; o++) if (o !== owner) for (const cls of foes) spawnShip(game, o, cls, game.homes[o]);
   game.credits[owner] += credits;
