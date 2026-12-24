@@ -11,6 +11,7 @@ import { createSun, createGlare } from './gfx/sun.js';
 import { createSystemLook } from './gfx/system.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
+import { unionStation, landmark } from './gfx/capitals.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
 import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
@@ -219,7 +220,8 @@ export function createView(canvas, plot, opts = {}) {
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
       let body, ring = null, atmo = null, look = null, alb = null;
-      if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
+      if (b.kind === 'station' && b.size > 1 && game.factions.includes('deep')) body = unionStation(b.size, shipR.uT); // (a giant's capital: only the Union's, in the new set)
+      else if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
       else if (b.kind === 'asteroid') body = asteroidMesh(b);
       else {
         look = lookOf(b);
@@ -251,7 +253,9 @@ export function createView(canvas, plot, opts = {}) {
       const lineHolder = new THREE.Group();
       lineHolder.add(line);
       world.add(lineHolder);
-      return { b, g, body, line, lineHolder, ring, atmo, look, alb, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
+      const mark = landmark(game, b, shipR.uT);
+      if (mark) g.add(mark);
+      return { b, g, body, line, lineHolder, ring, atmo, look, alb, mark, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
     });
     if (belt) { belt.group.removeFromParent(); belt.dispose(); belt = null; }
     const rocks = game.bodies.filter((x) => x.kind === 'asteroid');
@@ -673,6 +677,7 @@ export function createView(canvas, plot, opts = {}) {
       const q = proj(p.x, p.y, p.z);
       v.on = q.ok; v.sx = q.x; v.sy = q.y; v.sr = b.size * ppuAt(tmp2.set(p.x, p.y, p.z));
       onWorld.color = colorOf(b.owner);
+      v.mark?.userData.step(p, v.sr, onWorld.color, sunlit(p), now);
       works.update(v, v.sr / b.size, onWorld);
     }
 
