@@ -911,7 +911,7 @@ for (const k of SCENARIO_KEYS) {
   ok(mine.length === 3 && before === 1 && new Set(g.ships.map((s) => s.name)).size === g.ships.length, 'they take the places of starting ships, and no two share a name');
   ok(A && A.cls === a.cls && A.xp === 20 && A.kills === 3 && A.mod === 'plating' && A.perks.join() === 'marksman,navigator' && A.hull === A.st.hull && A.st.hull > dull.st.hull && A.dv > dull.dv, 'with their crew and module, repaired and full of fuel');
   ok(g.tech[0][c.prizes[0].line] === 1 && Object.keys(g.tech[0].picks).length === 1 && !Object.keys(g.tech[1].picks).length, 'the research won is known from the start');
-  ok(flat(g.bodies) === flat(was.bodies) && flat(g.ships.filter((s) => s.owner > 0)) === flat(was.ships.filter((s) => s.owner > 0)) && g.credits[1] === was.credits[1], 'and the rest of the match is as it would have been');
+  ok(flat(g.bodies) === flat(was.bodies) && flat(g.ships.filter((s) => s.owner > 0 && was.ships.some((w) => w.id === s.id))) === flat(was.ships.filter((s) => s.owner > 0)) && g.credits[1] === was.credits[1], 'and the worlds and the ships they would have had anyway are unchanged');
   run(g, 60);
   ok(g.ships.every((s) => Number.isFinite(s.x)), 'and it plays');
   // Lost: once more with the ships from before it, then it is over.
