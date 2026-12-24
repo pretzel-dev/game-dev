@@ -167,6 +167,8 @@ def build():
     K.part_div = 63
     for i, f in enumerate((lambda: frame(), lambda: facets(), lambda: frame(True), lambda: facets(True))):
         begin(i, (i * SPACING, 0, 0), 0.0, 60 + i % 2)
+        if i > 1:
+            K.far.add(i)
         f()
     return {'hulls': 4, 'spacing': SPACING, 'part_div': 63}
 

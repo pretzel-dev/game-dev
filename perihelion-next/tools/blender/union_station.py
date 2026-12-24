@@ -338,6 +338,8 @@ def build():
     K.part_div = 63
     for i, f in enumerate(fns):
         begin(i, (i * SPACING, 0, 0), 0.0, 40 + i % 2)
+        if i > 1:
+            K.far.add(i)
         f()
     return {'hulls': 4, 'spacing': SPACING, 'part_div': 63}
 

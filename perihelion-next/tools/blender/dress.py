@@ -79,7 +79,7 @@ def dress(ob, cfg, skip_parts=(), seed=5, part_div=15):
         w, h = (u1 - u0) * pa.lu, (v1 - v0) * pa.lv
         reach = max(min(w, h) * 0.8, max(w, h) * 0.4)
         def glow(a, b):
-            return 1.0 / (1.0 + (math.hypot((a - lamp[0]) * w, (b - lamp[1]) * h) / reach) ** 2 * 5.0)
+            return 1.0 / (1.0 + (math.hypot((a - lamp[0]) * w, (b - lamp[1]) * h) / reach) ** 2 * 8.0)
         nu, nv = (n, 3) if w > h else (3, n)
         def face(pts):
             q = bm.faces.new([bm.verts.new(pa.at(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b, zz)) for a, b, zz, _ in pts])
@@ -140,8 +140,8 @@ def dress(ob, cfg, skip_parts=(), seed=5, part_div=15):
             made[3] += 1
             sheet(pa, a0, b0, a1, b1, TH * 0.32, (r.uniform(0.2, 0.8), r.uniform(0.25, 0.75)), 5, z * 0.96)
         across = (a1 - a0) * pa.lu > (b1 - b0) * pa.lv
-        for _ in range(r.randint(3, 7) if not sure else r.randint(7, 13)):
-            w, h = r.uniform(0.1, 0.3), r.uniform(0.18, 0.5)
+        for _ in range(r.randint(3, 7) if not sure else r.randint(14, 24)):
+            w, h = (r.uniform(0.1, 0.3), r.uniform(0.18, 0.5)) if not sure else (r.uniform(0.05, 0.2), r.uniform(0.08, 0.34))
             a, b = r.uniform(0.03, 0.97 - w), r.uniform(0.04, 0.96 - h)
             prism(pa, rect(a0 + (a1 - a0) * a, b0 + (b1 - b0) * b, a0 + (a1 - a0) * (a + w), b0 + (b1 - b0) * (b + h)), 0, TH * r.uniform(0.5, 1.6), TH * 0.2, r.choice((DARK, DARK, HULL)), r.uniform(0.7, 1.2))
         for _ in range(r.randint(1, 3)):
@@ -261,7 +261,7 @@ def dress(ob, cfg, skip_parts=(), seed=5, part_div=15):
     for p in new.polygons:
         k, t, q = tags[p.index]
         for li in p.loop_indices:
-            out += [k / 15, min(1.0, t * light[li] / 2), q / part_div, 1.0]
+            out += [k / 15, min(1.0, t * light[li] / 2), q / part_div, 0.5]  # (half: the game can leave the dressing off)
     col.data.foreach_set('color', out)
     ext = {}
     for p in me.polygons:

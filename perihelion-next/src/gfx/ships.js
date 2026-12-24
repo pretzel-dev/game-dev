@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, GROUND_DETAIL, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 import { rng } from '../sim.js';
 import { SHADOW_GLSL, addShadowUniforms, HULL_LAYER } from './shadow.js';
-import { whenModel, sized } from './models.js';
+import { bare, whenModel, sized } from './models.js';
 
 /**
  * Ships, drawn with GPU instancing: one draw call per hull type for every
@@ -1105,8 +1105,8 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           totalEmissiveRadiance += paint * vPaint * 0.05;
           #ifdef BAKED
           // Machinery bays lit from inside: hottest under the lamp, a slow waver, no two ships' quite alike.
-          float lamp = isK(14.0) * vTint * 0.5;
-          totalEmissiveRadiance += (uGlow * lamp * 4.2 + mix(uGlow, vec3(1.0), 0.45) * pow(lamp * 2.0, 5.0) * 1.3) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
+          float lamp = isK(14.0) * pow(vTint * 0.5, 1.7) * (0.25 + 0.75 * smoothstep(0.3, 0.75, texture2D(map, vMapUv * 3.1 + vSeed).g)) * (0.55 + 0.45 * smoothstep(0.35, 0.65, plate.r));
+          totalEmissiveRadiance += (uGlow * lamp * 5.0 + mix(uGlow, vec3(1.0), 0.4) * pow(lamp * 1.6, 4.0) * 1.2) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.68, 1.0) * vGnd.z * 2.4 * (1.0 - isK(7.0));
           #endif
           #ifdef LOOK
@@ -1146,7 +1146,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
             float day = clamp(0.5 - 0.62 * dot(tw, normalize(vSun3)), 0.0, 1.0) * 0.96 + 0.04;
             vec3 nw = inverseTransformDirection(normal, viewMatrix);
             float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 4.6 * (1.0 - isK(10.0));
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 3.0 * (1.0 - isK(10.0));
             // The world mirrored, blurred, in bare metal and gloss.
             vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
             float edge = sqrt(max(0.0, 1.0 - big * big)), soft = 0.12 + roughnessFactor * 0.7;
@@ -1323,6 +1323,8 @@ const groundMats = new WeakMap();
 
 /** Below this on-screen size (the view's px, about 1.8x the hull's length in pixels) ships draw coarse: the parts it drops are then under a pixel or two, so the switch doesn't pop. */
 const FAR_PX = 40;
+/** Below this, a hull is drawn without the armour and machinery laid over it. */
+const BARE_PX = 150;
 export function createShipRenderer(scene, max) {
   const uT = { value: 0 };
   const geos = shipGeometries();
@@ -1348,6 +1350,7 @@ export function createShipRenderer(scene, max) {
   const rotors = types.map((g) => (g.userData.rotor ? instanced(g.userData.rotor) : null));
   // Far-off ships draw a coarse version (same silhouette, no small parts).
   const coarse = types.map((g) => (g.userData.coarse ? instanced(g.userData.coarse) : null));
+  const plain = types.map(() => null); // (made when a fleet's models arrive)
   const all = [...meshes, ...rotors.filter(Boolean), ...coarse.filter(Boolean)];
   // Pieces of broken ships: the hull's own geometry, cut by the shader. A mesh per hull type, made when first needed.
   const wrecks = new Map(), WMAX = 24;
@@ -1388,7 +1391,9 @@ export function createShipRenderer(scene, max) {
       src.computeBoundingBox();
       const bb = src.boundingBox, s = own ? 1 : U.length / (bb.max.z - bb.min.z), mid = (bb.max.z + bb.min.z) / 2;
       const fit = (g) => sized(g.clone().translate(0, 0, -mid), s, 7);
-      swapHull(meshes[t], fit(src), bm);
+      const whole = fit(src), less = bare(whole);
+      swapHull(meshes[t], whole, bm);
+      if (less !== whole) { plain[t] = instanced(less); plain[t].material = bm; all.push(plain[t]); }
       if (coarse[t] && m.parts[c + n]) swapHull(coarse[t], fit(m.parts[c + n]), bm);
       U.nozzle = (X.nozzles[c] - mid) * s;
       U.trueSize = own;
@@ -1483,7 +1488,7 @@ export function createShipRenderer(scene, max) {
       if (px > 1.5) {
         const fac = type < PROBE && HULL_FACTIONS[(type / HULL_CLASSES.length) | 0];
         if (fac && SHIP_MODELS[fac] && !asked.has(fac)) { asked.add(fac); fetchModels(fac); }
-        const m = px < FAR_PX && coarse[type] ? coarse[type] : meshes[type];
+        const m = px < FAR_PX && coarse[type] ? coarse[type] : px < BARE_PX && plain[type] ? plain[type] : meshes[type];
         const i = m.userData.n++;
         m4.compose(p, q, sc.set(s[0], s[1], s[2]));
         m.setMatrixAt(i, m4);

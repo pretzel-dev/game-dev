@@ -105,6 +105,10 @@ function prepare(src, extras) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), fn = new THREE.Vector3();
   return lists.map((tris, part) => {
     if (!tris) return null;
+    // The armour and machinery laid over the hull (tools/blender/dress.py) go last, so a ship that is small on screen can do without.
+    const over = col.itemSize > 3 ? (i) => col.getW(i) < 0.75 : () => false;
+    tris = [...tris.filter((i) => !over(i)), ...tris.filter(over)];
+    const base = tris.reduce((s, i) => s + (over(i) ? 0 : 3), 0);
     let stern = Infinity;
     for (const i of tris) for (let j = i; j < i + 3; j++) stern = Math.min(stern, pos.getZ(j));
     const m = tris.length * 3, ox = (part % hulls) * spacing, oy = part >= hulls ? lodY : 0;
@@ -127,6 +131,7 @@ function prepare(src, extras) {
       }
     }
     const out = new THREE.BufferGeometry();
+    out.userData.base = base;
     out.setAttribute('position', new THREE.BufferAttribute(P, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -135,6 +140,14 @@ function prepare(src, extras) {
     out.setAttribute('gnd', new THREE.BufferAttribute(gnd, 3));
     return out;
   });
+}
+
+/** A model part without the armour laid over it. */
+export function bare(geo) {
+  const n = geo.userData.base ?? Infinity, g = new THREE.BufferGeometry();
+  if (n >= geo.attributes.position.count) return geo;
+  for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, new THREE.BufferAttribute(a.array.slice(0, n * a.itemSize), a.itemSize));
+  return g;
 }
 
 /** A copy of a model part, scaled by s, its plating repeating d times per unit. */

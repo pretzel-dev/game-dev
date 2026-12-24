@@ -120,6 +120,8 @@ def build():
     K.part_div = 63
     for i in range(2):
         begin(i, (i * SPACING, 0, 0), 0.0, 80)
+        if i > 0:
+            K.far.add(i)
         tower(i == 1)
     return {'hulls': 2, 'spacing': SPACING, 'part_div': 63}
 
