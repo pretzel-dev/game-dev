@@ -1205,6 +1205,8 @@ export function createView(canvas, plot, opts = {}) {
       if (c.body != null) { const v = views[c.body]; return v && v.on && v.show >= 0.5 ? { x: v.sx, y: v.sy, r: Math.max(v.sr * 1.25 + 4, 9) + 12 } : null; }
       const q = shipScreen.get(c.ship); return q ? { x: q.x, y: q.y, r: Math.max(12, q.r * 0.7) } : null;
     });
+    // The marks themselves, with the name under each: no readout goes over one (a world that fills the view aside).
+    const marks = anchors.filter((a) => a && a.r < 60).map((a) => ({ x: a.x - Math.max(a.r, 34), y: a.y - a.r - 4, w: Math.max(a.r, 34) * 2, h: a.r * 2 + 24 }));
     for (const [ci, c] of list.entries()) {
       const an = anchors[ci];
       if (!an) continue;
@@ -1238,11 +1240,12 @@ export function createView(canvas, plot, opts = {}) {
       const y0 = Math.max(top, Math.min(bottom - h, ay - ar - h - 14));
       let y = Math.max(top, Math.min(bottom - h, y0 + seat.dy)); // (where it settled last time)
       x = Math.max(8, Math.min(W - 8 - w, x));
-      const clash = (Y) => placed.some((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && Y < p.y + p.h + 6 && Y + h + 6 > p.y);
-      const gap = (Y) => placed.some((p) => x < p.x + p.w + 16 && x + w + 16 > p.x && Y < p.y + p.h + 16 && Y + h + 16 > p.y);
+      const taken = [...placed, ...marks];
+      const clash = (Y) => taken.some((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && Y < p.y + p.h + 6 && Y + h + 6 > p.y);
+      const gap = (Y) => taken.some((p) => x < p.x + p.w + 16 && x + w + 16 > p.x && Y < p.y + p.h + 16 && Y + h + 16 > p.y);
       if (seat.dy && !gap(y0)) y = y0; // (there is room, and to spare, where it would rather be)
       if (clash(y)) for (let pass = 0; pass < 4; pass++) {
-        const hit = placed.find((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && y < p.y + p.h + 6 && y + h + 6 > p.y);
+        const hit = taken.find((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && y < p.y + p.h + 6 && y + h + 6 > p.y);
         if (!hit) break;
         y = hit.y + hit.h + 8 > bottom - h ? hit.y - h - 8 : hit.y + hit.h + 8;
       }

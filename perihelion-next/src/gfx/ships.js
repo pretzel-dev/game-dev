@@ -1014,7 +1014,14 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         vec2 cg = abs(fract(vec2(vLocal.x + vLocal.y, vLocal.z) * 90.0) - 0.5) * 2.0;
         float cell = max(smoothstep(0.8, 0.95, cg.x), smoothstep(0.8, 0.95, cg.y));
         base = mix(base, vec3(0.55, 0.58, 0.62), sol * cell * 0.6 * fine);
-        diffuseColor.rgb *= mix(base, vPaint * 0.9 + 0.04, paint);
+        // The owner's paint: a shade down, chipped along the plates and rubbed thin in patches.
+        float chip = paint * smoothstep(0.52, 0.72, 0.5 + 0.5 * snoise(vLocal * 46.0 + vSeed * 20.0) + plate.b * 0.45 - (1.0 - smoothstep(60.0, 200.0, vPx)) * 0.5);
+        // Tanks: weld lines round them, and streaks where they have been filled and vented.
+        float tank = isK(15.0) + isK(12.0);
+        float streak = 0.5 + 0.5 * snoise(vec3(vLocal.xy * 13.0, vLocal.z * 4.0) + vSeed * 11.0) * (0.6 + 0.4 * snoise(vLocal * 60.0));
+        float weld = smoothstep(0.93, 0.98, abs(fract(vLocal.z * 24.0) - 0.5) * 2.0) * fine;
+        base *= 1.0 - tank * (0.42 * smoothstep(0.35, 0.95, streak) + 0.35 * weld);
+        diffuseColor.rgb *= mix(base, mix(vPaint * 0.72 + 0.03, base * 0.8, chip), paint);
         #ifdef BAKED
         vec3 bk = texture2D(tBake, vGnd.xy).rgb;
         diffuseColor.rgb *= mix(0.62, 1.0, bk.g) * mix(0.55, 1.0, bk.r);
@@ -1072,7 +1079,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         roughnessFactor = mix(roughnessFactor, 0.22, isK(9.0));
         roughnessFactor = mix(roughnessFactor, 1.0, isK(10.0));
         roughnessFactor = mix(roughnessFactor, 0.34, isK(11.0));
-        roughnessFactor = mix(roughnessFactor, 0.42, isK(12.0));
+        roughnessFactor = mix(roughnessFactor, 0.3 + 0.35 * plate.g, isK(12.0));
         roughnessFactor = mix(roughnessFactor, 0.5, isK(13.0));
         #ifdef BAKED
         roughnessFactor = clamp(roughnessFactor + (0.55 - bk.g) * 0.3, 0.2, 1.0);
@@ -1097,7 +1104,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // to see them on it; far off, a lone bright pixel blooms into a halo
           // bigger than the ship (the "flashes" round distant worlds).
           float near = smoothstep(10.0, 30.0, vPx);
-          totalEmissiveRadiance += isK(3.0) * vec3(1.6, 1.1, 0.55) * vLit * near;
+          totalEmissiveRadiance += isK(3.0) * vec3(1.6, 1.1, 0.55) * vLit * near * (0.35 + 1.15 * fract(sin(dot(floor(vLocal * 120.0), vec3(12.99, 78.23, 37.7))) * 4375.5));
           totalEmissiveRadiance += isK(4.0) * vec3(2.2, 0.1, 0.06) * (0.35 + blink * 0.6) * vLit * near;
           totalEmissiveRadiance += isK(5.0) * vec3(0.08, 2.2, 0.45) * (0.35 + blink * 0.6) * vLit * near;
           totalEmissiveRadiance += isK(6.0) * vec3(2.2) * flash * vLit * near;
@@ -1107,7 +1114,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           // Machinery bays lit from inside: hottest under the lamp, a slow waver, no two ships' quite alike.
           float lamp = isK(14.0) * pow(vTint * 0.5, 1.7) * (0.25 + 0.75 * smoothstep(0.3, 0.75, texture2D(map, vMapUv * 3.1 + vSeed).g)) * (0.55 + 0.45 * smoothstep(0.35, 0.65, plate.r));
           totalEmissiveRadiance += (uGlow * lamp * 5.0 + mix(uGlow, vec3(1.0), 0.4) * pow(lamp * 1.6, 4.0) * 1.2) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.68, 1.0) * vGnd.z * 2.4 * (1.0 - isK(7.0));
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.68, 1.0) * vGnd.z * 4.5 * (1.0 - isK(7.0));
           #endif
           #ifdef LOOK
           totalEmissiveRadiance += paint * vPaint * uLook.y * 0.9 * vLit * near;

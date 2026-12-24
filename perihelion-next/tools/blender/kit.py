@@ -156,6 +156,9 @@ def strut(p0, p1, t, kind=DARK, tint=0.8):
 
 
 def box(size, M, kind=HULL, tint=1.0, bevel=0.0, bake=True):
+    if kind == WINDOW and max(size) < 0.02:  # (small ports make a big hull)
+        t = min(size)
+        size = tuple(x if x == t else x * 0.62 for x in size)
     m = K.base @ M @ Matrix.Diagonal((*size, 1.0))
     if not _keep([m @ Vector((sx * 0.5, sy * 0.5, sz * 0.5)) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)], kind):
         return
@@ -378,6 +381,21 @@ def rcs(p, out):
         box((0.0045, 0.0045, 0.0045), Matrix.Translation(p + o), DARK, 0.5, 0.0, False)
 
 
+def mast(p, h, up=1):
+    """A lattice of aerials: a short pole with cross-arms, a sensor bar and stays, not a bare stick. Returns its tip."""
+    p = Vector(p); top = p + Vector((0, h * up, 0))
+    cyl(p, top, 0.0016, 5, DARK, 0.85, 0.0, False)
+    for f, w in ((0.42, 0.22), (0.62, 0.32), (0.82, 0.16)):
+        q = p.lerp(top, f); a = Vector((h * w, 0, 0))
+        cyl(q - a, q + a, 0.0009, 4, DARK, 0.85, 0.0, False)
+        for e in (-1, 1):
+            box((0.0022, 0.006, 0.0022), Matrix.Translation(q + a * e), DARK, 0.9, 0.0, False)
+    box((h * 0.3, 0.005, 0.004), Matrix.Translation(p.lerp(top, 0.52) + Vector((0, 0, 0.003))), HULL, 0.85, 0.0, False)
+    for e in (-1, 1):
+        cyl(p + Vector((e * h * 0.16, 0, -0.006)), p.lerp(top, 0.6), 0.0007, 4, DARK, 0.8, 0.0, False)
+    return top
+
+
 def pdc(p, up=(0, 1, 0), s=1.0):
     """A point-defence mount: a ring, a turret and twin barrels pointing forward."""
     p, up = Vector(p), Vector(up).normalized()
@@ -391,15 +409,22 @@ def pdc(p, up=(0, 1, 0), s=1.0):
 
 
 def turret(p, up=(0, 1, 0), s=1.0):
-    """A heavier twin gun: a barbette, a slab-sided house and long barrels."""
+    """A heavier twin gun: a barbette sunk in the deck, a low sloped house and two thin round barrels."""
+    s *= 0.8
     p, up = Vector(p), Vector(up).normalized()
     lathe([(0, 0), (0, 0.021 * s), (0.008 * s, 0.018 * s), (0.008 * s, 0)], at(p, up), 14, DARK, 0.9, 0.0, True)
     side = up.cross(Vector((0, 0, 1))).normalized()
     M = Matrix((side, up, Vector((0, 0, 1)))).transposed().to_4x4()
     M.translation = p + up * 0.016 * s
-    box((0.03 * s, 0.016 * s, 0.036 * s), M, HULL, 0.85, 0.002)
-    for e in (-1, 1):
-        box((0.0045 * s, 0.0045 * s, 0.07 * s), M @ Matrix.Translation((e * 0.006 * s, 0.001 * s, 0.05 * s)), DARK, 0.6, 0.0, False)
+    T_ = Matrix.Translation
+    wedge((0.036 * s, 0.017 * s, 0.03 * s), M @ T_((0, 0, 0.008 * s)), 0.74, 0.5, HULL, 0.88, 0.0015, 0, -0.003 * s)
+    wedge((0.036 * s, 0.017 * s, 0.018 * s), M @ T_((0, 0, -0.016 * s)) @ Matrix.Rotation(math.pi, 4, 'Y'), 0.7, 0.75, HULL, 0.8, 0.0015)
+    for e in (-1, 1):  # sights, then a mantlet, sleeve and barrel each
+        box((0.004 * s, 0.006 * s, 0.009 * s), M @ T_((e * 0.0195 * s, 0.001 * s, -0.004 * s)), DARK, 0.7, 0.0, False)
+        q = lambda z, y=0.0: M @ Vector((e * 0.0075 * s, y * s - 0.001 * s, z * s))
+        cyl(q(0.018), q(0.034, 0.001), 0.0042 * s, 8, DARK, 0.75, 0.0, False)
+        cyl(q(0.034, 0.001), q(0.088, 0.004), 0.0019 * s, 6, DARK, 0.6, 0.0, False)
+        cyl(q(0.083, 0.0037), q(0.092, 0.0043), 0.0028 * s, 6, DARK, 0.5, 0.0, False)
 
 
 def tubes(c, nx, ny, rad=0.0085, L=0.1, tint=0.85):
