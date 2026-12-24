@@ -52,7 +52,7 @@ function map(c) {
   return `<svg class="cmap" viewBox="0 0 ${W} ${H}">${far}${lines}${nodes}</svg>`;
 }
 const rivals = (o) => o.rivals.map((f) => `<em style="color:${FACTION_COLORS[f]}">${FACTIONS[f].short}</em>`).join(' ');
-const war = (o, i, on, tap) => `<button class="opt camp ${on ? 'on' : ''}" ${tap ? `data-a="cpick" data-v="${i}" title="${CAMP_HINT.cpick}"` : 'disabled'}><div><b>${o.name}</b><div class="sts">${stat(o.rivals.length > 1 ? 'Rivals' : 'Rival', rivals(o))}${stat('AI', LEVELS[o.level].name)}${stat('System', KIND[o.system] || SYSTEMS[o.system].name)}${stat('Win by', WIN[o.winBy])}</div>${o.prize ? `<div class="sts prize">${stat('Prize', C.prizeName(o.prize))}</div>${on ? `<span class="sub2">${C.prizeText(o.prize)}</span>` : ''}` : ''}</div><span class="mark">${icon('check')}</span></button>`;
+const war = (c, o, i, on, tap) => `<button class="opt camp ${on ? 'on' : ''}" ${tap ? `data-a="cpick" data-v="${i}" title="${CAMP_HINT.cpick}"` : 'disabled'}><div><b>${o.name}</b><div class="sts">${stat(o.rivals.length > 1 ? 'Rivals' : 'Rival', rivals(o))}${stat('AI', LEVELS[o.level].name)}${stat('Fleet', C.foeCount(c, o))}${stat('System', KIND[o.system] || SYSTEMS[o.system].name)}${stat('Win by', WIN[o.winBy])}</div>${o.prize ? `<div class="sts prize">${stat('Prize', C.prizeName(o.prize))}</div>${on ? `<span class="sub2">${C.prizeText(o.prize)}</span>` : ''}` : ''}</div><span class="mark">${icon('check')}</span></button>`;
 const won = (c) => (c.prizes.length ? `<p class="lbl">Prizes</p><div class="sts">${c.prizes.map((p) => (p.kind === 'tech' ? stat(p.line === 'intel' ? 'Intelligence' : p.line, C.prizeStep(p).name) : `<span class="st">${C.prizeName(p)}</span>`)).join('')}</div>` : '');
 const ship = (c, s, i, pick) => {
   const on = pick && c.take.includes(i), about = [CLASSES[s.cls].name, RANKS[rankOf(s)]].filter(Boolean).join(' · ');
@@ -72,8 +72,8 @@ export function mapPanel(c, head, saved, sure) {
     if (c.roster.length) h += `<p class="lbl">Ships</p><div class="opts">${c.roster.map((s, i) => ship(c, s, i, false)).join('')}</div>`;
     return h + cta('cfresh', 'New campaign');
   }
-  if (c.stage === 'pick') h += `<div class="opts">${C.choices(c).map((x, i) => war(x, i, c.pick === i, true)).join('')}</div>`;
-  else h += `<div class="opts">${war(o, c.pick, true, false)}</div>`;
+  if (c.stage === 'pick') h += `<div class="opts">${C.choices(c).map((x, i) => war(c, x, i, c.pick === i, true)).join('')}</div>`;
+  else h += `<div class="opts">${war(c, o, c.pick, true, false)}</div>`;
   h += won(c);
   if (c.stage === 'pick') h += c.pick == null ? '' : c.roster.length ? cta('cfleet', 'Choose ships') : cta('cstart', 'Start');
   else if (c.stage === 'lost') h += cta('cretry', 'Try again');

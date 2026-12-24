@@ -280,6 +280,11 @@ timed events) are still there to lift back if testing asks for them.
   adrift, or an independent convoy crosses the system, and everyone is told.
   Match a derelict to board her: she joins you as a veteran. Match a convoy to
   take its cargo.
+- **Campaign.** Five wars in a row. Before each, pick one of two systems; the map shows the rival, its fleet, how to
+  win and the prize. Up to four ships that lived come along with their crews and modules, and every prize lasts for the
+  rest of the campaign. Rivals start with more ships as it goes on. One lost war can be tried again.
+- **The comet.** One crosses every system, round the star and out again. It is only there to look at: tap it for
+  its speed and distance, and again to fly to it.
 - **Scenarios** are off the menu for now (the code is kept in `src/scenarios.js`).
 - **Daily.** Everyone gets the same system that day.
 - **Multiplayer.** Host in the browser, up to three powers, AI seats. Guests

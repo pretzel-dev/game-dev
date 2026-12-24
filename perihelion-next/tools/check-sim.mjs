@@ -907,6 +907,7 @@ for (const k of SCENARIO_KEYS) {
   const before = C.newShips(c).length;
   g = go();
   const was = S.createGame({ ...C.warSetup(c), carry: null }), mine = g.ships.filter((s) => s.owner === 0), A = mine.find((s) => s.name === a.name), dull = S.spawnShip(g, 0, a.cls, g.homes[0]);
+  ok(g.ships.filter((s) => s.owner > 0).length === C.foeCount(c, C.current(c)) && C.foesOf(c, C.current(c)).length > 0, 'the rivals have more ships in later wars, as many as the map says');
   ok(mine.length === 3 && before === 1 && new Set(g.ships.map((s) => s.name)).size === g.ships.length, 'they take the places of starting ships, and no two share a name');
   ok(A && A.cls === a.cls && A.xp === 20 && A.kills === 3 && A.mod === 'plating' && A.perks.join() === 'marksman,navigator' && A.hull === A.st.hull && A.st.hull > dull.st.hull && A.dv > dull.dv, 'with their crew and module, repaired and full of fuel');
   ok(g.tech[0][c.prizes[0].line] === 1 && Object.keys(g.tech[0].picks).length === 1 && !Object.keys(g.tech[1].picks).length, 'the research won is known from the start');

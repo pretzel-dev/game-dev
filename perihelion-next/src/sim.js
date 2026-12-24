@@ -520,9 +520,11 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
  * What a campaign brings to a match (see campaign.js). Ships from earlier wars take the places of starting ones; the
  * rest of the starting fleet is new. `extra` frigates and `agents` come on top, and raise those limits for this match.
  */
-function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0, tech = [] }) {
+function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0, tech = [], foes = [] }) {
   const h = game.homes[owner], T = game.tech[owner], fresh = FACTIONS[game.factions[owner]].start.slice(0, starOf(game).start), n = fresh.length;
-  game.extra = { owner, ships: extra, agents };
+  game.extra = { owner, ships: extra, agents, foes: foes.length };
+  // (what the other side has more of, war by war)
+  for (let o = 0; o < game.players; o++) if (o !== owner) for (const cls of foes) spawnShip(game, o, cls, game.homes[o]);
   game.credits[owner] += credits;
   for (const line of tech) if (!T[line]) { T[line] = 1; T.picks[TECH[line].tiers[0][0].key] = true; }
   game.ships = game.ships.filter((s) => s.owner !== owner);
@@ -539,7 +541,7 @@ function bring(game, { owner = 0, ships = [], credits = 0, extra = 0, agents = 0
   for (let i = 0; i < extra; i++) spawnShip(game, owner, 'frigate', h);
   for (let i = 0; i < agents; i++) game.spies[owner].push({ ...newAgent(game), xp: AGENT.ranks[0] });
 }
-const extraOf = (game, owner, k) => (game.extra && game.extra.owner === owner ? game.extra[k] : 0);
+const extraOf = (game, owner, k) => (game.extra && game.extra.owner === owner ? game.extra[k] : game.extra && k === 'ships' ? game.extra.foes || 0 : 0);
 
 // ---- Economy ----------------------------------------------------------------------
 

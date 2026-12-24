@@ -53,7 +53,7 @@ function auroraMesh(b, look) {
         vec3 n = normalize(normalMatrix * normalize(out1 - along * slope / sin(th)));
         vEdge = flat_ > 0.5 ? 1.0 : 1.0 / (abs(dot(n, normalize(mv.xyz))) + 0.38);
         // From overhead a curtain is only a line: let the soft glow under it carry it instead.
-        vEdge *= flat_ > 0.5 ? 1.0 : 0.4 + 0.6 * smoothstep(0.08, 0.6, 1.0 - abs(dot(normalize(normalMatrix * d), normalize(mv.xyz))));
+        vEdge *= flat_ > 0.5 ? 1.0 : smoothstep(0.3, 0.8, 1.0 - abs(dot(normalize(normalMatrix * d), normalize(mv.xyz))));
         vNight = smoothstep(0.02, -0.4, dot(d, uSun));
         vA = a; vH = position.y; vL = layer; vP = pole;
         gl_Position = projectionMatrix * mv;
