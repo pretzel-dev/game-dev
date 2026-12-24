@@ -14,7 +14,7 @@ timed events) are still there to lift back if testing asks for them.
   cold world beyond. Each orbit is roughly half as far out again as the last,
   and none is a perfect circle. Space is mostly empty: a hop to a moon takes
   about a minute, crossing the system many. Solo games have time speeds to 8x.
-- **Four kinds of system**, picked when you set up a match (or Random). Each
+- **Five kinds of system**, picked when you set up a match (Random picks yellow, red or young). Each
   has its own star and one rule:
   - *Yellow star*: no special rule. The daily match, the tutorial and older
     saves always use it.
@@ -31,6 +31,12 @@ timed events) are still there to lift back if testing asks for them.
   - *Young system*: one or two wide lanes of dust and fewer planets. The
     Republic starts with three ships. A ship in the dust is seen from 60% of the usual range and sees
     60% as far, and a burning drive there shows only close to.
+  - *True scale*: the same system with worlds as small against the distances as
+    our own. Main drives only run far from planets (`push`), so round a planet
+    ships move and fight as usual, and between planets they cross in 6 to 13
+    minutes of game time. A warship with an enemy close by cannot run its main
+    drive. A far contact is old news: it is plotted along the course it was last
+    seen on, with how long ago that was.
 - **Where you start suits your power.** The Concord on a living world (its
   capital earns 80% more), the Republic on a dry one (it starts with
   four ships), the Holds on a large station over a gas giant with two moons close
@@ -50,7 +56,16 @@ timed events) are still there to lift back if testing asks for them.
   | Tender | Unarmed. Refuels, rearms and patches ships flying alongside |
 
   Freighters are civilian and fly themselves.
-- **Three powers**:
+- **Two sets of three powers**, picked in New game under Powers. Any mix of the
+  six can meet in multiplayer.
+
+  | New | Feel |
+  |---|---|
+  | Mirror League | Lives close to the star. Lasers at the capital push its ships: up to 1.8 times the thrust near home for the same fuel, nothing far away or while the capital is blockaded |
+  | Deepwell Union | Lives at a gas giant. Paid for the fuel others take on. *Hold fuel* halves their refuelling away from refineries and depots, and stops that income. Refuels at any gas giant |
+  | Far Vigil | Lives far out in the cold. Hard to see, faster than others when dark, starts with an agent |
+
+  The original three:
 
   | Power | Feel |
   |---|---|
@@ -187,12 +202,24 @@ timed events) are still there to lift back if testing asks for them.
   | Sensors | Ansible array | 8000 | See every ship in the system and where it is going |
   | Industry | Arcology spire | 8000 | Four more ships, above the usual limit |
   | Intelligence | Blackout | 8000 | Go dark when you choose: nobody sees your ships for 15 days. Recharges in 90 days |
-- **Agents** (Intelligence). Send one to a world that is not yours (200
-  credits, 45 seconds). She shows you the place and the ships over it. With
-  research she can sabotage a battery or stall a yard, skim a third of the
-  world's earnings, or make it yield to your ships twice as fast. An
-  independent world with your agent on it can be bought outright. Every second
-  there is a chance she is caught; counter-intelligence doubles it.
+- **Agents** (Intelligence). An agent for a world that is not yours costs 200
+  credits and goes out on a *courier*, a quiet, quick, unarmed ship. Lose the
+  courier and you lose the agent. In place, it reports the ships there, the
+  battery and what the yard is building. An independent world with your agent on
+  it can be bought outright.
+  - *Preparing*: 10, 25 and 50 days make it ready for a small, medium and large
+    job. Sabotage silences the battery, stalls the yard (a large job loses the
+    ship) or sets back research, and starts the preparing over. Bigger jobs cost more.
+  - *Traces*: everything it does leaves some, sabotage most. Lying low lets them
+    fade. At 50% the owner is told there are signs of an agent; at 100% it is caught.
+  - *Searching* (100 credits, 5 days): the more traces, the surer. An agent that
+    is found can be arrested, or left there to report the truth, a weak world or a
+    strong one. Its own side is not told, and its sabotage and theft do nothing.
+- **Deception** (Signals intercept, or the Vigil from the start). *Decoys* are
+  cheap unarmed ships, three at most and outside the ship limit, which stay a
+  Contact until someone is close. *Disguise* makes a contact look like an
+  independent trader; the ship holds fire, and is found out when identified.
+  *Feint* shows another destination to whoever reads your signals.
 - **Chasing a ship.** Picking another ship as the target shows a row to pick
   what to do there (Match, Pass, Board: a setting) and the courses, hard burn,
   cruise and dark, with the time and fuel to come alongside (reckoned as if it

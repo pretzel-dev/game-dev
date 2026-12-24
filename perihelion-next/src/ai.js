@@ -5,9 +5,9 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
-  tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, warshipsOf, worldsOf,
+  tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, unitOf, facOf, looksLike, plotted, shownDest, agentReport, readiness, suspicious, startSearch, foundAgent, arrestAgent, feedAgent, setEmbargo, warshipsOf, worldsOf,
 } from './sim.js';
 
 export const LEVELS = {
@@ -77,6 +77,7 @@ export function createAI(game, owner, level = 'normal', seed = 1) {
 }
 
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const isDark = (game, o) => !!facOf(game, o).hush; // a power that travels dark by habit
 
 export function stepAI(game, ai, dt) {
   if (!game.alive[ai.owner] || game.over) return;
@@ -89,7 +90,7 @@ export function stepAI(game, ai, dt) {
 /** Send ships to a world: past the star when there is a pass that pays (white dwarf), else at cruise. */
 function send(game, o, ids, body) {
   const r = starOf(game).heat ? routes(game, ids, body).find((x) => x.key === 'star' && x.ok && x.scorch < 15) : null;
-  setOrder(game, o, ids, r ? { type: 'orbit', body, profile: r.profile, via: r.via, side: r.side, pass: r.pass } : { type: 'orbit', body, profile: 'cruise' });
+  setOrder(game, o, ids, r ? { type: 'orbit', body, profile: r.profile, via: r.via, side: r.side, pass: r.pass } : { type: 'orbit', body, profile: isDark(game, o) ? 'dark' : 'cruise' });
 }
 const FLARE_HOLD = 80; // no fleet leaves this long before a flare, or during one
 function think(game, ai) {
@@ -97,17 +98,30 @@ function think(game, ai) {
   const home = game.homes[o];
   if (!home) return;
   const mine = worldsOf(game, o);
-  const fleet = warshipsOf(game, o);
-  const t = game.time;
+  const fleet = warshipsOf(game, o).filter((s) => !s.fake);
+  const t = game.time, U = unitOf(game), near = U > 1 ? U / 10 : 1; // (how much further apart things are; near: for what counts as close to a world)
   // A flare is on or close (red dwarf): fleets stay in the shelter of their worlds. Lone ships still go, as nobody sees them.
   const storm = flareWithin(game, FLARE_HOLD);
 
   // What it knows of the enemy: every warship it can see now, remembered for two minutes.
   for (const s of game.ships) {
     if (s.owner === o || s.st.civil || !s.seen[o]) continue;
-    ai.known.set(s.id, { owner: s.owner, str: s.seen[o] === 2 ? strength(s) : 2, t, x: s.x, y: s.y, z: s.z, at: s.at });
+    if (looksLike(s, o) !== s.owner) continue; // (false colours: it takes it for a trader)
+    const q = plotted(s, o, t), to = knows(game, o, 'signals') && s.seen[o] === 2 ? shownDest(game, s) : null;
+    ai.known.set(s.id, { owner: s.owner, str: s.seen[o] === 2 ? strength(s) : 2, t, x: q.x, y: q.y, z: q.z, at: s.at, to });
   }
-  for (const [id, k] of ai.known) if (t - k.t > 300 || !game.ships.some((s) => s.id === id)) ai.known.delete(id);
+  // What its agents report, which may be a lie.
+  const lies = new Map();
+  for (const a of game.agents) {
+    if (a.owner !== o || a.at > t || game.bodies[a.body].owner < 0) continue;
+    const b = game.bodies[a.body], rep = agentReport(game, o, b);
+    lies.set(b.id, rep);
+    if (!a.fed) continue;
+    for (const [id, k] of ai.known) if (k.at === b.id) ai.known.delete(id);
+    if (rep.ships) { const p = game.bp[b.id]; ai.known.set(-1 - b.id, { owner: b.owner, str: rep.ships * 2, t, x: p.x, y: p.y, z: p.z, at: b.id, to: null }); }
+  }
+  const guns = (b) => (lies.has(b.id) ? lies.get(b.id).bhp : b.bhp);
+  for (const [id, k] of ai.known) if (t - k.t > 300 || (id >= 0 ? !game.ships.some((s) => s.id === id) : t - k.t > 20)) ai.known.delete(id);
   const enemyStr = (owner) => { let v = 0; for (const k of ai.known.values()) if (owner === undefined || k.owner === owner) v += k.str; return v; };
 
   crews(game, ai, fleet);
@@ -120,7 +134,7 @@ function think(game, ai) {
     let best = home, bd = 1e9;
     for (const b of mine) {
       if (b.blockaded) continue;
-      const p = game.bp[b.id], dd = dist2(p, s) + (has(b, 'yard') || b.home ? 0 : 200);
+      const p = game.bp[b.id], dd = dist2(p, s) + (has(b, 'yard') || b.home ? 0 : 200 * U);
       if (dd < bd) { bd = dd; best = b; }
     }
     return best;
@@ -176,7 +190,7 @@ function think(game, ai) {
   if (will()) {
     for (const s of raiders) {
       if (s.order && s.order.type === 'attack') continue;
-      let prey = null, pd = 320;
+      let prey = null, pd = 320 * U;
       for (const f of game.ships) {
         if (f.owner === o || !f.st.civil || !f.seen[o]) continue;
         const dd = dist2(f, s) * (f.owner < 0 ? 3 : 1); // an independent convoy is only worth a short chase
@@ -215,8 +229,8 @@ function think(game, ai) {
     if (t - k.t > 12) continue;
     for (const b of mine) {
       const p = game.bp[b.id];
-      if (dist2(p, k) < (b.home ? 200 : 110)) {
-        const here = [...ai.known.values()].filter((q) => t - q.t < 12 && dist2(q, k) < 40).reduce((v, q) => v + q.str, 0);
+      if (dist2(p, k) < (b.home ? 200 : 110) * near || (k.to === b.id && dist2(p, k) < 420 * U)) {
+        const here = [...ai.known.values()].filter((q) => t - q.t < 12 && dist2(q, k) < 40 * near).reduce((v, q) => v + q.str, 0);
         if (here > threatStr) { threatStr = here; threat = { id, k, b }; }
       }
     }
@@ -227,13 +241,15 @@ function think(game, ai) {
   if (threat && will() && (!mustering || threat.b.home) && (!storm || threat.b.home)) {
     // Send a detachment big enough for the job (the nearest ships), not the whole fleet.
     const T = game.ships.find((s) => s.id === threat.id);
-    const cand = line.filter((s) => dist2(s, threat.k) < 600 && !(s.order && s.order.type === 'attack') && !(s.at !== null && game.bodies[s.at].owner !== o) && !(s.order && (s.order.body === ai.siege || s.order.type === 'form')) && !(ai.siege != null && s.grp === ai.siegeGrp))
+    const cand = line.filter((s) => dist2(s, threat.k) < 600 * U && !(s.order && s.order.type === 'attack') && !(s.at !== null && game.bodies[s.at].owner !== o) && !(s.order && (s.order.body === ai.siege || s.order.type === 'form')) && !(ai.siege != null && s.grp === ai.siegeGrp))
       .sort((x, y) => dist2(x, threat.k) - dist2(y, threat.k));
     const det = [];
     let v = 0;
     for (const s of cand) { if (v >= threatStr * 1.5 + 0.5) break; det.push(s); v += strength(s); }
     if (T && det.length && (v >= threatStr * 0.8 || threat.b.home)) setOrder(game, o, det.map((s) => s.id), { type: 'attack', ship: T.id, mode: 'match', d0: 3, profile: 'hard' });
   }
+  // The Union shuts off the fuel while it is at an enemy capital.
+  if (facOf(game, o).tap && !!game.embargo?.[o]?.on !== (ai.siege != null)) setEmbargo(game, o, ai.siege != null);
 
   // The main group: the biggest stack sitting idle together in one orbit.
   const stacks = new Map();
@@ -305,21 +321,21 @@ function think(game, ai) {
     const enemy = b.owner !== NEUTRAL;
     if (enemy && t < d.calm) continue;
     const p = game.bp[b.id];
-    const def = b.bhp / 60 + [...ai.known.values()].filter((k) => k.at === b.id && t - k.t < 60).reduce((v, k) => v + k.str, 0);
+    const def = guns(b) / 60 + [...ai.known.values()].filter((k) => k.at === b.id && t - k.t < 60).reduce((v, k) => v + k.str, 0);
     // Against another navy, go in strength: most of the line together, and not while badly outnumbered.
     if (enemy && str < enemyStr(b.owner) * 0.7 * push) continue;
     if (b.home && enemy && main.length < 4) continue; // a capital only yields to three ships or more, and some will be lost
     if (b.home && enemy) {
       const ahead = mine.length >= 2 * worldsOf(game, b.owner).length && t > 1200;
-      const need = (b.bhp / 150 + batteryGuns(b) * 0.9 + Math.max(2, enemyStr(b.owner))) * margin * (ahead ? 0.7 : 1);
+      const need = (guns(b) / 150 + batteryGuns(b) * 0.9 + Math.max(2, enemyStr(b.owner))) * margin * (ahead ? 0.7 : 1);
       if (str < need) continue;
-      const v = ((ahead ? 500 : 50) * (b.mega ? (b.mega.key === 'ark' ? 20 : 3) : 1)) / (1 + dist2(p, here) / 800); // (a megaproject is worth going for)
+      const v = ((ahead ? 500 : 50) * (b.mega ? (b.mega.key === 'ark' ? 20 : 3) : 1)) / (1 + dist2(p, here) / (800 * U)); // (a megaproject is worth going for)
       if (v > bestV) { bestV = v; best = b; }
       continue;
     }
     if (str < def * margin + 0.5) continue;
     const worth = incomeOf(b) + (b.kind === 'planet' ? 1.2 : b.kind === 'station' ? 0.8 : 0.3) + (enemy ? 0.4 : 0) + (structure(b, 'yard') ? 1 : 0);
-    const v = worth / (1 + dist2(p, here) / 220 + def * 0.6);
+    const v = worth / (1 + dist2(p, here) / (220 * U) + def * 0.6);
     if (v > bestV) { bestV = v; best = b; }
   }
   if (!best) return;
@@ -327,7 +343,7 @@ function think(game, ai) {
   // Pick a route the tanks can afford (with enough left to get home).
   const opts = routes(game, ids, best.id).filter((r) => r.ok && r.dv < Math.min(...main.map((s) => s.dv)) * (best.home ? 0.8 : 0.6));
   if (!opts.length) return;
-  const pick = opts.find((r) => r.key === 'star' && r.scorch < 15) || (d.smart && opts.find((r) => r.key === 'sling')) || opts.find((r) => r.key === (best.home ? 'hard' : 'cruise')) || opts[0];
+  const pick = opts.find((r) => r.key === 'star' && r.scorch < 15) || (d.smart && opts.find((r) => r.key === 'sling')) || (isDark(game, o) && opts.find((r) => r.key === 'dark')) || opts.find((r) => r.key === (best.home ? 'hard' : 'cruise')) || opts[0];
   setOrder(game, o, ids, { type: 'orbit', body: best.id, profile: pick.profile, via: pick.via, side: pick.side, pass: pick.pass });
   if (best.home && best.owner !== NEUTRAL) { ai.siege = best.id; ai.siegeGrp = main[0].grp; } // (ships on their way to a siege are not called off to chase raiders)
 }
@@ -354,8 +370,35 @@ function crews(game, ai, fleet) {
   }
 }
 
+const t2 = (game) => game.time > 900;
+/** Send any decoys to a world of an enemy that the fleet is not after, and let the fleet's signals name another world. */
+function deceive(game, ai, home, fleet) {
+  const o = ai.owner;
+  if (!cunning(game, o) || ai.d.skill < 0.6) return;
+  const idle = fleet.filter((s) => s.fake && s.at !== null && !s.order);
+  if (idle.length && ai.siege != null) {
+    const to = game.bodies.filter((b) => b.owner >= 0 && b.owner !== o && b.id !== ai.siege && b.kind === 'planet')[0];
+    if (to) setOrder(game, o, idle.map((s) => s.id), { type: 'orbit', body: to.id, profile: 'cruise' });
+  }
+  const honest = fleet.filter((s) => !s.fake && !s.lie && s.order && s.order.body != null).map((s) => s.id);
+  if (honest.length) setStance(game, o, honest, { lie: true });
+}
+
+/** Signs of an agent: search. One that is found is arrested, or (by the better admirals) left there to report the opposite of the truth. */
+function counterspy(game, ai, mine, fleet) {
+  for (const b of mine) {
+    if (suspicious(game, b) && !(b.search > 0) && game.credits[ai.owner] > 350 && ai.rand() < ai.d.skill) startSearch(game, b);
+    const a = foundAgent(game, b);
+    if (!a || a.fed) continue;
+    if (ai.d.skill > 0.7 && ai.rand() < 0.5) feedAgent(game, b, fleet.filter((s) => s.at === b.id).length < 3 ? 'strong' : 'weak'); else arrestAgent(game, b);
+  }
+}
+
 /** Money: ships first until there's a fleet, then mines, research and more ships in turn. */
 function spend(game, ai, home, mine, fleet, will) {
+  counterspy(game, ai, mine, fleet);
+  deceive(game, ai, home, game.ships.filter((s) => s.owner === ai.owner && !s.st.civil));
+  const guns = (b) => { const rep = agentReport(game, ai.owner, b); return rep ? rep.bhp : b.bhp; };
   const o = ai.owner, f = game.factions[o];
   const credits = () => game.credits[o];
   const yards = mine.filter((b) => has(b, 'yard') && !b.blockaded);
@@ -382,7 +425,7 @@ function spend(game, ai, home, mine, fleet, will) {
       }
       return best;
     }
-    const mix = MIX[f];
+    const mix = MIX[f] || MIX.concord;
     const counts = {};
     for (const s of fleet) counts[s.cls] = (counts[s.cls] || 0) + 1;
     for (const b of mine) for (const q of b.queue) counts[q.cls] = (counts[q.cls] || 0) + 1;
@@ -437,11 +480,11 @@ function spend(game, ai, home, mine, fleet, will) {
   // Research: the line that is furthest behind, in this power's order, and its favoured doctrine.
   const tech = game.tech[o];
   if (!tech.project && size >= 3) {
-    const line = (AITUNE.generic ? lineOrder(game, o) : LINE_ORDER[f]).filter((l) => tech[l] < TECH[l].tiers.length).sort((x, y) => tech[x] - tech[y])[0];
+    const line = (AITUNE.generic ? lineOrder(game, o) : LINE_ORDER[f] || LINE_ORDER.concord).filter((l) => tech[l] < TECH[l].tiers.length).sort((x, y) => tech[x] - tech[y])[0];
     if (line) {
       const opts = tiersOf(game, line)[tech[line]];
       const lean = AITUNE.generic ? leanings(game, o, fleet, mine) : null;
-      const pick = lean ? [...opts].sort((x, y) => (lean[LEANS[y.key]] || 1) - (lean[LEANS[x.key]] || 1))[0] : opts.find((x) => DOCTRINE[f].includes(x.key)) || opts[0];
+      const pick = lean ? [...opts].sort((x, y) => (lean[LEANS[y.key]] || 1) - (lean[LEANS[x.key]] || 1))[0] : opts.find((x) => (DOCTRINE[f] || DOCTRINE.concord).includes(x.key)) || opts[0];
       if (!cantResearch(game, o, line, pick.key) && credits() > TECH_COST[tech[line]] + 120) { research(game, o, line, pick.key); return; }
     }
   }
@@ -458,11 +501,15 @@ function spend(game, ai, home, mine, fleet, will) {
       if (a.owner !== o || a.at > game.time) continue;
       const b = game.bodies[a.body];
       if (b.owner === NEUTRAL) { if (!cantBuyWorld(game, o, b) && credits() > worldPrice(game, b) + 250) { buyWorld(game, o, b); return; } continue; }
-      const mineHere = game.ships.some((x) => x.at === b.id && x.owner === o);
-      if (mineHere && b.bhp > 0 && !cantSabotage(game, o, b, 'battery')) { sabotage(game, o, b, 'battery'); return; }
-      const want = mineHere && knows(game, o, 'fifth') ? 'incite' : knows(game, o, 'rings') ? 'steal' : 'watch';
+      const mineHere = game.ships.some((x) => x.at === b.id && x.owner === o), n = readiness(a);
+      if (mineHere && guns(b) > 0 && !cantSabotage(game, o, b, 'battery')) { sabotage(game, o, b, 'battery'); return; }
+      // Nothing to time it for: do the big job once it is ready, if the traces allow.
+      if (n === 3 && !mineHere && ai.siege !== b.id && (a.trace || 0) < 0.45) for (const what of ['yard', 'lab']) if (!cantSabotage(game, o, b, what)) { sabotage(game, o, b, what); return; }
+      const want = mineHere && knows(game, o, 'fifth') ? 'incite' : (a.trace || 0) > (a.op === 'low' ? 0.15 : 0.6) ? 'low' : n < 1 ? 'watch' : knows(game, o, 'rings') ? 'steal' : 'watch';
       if (a.op !== want) setAgentOp(game, o, b, want);
     }
+    // Decoys: a couple of them go out ahead, to somewhere the fleet is not going.
+    if (credits() > 700 && ai.d.skill > 0.6 && t2(game) && !cantOrderShip(game, home, 'decoy') && home.queue.length === 0 && ai.siege == null && will()) { orderShip(game, home, 'decoy'); return; }
     if (credits() > 600) {
       const foe = game.homes.find((h, i) => h && i !== o && game.alive[i] && !agentAt(game, o, h));
       if (foe && !cantSendAgent(game, o, foe) && !game.agents.some((a) => a.owner === o && game.bodies[a.body].owner !== NEUTRAL)) { sendAgent(game, o, foe); return; }

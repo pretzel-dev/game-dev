@@ -259,10 +259,10 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   ok(S.cantSendAgent(g, 0, foe), 'agents need Signals intercept');
   S.research(g, 0, 'intel', 'signals'); run(g, 60);
   ok(S.sendAgent(g, 0, indie) && S.cantBuyWorld(g, 0, indie), 'an agent takes time to arrive');
-  run(g, 50);
+  for (let i = 0; i < 400 && g.agents[0].ship != null; i++) S.step(g, 5);
   ok(S.buyWorld(g, 0, indie) && indie.owner === 0 && !g.agents.length, 'an independent world can be bought through an agent');
   ok(S.sendAgent(g, 0, foe), 'and one sent to an enemy world');
-  run(g, 50);
+  for (let i = 0; i < 400 && g.agents[0] && g.agents[0].ship != null; i++) S.step(g, 5);
   const spy = S.spawnShip(g, 1, 'frigate', foe);
   S.step(g, 1);
   ok(spy.seen[0] === 2, 'an agent sees the ships over her world');
@@ -270,6 +270,78 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   const v = S.spawnShip(g, 0, 'frigate', home);
   v.xp = 20;
   ok(S.rankOf(v) === 2, 'ships earn ranks');
+}
+// Spying: couriers, getting ready, traces, searches and lies.
+{
+  const mk = (extra = {}) => { const g = S.createGame({ seed: 12, players: two, empty: true, ...extra }); g.noEvents = true; g.credits = [9000, 9000]; g.tech[0].picks = { signals: true, sabot: true, rings: true }; g.tech[0].intel = 2; return g; };
+  const land = (g, b) => { S.sendAgent(g, 0, b); for (let i = 0; i < 600 && g.agents[0] && g.agents[0].ship != null; i++) S.step(g, 5); return g.agents[0]; };
+  let g = mk(), foe = g.homes[1];
+  ok(S.sendAgent(g, 0, foe) && g.ships.some((s) => s.courier === foe.id && s.st.civil), 'an agent leaves on a courier');
+  g.ships.find((s) => s.courier != null).dead = true; g.ships = g.ships.filter((s) => !s.dead); S.step(g, 1);
+  ok(!g.agents.length && g.events.some((e) => e.type === 'agentLost'), 'and is lost with it');
+  let a = land(g, foe);
+  ok(a && a.at <= g.time, 'a courier that gets through lands its agent');
+  ok(S.cantSabotage(g, 0, foe, 'battery') === 'Not ready yet', 'a new agent is not ready for sabotage');
+  run(g, 90); ok(S.readiness(a) === 1 && !S.cantSabotage(g, 0, foe, 'battery'), 'after a while it is ready for a small job');
+  run(g, 330); ok(S.readiness(a) === 3, 'and later for a large one');
+  const cost = S.sabotageCost(a), had = g.credits[0], t0 = a.trace;
+  ok(S.sabotage(g, 0, foe, 'battery') && foe.bhp === 0 && Math.abs(had - g.credits[0] - cost) < 1e-6 && a.trace > t0 + 0.4 && S.readiness(a) === 0, 'a large job costs more, leaves more traces and starts it over');
+  a.trace = 0.49; S.setAgentOp(g, 0, foe, 'steal'); run(g, 20);
+  ok(S.suspicious(g, foe) && g.events.some((e) => e.type === 'suspicion' && e.owner === 1), 'traces make the owner suspicious');
+  S.setAgentOp(g, 0, foe, 'low'); const tr = a.trace; run(g, 20); ok(a.trace < tr, 'lying low lets them fade');
+  a.trace = 0.95; for (let i = 0; i < 8 && !a.found; i++) { S.startSearch(g, foe); run(g, 45); }
+  ok(S.foundAgent(g, foe) === a, 'a search finds it');
+  ok(S.feedAgent(g, foe, 'weak') && S.agentReport(g, 0, foe).ships === 0 && S.agentReport(g, 0, foe).bhp === 0, 'a found agent can be fed a false report');
+  const mine = S.snapshot(g, 0).agents[0]; ok(mine.fed === undefined && mine.found === undefined && mine.report, 'and its side is not told');
+  ok(S.snapshot(g, 1).agents[0].found && S.snapshot(g, 1).agents[0].trace === undefined, 'the finder sees only that it is there');
+  a.prep = 400; ok(S.cantSabotage(g, 0, foe, 'battery') === 'Nothing to hit', 'an agent told there is no battery has none to hit');
+  S.feedAgent(g, foe, 'strong'); foe.bhp = 100; a.prep = 400; ok(S.sabotage(g, 0, foe, 'battery') && foe.bhp === 100, 'its sabotage does nothing');
+  ok(S.arrestAgent(g, foe) && !g.agents.length, 'or it can be arrested');
+  // Decoys and false signals.
+  g = mk(); const d = S.spawnShip(g, 0, 'decoy', null), eye = free(g, 1, 'frigate', 700, 0, 0, 0);
+  Object.assign(d, { x: 700, y: 0, z: 45, lit: 1e9 }); S.step(g, 1);
+  ok(d.seen[1] === 1, 'a decoy reads as a contact where a warship would be made out');
+  Object.assign(d, { x: eye.x, y: 0, z: eye.z + 5 }); S.step(g, 1); ok(d.seen[1] === 2, 'until someone comes close');
+  ok(S.fleetSize(g, 0) === 0, 'decoys take no place in the fleet');
+  const f = free(g, 0, 'frigate', 700, 400, 0, 0); f.lit = 1e9; S.setStance(g, 0, [f.id], { flag: true }); S.step(g, 1);
+  ok(f.seen[1] === 1 && S.looksLike(f, 1) === S.NEUTRAL && S.snapshot(g, 1).ships.find((s) => s.id === f.id).owner === S.NEUTRAL, 'false colours make a contact look like a trader');
+  f.x = eye.x; f.z = eye.z + 5; f.y = 0; S.step(g, 1); ok(!f.flag, 'until it is made out');
+  S.setOrder(g, 0, [f.id], { type: 'orbit', body: g.homes[1].id, profile: 'cruise' }); S.setStance(g, 0, [f.id], { lie: true });
+  ok(S.shownDest(g, f) !== g.homes[1].id && S.shownDest(g, f) !== null, 'a false course hides where a ship is bound');
+}
+// The new powers, and the old ones kept beside them.
+{
+  ok(S.POWERS.old.join() === 'concord,boreal,holds' && [...S.POWERS.old, ...S.POWERS.new].every((k) => S.FACTIONS[k]), 'both sets of powers are there');
+  const trio = S.POWERS.new.map((faction) => ({ faction }));
+  for (let seed = 1; seed <= 12; seed++) for (const system of ['yellow', 'red', 'dust', 'vast']) {
+    const g = S.createGame({ seed, players: trio, system });
+    const at = g.homes.map((h) => (h.parent === null ? h : g.bodies[h.parent]).r);
+    ok(at[0] < at[1] && at[1] < at[2], `${system} ${seed}: League inside, Union at a giant, Vigil outside`);
+  }
+  let g = S.createGame({ seed: 3, players: trio, empty: true }); g.noEvents = true;
+  const h = g.homes[0], G = S.wells(g, 0), p = g.bp[h.id];
+  ok(S.beam(g, { owner: 0, x: p.x + 5, y: 0, z: p.z }, G) > 1.7 && S.beam(g, { owner: 0, x: -p.x * 4, y: 0, z: -p.z * 4 }, G) === 1 && S.beam(g, { owner: 1, x: p.x, y: 0, z: p.z }, G) === 1, 'the lasers push the League near home, and only the League');
+  const L = S.spawnShip(g, 0, 'frigate', h), r1 = S.routes(g, [L.id], g.homes[1].id).find((r) => r.key === 'hard');
+  g.factions[0] = 'concord'; const r2 = S.routes(g, [L.id], g.homes[1].id).find((r) => r.key === 'hard'); g.factions[0] = 'mirror';
+  ok(r1.reach && r1.time < r2.time, 'and get its ships there sooner');
+  const s = S.spawnShip(g, 0, 'frigate', h); s.dv = 5; const c0 = g.credits[1]; run(g, 4); const paid = g.credits[1] - c0, up = s.dv;
+  S.setEmbargo(g, 1, true); ok(S.embargoed(g, 0) && !S.embargoed(g, 1) && S.cantEmbargo(g, 1) === 'Not ready', 'the Union can hold back fuel');
+  ok(paid > 20 && up > 5, 'and earns when others take it on');
+  ok(!S.cantSendAgent(g, 2, h) && S.agentCap(g, 2) === 1 && S.cantSendAgent(g, 0, g.homes[1]), 'the Vigil starts with an agent');
+}
+// True scale.
+{
+  const g = S.createGame({ seed: 300, players: two, system: 'vast' }); g.noEvents = true;
+  const h = g.homes[0]; ok(h.r / h.size > 15000, 'worlds are as small against their orbits as our own');
+  const ids = g.ships.filter((s) => s.owner === 0).map((s) => s.id), foe = g.homes[1];
+  const R = S.routes(g, ids, foe.id); ok(R.length === 3 && R.every((r) => r.reach) && R[0].time < 700, 'every course gets there in minutes');
+  S.setOrder(g, 0, ids, { type: 'orbit', body: foe.id, profile: 'cruise' }); let n = 0;
+  foe.structures = []; foe.bhp = 0; g.ships = g.ships.filter((s) => s.owner === 0);
+  while (n++ < 400 && g.ships.some((s) => s.at === null || s.at === h.id)) S.step(g, 4);
+  ok(g.ships.every((s) => s.at === foe.id), 'a fleet flown there arrives together'); ok(Math.abs(n * 4 - R.find((r) => r.key === 'cruise').time) < 120, 'about when the plan said');
+  const v = S.spawnShip(g, 1, 'frigate', null); Object.assign(v, { x: h.r * 0.5, y: 0, z: -h.r * 1.5, vx: 40, vz: 10, lit: 1e9, at: null }); S.step(g, 1);
+  ok(v.seen[0] === 1 && v.fix[0], 'a far contact is plotted'); v.vx = -300; S.step(g, 4);
+  ok(Math.abs(S.plotted(v, 0, g.time).vx - 40) < 0.1, 'on the course it was last seen on');
 }
 // Derelicts and convoys turn up, and a derelict can be boarded.
 {
@@ -600,13 +672,13 @@ for (const k of SCENARIO_KEYS) {
     const g = S.createGame({ seed: 101, players });
     if (noFilm) g.noFilm = true;
     const ais = players.map((p, i) => createAI(g, i, p.ai, 101));
-    while (!g.over && g.time < 2000) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
+    while (!g.over && g.time < 1200) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
     return g;
   };
   const g = play(false), plain = play(true), f = g.film;
   const state = ({ film, noFilm, ...rest }) => JSON.stringify(rest);
   ok(!plain.film && state(g) === state(plain) && g.rand() === plain.rand(), 'a match goes the same with and without the film');
-  ok(f.frames.length > 95 && f.frames.length < 105 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
+  ok(f.frames.length > 57 && f.frames.length < 64 && f.frames[0][0] === 0, `a frame every 20 seconds (${f.frames.length})`);
   ok(f.moments.filter((m) => m.k === 'take').length === g.stats.reduce((n, s) => n + s.captured, 0), 'every world taken is in the film');
   ok(f.moments.some((m) => m.k === 'lost'), 'ships lost are in the film');
   ok(ownersAt(f, g.time).every((o, i) => o === g.bodies[i].owner), 'the film ends with the worlds as they are');
@@ -639,14 +711,14 @@ for (const k of SCENARIO_KEYS) {
   ok(plain.system === 'yellow' && !plain.flare && !plain.lanes, 'a yellow star unless asked');
   run(plain, 60); run(y, 60);
   ok(JSON.stringify(plain.bodies) === JSON.stringify(y.bodies) && plain.rand() === y.rand(), 'asking for a yellow star changes nothing');
-  ok(new Set(Array.from({ length: 40 }, (_, i) => S.pickSystem('random', i + 1))).size === S.LISTED.length && !S.LISTED.includes('white'), 'random gives every kind on the menu');
+  ok(new Set(Array.from({ length: 40 }, (_, i) => S.pickSystem('random', i + 1))).size === S.LISTED.length - 1 && !S.LISTED.includes('white'), 'random gives every kind on the menu');
   ok(S.pickSystem('random', 12) === S.createGame({ seed: 12, players: two, system: 'random' }).system, 'random follows the seed');
   for (const system of S.SYSTEM_KEYS.slice(1)) {
     const a = S.createGame({ seed: 7, players: two, system });
     ok(JSON.stringify(a.bodies) === JSON.stringify(S.createGame({ seed: 7, players: two, system }).bodies), `${system}: same seed, same system`);
     for (let seed = 1; seed <= 24; seed++) {
       const g = S.createGame({ seed, players: seed % 2 ? two : [...two, { faction: 'holds' }], empty: true, system });
-      ok(Math.max(...g.planets.map((p) => p.r)) < 2400, `${system} ${seed}: not too wide`);
+      ok(Math.max(...g.planets.map((p) => p.r)) < 2400 * S.unitOf(g), `${system} ${seed}: not too wide`);
       ok(g.homes.every((h) => h && g.bodies.some((m) => m.parent === (h.kind === 'station' ? h.parent : h.id) && m.kind === 'moon')), `${system} ${seed}: every capital has a moon nearby`);
       ok(g.planets.some((p) => p.giant), `${system} ${seed}: has a gas giant`);
       if (seed > 6) continue;

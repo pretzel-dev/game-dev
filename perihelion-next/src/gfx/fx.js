@@ -134,13 +134,14 @@ export function createFx(scene, max = 4096) {
   scene.add(mesh);
 
   let next = 0;
+  const org = new THREE.Vector3(); // particles are placed from here: near the camera, so they are exact however far out the fight is
   let dirty = false;
   const c = new THREE.Color();
   /** Spawn one particle. */
   function emit(kind, p, vel, dir, color, life, s0, s1, delay = 0, intensity = 1) {
     const i = next;
     next = (next + 1) % max;
-    A.aP0.setXYZ(i, p.x, p.y, p.z);
+    A.aP0.setXYZ(i, p.x - org.x, p.y - org.y, p.z - org.z);
     A.aVel.setXYZ(i, vel ? vel.x : 0, vel ? vel.y : 0, vel ? vel.z : 0);
     A.aDrift.setXYZ(i, drift.x, drift.y, drift.z);
     A.aDir.setXYZ(i, dir ? dir.x : 0, dir ? dir.y : 0, dir ? dir.z : 0);
@@ -160,6 +161,13 @@ export function createFx(scene, max = 4096) {
   return {
     uT,
     drift,
+    /** Keep the origin near the view, taking whatever is still alight along. */
+    centre(o) {
+      if (o.distanceToSquared(org) < 250000) return;
+      const a = A.aP0.array, dx = o.x - org.x, dy = o.y - org.y, dz = o.z - org.z;
+      for (let i = 0; i < a.length; i += 3) { a[i] -= dx; a[i + 1] -= dy; a[i + 2] -= dz; }
+      org.copy(o); mesh.position.copy(o); dirty = true;
+    },
     update(t, px) {
       uT.value = t;
       if (px) mat.uniforms.uPx.value = px;

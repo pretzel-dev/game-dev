@@ -5,6 +5,7 @@
 // A room code is the host's peer id, so nothing else needs a server.
 
 import Peer from 'peerjs';
+import { FACTION_KEYS } from './sim.js';
 
 const PREFIX = 'perihelion-v2-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -65,7 +66,7 @@ export function hostRoom(name, on, faction = 'concord') {
         if (i < 0) {
           if (seats.length >= MAX_SEATS) { send(conn, { t: 'full', why: 'Room is full' }); return; }
           if (seats.some((s) => s.online && s.token && s.token === token)) { send(conn, { t: 'full', why: 'Already in this room' }); return; }
-          seats.push({ kind: 'human', name: uniqueName(seats, name), token, faction: ['concord', 'boreal', 'holds'].includes(msg.faction) ? msg.faction : 'concord' });
+          seats.push({ kind: 'human', name: uniqueName(seats, name), token, faction: FACTION_KEYS.includes(msg.faction) ? msg.faction : 'concord' });
           i = seats.length - 1;
         }
         Object.assign(seats[i], { conn, online: true });

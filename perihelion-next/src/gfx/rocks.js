@@ -107,7 +107,7 @@ export function rockMaterial(opts = {}) {
           #ifdef USE_INSTANCING
             sw = instanceMatrix * sw;
           #endif
-          vShW = (modelMatrix * sw).xyz;
+          vShW = (modelViewMatrix * sw).xyz; // (as the camera has it: exact however far out the world is)
         }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -198,7 +198,7 @@ export function createBelt(r0, r1, period, quality, uT) {
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
       varying vec3 vW;
-      void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `#include <logdepthbuf_pars_fragment>

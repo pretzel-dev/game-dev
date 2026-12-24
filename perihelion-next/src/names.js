@@ -21,6 +21,15 @@ export const ROCK_NAMES = ['Hollow', 'Gravel', 'Anvil', 'Cairn', 'Dolmen', 'Flin
 // Ship names by power: the Concord names virtues and old ships of the line,
 // the Republic names winds and weather, the Holds name ships the way crews do.
 export const SHIP_NAMES = {
+  mirror: ['First Light', 'Meridian', 'Daybreak', 'Solstice', 'Burning Glass', 'Noon', 'Corona', 'Photon', 'Heliograph', 'Parhelion', 'Gnomon', 'Afterglow',
+    'Lantern Bearer', 'Zenith', 'Long Summer', 'Albedo', 'Sunward', 'Bright Angle', 'Candela', 'Prism', 'Reflector', 'Morning Watch', 'Lumen', 'Faculae',
+    'Spicule', 'Radiant', 'High Noon', 'Clear Sky', 'Limelight', 'Beacon Fire', 'Equinox', 'Halo', 'Refraction', 'Gold Leaf'],
+  deep: ['Downwell', 'Long Haul', 'Slack Tide', 'Fathom', 'Undertow', 'Plumb Line', 'Ballast', 'Dead Reckoning', 'Pressure Ridge', 'Helium Queen', 'Groundswell', 'Bellweather',
+    'Second Shift', 'Kedge', 'Windlass', 'Fair Share', 'Deep Six', 'Bathyal', 'Thermocline', 'Closed Shop', 'Overtime', 'Union Rate', 'Capstan', 'Sounding',
+    'Trench', 'Benthic', 'Storm Band', 'Low Orbit', 'Full Tank', 'Tidewater', 'Drogue', 'Mainstay', 'Night Shift', 'Strongback'],
+  vigil: ['Patience', 'Long Night', 'Quiet Hour', 'Absolute Zero', 'Winter Count', 'Still Water', 'Distant Thunder', 'Slow Orbit', 'Unlit', 'Listening Post', 'Aphelion', 'Black Ice',
+    'Hush', 'Farthest Shore', 'Penumbra', 'Last Lamp', 'Outer Dark', 'Permafrost', 'Whisper', 'Cold Harbour', 'Waiting Game', 'Thin Air', 'Dormant', 'Occultation',
+    'Midwinter', 'Snowblind', 'Perennial', 'Faint Signal', 'Low Albedo', 'Umbra', 'Wake', 'Sleepless', 'Eventide', 'Longest Watch'],
   concord: ['Resolute', 'Tenacity', 'Undaunted', 'Clemency', 'Forbearance', 'Adamant', 'Candour', 'Diligence', 'Endeavour', 'Fortitude', 'Gallantry',
     'Vigilant', 'Warspite', 'Dauntless', 'Inflexible', 'Lionheart', 'Relentless', 'Stalwart', 'Thunderer', 'Vanguard', 'Bulwark', 'Defiance',
     'Invictus', 'Redoubt', 'Upholder', 'Ironside', 'Stoic', 'Hearthguard', 'Paladin', 'Unbowed', 'Zealous', 'Temerity', 'Valiance', 'Hardihood'],

@@ -6,7 +6,7 @@ import { availableParallelism } from 'os';
 import { fileURLToPath } from 'url';
 import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
-const F = S.FACTION_KEYS;
+const F = S.POWERS[process.env.POWERS] || S.POWERS.new; // (POWERS=old plays the original three)
 
 const SYSTEM = process.env.SYSTEM || 'yellow'; // (SYSTEM=red, white or dust plays the other kinds of system)
 

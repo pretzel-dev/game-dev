@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
+import { agentReport, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -23,7 +23,7 @@ export const AMBER = '#ff7a2e';
 export const DIM = '#868d8f';
 export const HOSTILE = '#ff4a3d';
 export const NEUTRAL_COLOR = '#8b8776';
-export const FACTION_COLORS = { concord: '#7fb6ff', boreal: '#ff8757', holds: '#d8d36a' };
+export const FACTION_COLORS = { concord: '#7fb6ff', boreal: '#ff8757', holds: '#d8d36a', mirror: '#ffd76a', deep: '#5fd0c0', vigil: '#b9a4ff' };
 const ALT_COLORS = ['#9be0c8', '#d59bff', '#ffd1a1'];
 /** A colour per player: their power's, or an alternate if two play the same power. */
 export function playerColors(game) {
@@ -217,7 +217,7 @@ export function createView(canvas, plot, opts = {}) {
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
       let body, ring = null, atmo = null, look = null, alb = null;
-      if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && game.factions[b.owner] === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
+      if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
       else if (b.kind === 'asteroid') body = asteroidMesh(b);
       else {
         look = lookOf(b);
@@ -267,7 +267,7 @@ export function createView(canvas, plot, opts = {}) {
       v.occ = fam.slice(0, 4).map((x) => x.id);
     }
     const outer = Math.max(...game.bodies.filter((b) => b.kind === 'planet').map((b) => b.r));
-    sysR = outer;
+    sysR = outer; unit = unitOf(game);
     orbit.maxDist = outer * 4;
     farClip = outer * 30;
   }
@@ -467,7 +467,7 @@ export function createView(canvas, plot, opts = {}) {
   }
   const hexA = (hex, a) => { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; };
 
-  let tNow = 0, sysR = 500, far = false;
+  let tNow = 0, unit = 1, sysR = 500, far = false;
   const report = { battle: 0, burn: 0, zoom: 0 };
 
   const smooth = new Map(); // ship id -> its last step and the offset being blended out
@@ -521,6 +521,8 @@ export function createView(canvas, plot, opts = {}) {
       } else if (s.at === null) [tx, ty, tz] = predict(m, now);
       m.ox *= fade; m.oy *= fade; m.oz *= fade;
       m.rx = tx + m.ox; m.ry = ty + m.oy; m.rz = tz + m.oz;
+      // True scale: a far contact is drawn along the course it was last seen on, not where it is.
+      if (s.fix && s.fix[me] && !ui.dev) { const q = plotted(s, me, now); if (q !== s) { m.rx = q.x; m.ry = q.y; m.rz = q.z; } }
       shipPos.set(s.id, m);
     }
     for (const id of smooth.keys()) if (!shipPos.has(id)) smooth.delete(id);
@@ -546,7 +548,7 @@ export function createView(canvas, plot, opts = {}) {
     if (orbit.follow !== null) { const p = bodyPos[orbit.follow]; orbit.target.lerp(tmp.set(p.x, p.y, p.z), Math.min(1, realDt * 8)); }
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
-    else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40, 160);
+    else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40 * unit, 160 * unit);
     if (watch && watch.gone) orbit.target.lerp(watch.gone.now || watch.gone.p, Math.min(1, realDt * 8));
     const extent = orbit.maxDist * 0.35;
     const flat = Math.hypot(orbit.target.x, orbit.target.z);
@@ -599,6 +601,8 @@ export function createView(canvas, plot, opts = {}) {
       v.g.position.set(p.x, p.y, p.z);
       if (b.parent !== null) { const q = bodyPos[b.parent]; v.lineHolder.position.set(q.x, q.y, q.z); }
       v.lineHolder.visible = !watch;
+      // (at true scale the line is drawn too coarsely to come in on: it clears away with the view)
+      if (unit > 1 && b.parent === null) v.line.material.uniforms.uOpacity.value = 0.6 * THREE.MathUtils.smoothstep(orbit.dist, b.r * 0.004, b.r * 0.03);
       v.line.material.uniforms.uTh.value = b.phase + (2 * Math.PI * now) / b.period;
       if (b.kind === 'station') {
         v.body.rotation.z += realDt * (v.body.userData.spin ?? 0.5);
@@ -679,6 +683,7 @@ export function createView(canvas, plot, opts = {}) {
       const d = camera.position.distanceTo(tmp2.set(x, y, z));
       opts.onSound(type, THREE.MathUtils.clamp((q.x / W) * 2 - 1, -1, 1), THREE.MathUtils.clamp(gain * 40 / (d + 30), 0.08, 1));
     };
+    fx.centre(orbit.target);
     heat = Math.max(0, heat - realDt * 0.35);
     for (const e of ui.fx || []) {
       if (!inSight(e.x, e.y, e.z)) continue;
@@ -753,7 +758,7 @@ export function createView(canvas, plot, opts = {}) {
     // ---- The plot ----
     ctx.clearRect(0, 0, W, H);
     const sel = ui.sel || new Set();
-    const zoomedOut = orbit.dist > 260;
+    const zoomedOut = orbit.dist > 260 * (unit > 1 ? 4 : 1);
     // Seen from far out the plot keeps to the essentials: who holds what, and where the fleets are.
     far = orbit.dist > sysR * 0.45;
 
@@ -826,7 +831,7 @@ export function createView(canvas, plot, opts = {}) {
       const bm = batteryMax(b);
       if (bm > 0 && !far && near > 0.02) {
         // The battery: ticks round the top, lit while it can still fire.
-        const n = Math.round(bm / RULES.batteryHp) * 3, lit = Math.ceil((b.bhp / bm) * n);
+        const n = Math.round(bm / RULES.batteryHp) * 3, rep = agentReport(game, me, b), lit = Math.ceil(((rep ? rep.bhp : b.bhp) / bm) * n);
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.22;
           ctx.strokeStyle = i < lit ? c : DIM; ctx.globalAlpha = (i < lit ? 0.95 : 0.5) * near; ctx.lineWidth = 2;
@@ -860,11 +865,11 @@ export function createView(canvas, plot, opts = {}) {
       // Names: planets always; moons and the rest once there is room.
       const parent = b.parent !== null ? views[b.parent] : null;
       const crowded = parent && Math.hypot(parent.sx - v.sx, parent.sy - v.sy) < 46;
-      if (!crowded && !(b.kind === 'asteroid' && (watch || orbit.dist > 900)) && !big) label(b.name, v.sx, v.sy + R + (b.yt > 0 ? 18 : 11), picked ? INK : b.owner === NEUTRAL ? DIM : c, picked ? 1 : 0.8, b.kind === 'planet' ? 10.5 : 9);
+      if (!crowded && !(b.kind === 'asteroid' && (watch || orbit.dist > 900 * unit)) && !big) label(b.name, v.sx, v.sy + R + (b.yt > 0 ? 18 : 11), picked ? INK : b.owner === NEUTRAL ? DIM : c, picked ? 1 : 0.8, b.kind === 'planet' ? 10.5 : 9);
     }
 
     // ---- Ships ----
-    shipR.begin(t, pixelRatio);
+    shipR.begin(t, pixelRatio, orbit.target);
     dmg.update(now, realDt, bodyPos, (id) => velAt(game, game.bodies[id], now), sunlit, ppuAt);
     shipScreen.clear();
     const names = []; // ship names, drawn after the marks and only where they do not overlap
@@ -876,7 +881,7 @@ export function createView(canvas, plot, opts = {}) {
       if (!sees(s)) continue;
       live.add(s.id);
       const known = ui.dev || s.owner === me || s.seen[me] === 2;
-      if (s.owner !== me) ghosts.set(s.id, { x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, t: now, owner: s.owner, cls: known && !s.unknown ? s.cls : null });
+      if (s.owner !== me) ghosts.set(s.id, { x: shipPos.get(s.id).rx, y: shipPos.get(s.id).ry, z: shipPos.get(s.id).rz, vx: s.vx, vy: s.vy, vz: s.vz, t: now, owner: looksLike(s, me), cls: known && !s.unknown ? s.cls : null });
       livePos(s, tmp);
       const p = tmp.clone();
       // Facing: along the thrust while burning, else as it was; turned smoothly.
@@ -894,7 +899,7 @@ export function createView(canvas, plot, opts = {}) {
       const ppu = ppuAt(p);
       const scale = SHIP_SCALE * (CLASS_SCALE[s.cls] || 1);
       const hullPx = scale * ppu;
-      const c = known ? colorOf(s.owner) : AMBER;
+      const c = known ? colorOf(s.owner) : looksLike(s, me) === NEUTRAL ? NEUTRAL_COLOR : AMBER;
       if (s.owner === me && s.burn) burnSum += thrust / s.st.accel;
       if (drawn < MAX_SHIPS && known) {
         drawn++;
@@ -903,7 +908,7 @@ export function createView(canvas, plot, opts = {}) {
         const hull = 0.85 + ((s.id * 37) % 20) / 100 - (crippled(s) ? 0.2 : 0);
         const loss = known && s.st.hull ? THREE.MathUtils.clamp(1 - s.hull / s.st.hull, 0, 1) : 0, dead = s.out.reactor > 0 || s.derelict;
         // (The hulls carry their class size in the model; one made at its true size needs nothing more.)
-        const type = hullType(game.factions[s.owner], s.cls, s.id), gU = shipR.geometries[type]?.userData;
+        const type = hullType(artOf(game.factions[s.owner]), s.cls, s.id), gU = shipR.geometries[type]?.userData;
         const sc = shipLib.hullIndex ? SHIP_SCALE * (gU?.trueSize ? 1 : CLASS_SIZE[s.cls] || 1) : scale;
         shipR.add(type, p, h, [sc, sc, sc], c, hull, s.id, !!s.burn, (0.45 + 0.55 * Math.min(1, thrust / (s.st.accel || 0.1))) * (0.8 + Math.sin(t * 40 + s.id) * 0.05), glint, hullPx, sunlit(p), Math.max(0, loss - 0.08), !dead);
         dmg.ship(s, type, p, h, sc, c, hullPx, loss, realDt, now, s.at !== null ? bodyPos[s.at] : null);
