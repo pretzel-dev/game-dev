@@ -773,11 +773,11 @@ export function createView(canvas, plot, opts = {}) {
         sound('pdc', e.fx, e.fy, e.fz, 0.7); sound('pdcKill', e.x, e.y, e.z, 0.7);
         heat = Math.min(1, heat + 0.06);
       } else if (e.type === 'torpHit') { if (G) a.copy(G.p).add(dG); dmg.light(a, '#ffd2a0', 30, 0.6);
-        fx.explosion(a, 1.3 * FXK); fx.ring(a, '#ffd6a8', 2.2 * FXK, 0.9); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
+        fx.explosion(a, 1.3 * FXK); sound('torpHit', e.x, e.y, e.z); heat = Math.min(1, heat + 0.3); }
       else if (e.type === 'boom') {
         if (e.id != null) dmg.breakUp(e, now);
         dmg.light(a, '#ffd9b0', 60 * e.size, 1.1);
-        fx.explosion(a, (1.2 + e.size) * FXK * 1.2); fx.ring(a, c, (3 + e.size * 2) * FXK, 1.6);
+        fx.explosion(a, (1.2 + e.size) * FXK * 1.2);
         for (let k = 0; k < 3; k++) fx.explosion(tmp2.copy(a).add(tmp3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(e.size * FXK)), (0.5 + Math.random() * 0.5) * FXK);
         sound('boom', e.x, e.y, e.z); heat = 1;
       } else if (e.type === 'launch') sound('torpLaunch', e.x, e.y, e.z);
@@ -1077,7 +1077,7 @@ export function createView(canvas, plot, opts = {}) {
     // The comet: its name, on the map (from close to a world it is only something in the sky).
     { const q = proj(comet.pos.x, comet.pos.y, comet.pos.z);
       cometAtPx.on = q.ok && !ui.showcase; cometAtPx.x = q.x; cometAtPx.y = q.y;
-      if (cometAtPx.on && !orbit.comet && close < 0.5 && plain < 0.5) label(comet.name, q.x, q.y + 20, DIM, 0.8, 9); }
+      if (cometAtPx.on && !orbit.comet && !watch && close < 0.5 && plain < 0.5) label(comet.name, q.x, q.y + 20, DIM, 0.8, 9); }
     // Torpedoes: a hot point with a short wake.
     const liveT = new Set();
     for (const m of game.torps) {
@@ -1561,5 +1561,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { intro: (s) => { if (intro) intro.t = s; }, scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, open, followComet, cometPos: comet.pos, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { intro: (s) => { if (intro) intro.t = s; }, fx, scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, open, followComet, cometPos: comet.pos, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }
