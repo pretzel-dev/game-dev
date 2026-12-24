@@ -9,6 +9,8 @@ import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
 import { createSun, createGlare } from './gfx/sun.js';
 import { createSystemLook } from './gfx/system.js';
+import { createComet } from './gfx/comet.js';
+import { cometAt } from './comet.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
 import { unionStation, landmark } from './gfx/capitals.js';
@@ -187,12 +189,13 @@ export function createView(canvas, plot, opts = {}) {
 
   const kind = createSystemLook({ scene, sun, starLights, lens: post.flare.color, quality: () => quality }); // the look of each kind of system
 
+  const comet = createComet(scene), cometAtPx = { x: 0, y: 0, on: false };
   const world = new THREE.Group();
   scene.add(world);
   let views = [];
   let farClip = 6000;
   const orbit = { az: 0.4, pol: 0.95, dist: 300, minDist: 0.8, maxDist: 1400, target: new THREE.Vector3(), vaz: 0, vpol: 0, follow: null, ship: null, goalDist: null };
-  let belt = null;
+  let belt = null, intro = null;
   const bake = createBaker(renderer, () => quality);
   const baked = [];
   const sphereGeos = new Map();
@@ -264,7 +267,7 @@ export function createView(canvas, plot, opts = {}) {
       belt = createBelt(game.belt.r - 2, game.belt.r + game.belt.w + 2, (r) => ref.period * Math.pow(r / ref.r, 1.5), quality, shipR.uT);
       world.add(belt.group);
     }
-    kind.build(game, world, shipR.uT);
+    kind.build(game, world, shipR.uT); comet.build(game); orbit.comet = false;
     for (const v of views) {
       const b = v.b;
       if (b.kind !== 'planet' && b.kind !== 'moon') continue;
@@ -405,6 +408,7 @@ export function createView(canvas, plot, opts = {}) {
   const shipScreen = new Map(); // ship id -> { x, y, r } this frame, for picking
   const fights = new Map(); // ship id -> { t (game time of its last shot or hit), x, y, z (where the other end was) }
   const hold = { id: null, off: new THREE.Vector3() }; // the ship the view is locked to, and what is left to close
+  const keep = { id: null, off: new THREE.Vector3() }; // (the same for a world)
   let watchK = 0, lifted = 0, liftK = 0, goalAz = null;
   let watch = null; // the fight camera: { id, foe, free, lost }
   let W = 1, H = 1, colors = [], heat = 0;
@@ -555,10 +559,19 @@ export function createView(canvas, plot, opts = {}) {
       }
     }
     if (orbit.ship == null) hold.id = null;
-    if (orbit.follow !== null) { const p = bodyPos[orbit.follow]; orbit.target.lerp(tmp.set(p.x, p.y, p.z), Math.min(1, realDt * 8)); }
+    if (orbit.follow === null) keep.id = null;
+    if (orbit.follow !== null || orbit.ship != null || watch) orbit.comet = false;
+    if (orbit.comet) { const c = cometAt(game, now); orbit.target.set(c.x, c.y, c.z); }
+    if (orbit.follow !== null) {
+      // With the world exactly, as with a ship: easing after it would trail it by more than its own width at true scale.
+      const p = bodyPos[orbit.follow]; tmp.set(p.x, p.y, p.z);
+      if (keep.id !== orbit.follow) { keep.id = orbit.follow; keep.off.copy(orbit.target).sub(tmp); }
+      keep.off.multiplyScalar(Math.exp(-realDt * 8));
+      orbit.target.copy(tmp).add(keep.off);
+    }
     // Free view: settle back onto the plane of the orbits, but only from far out. Close in, a world or ship that
     // sits off the plane would slide off screen the moment a pinch let go of it.
-    else if (orbit.ship == null) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40 * unit, 160 * unit);
+    else if (orbit.ship == null && !orbit.comet) orbit.target.y *= 1 - Math.min(1, realDt * 2) * THREE.MathUtils.smoothstep(orbit.dist, 40 * unit, 160 * unit);
     if (watch && watch.gone) {
       // With the wreck exactly, as with a live ship: easing after it would leave it off the screen at true scale.
       dmg.where(watch.gone, game.time, bodyPos, tmp);
@@ -568,7 +581,7 @@ export function createView(canvas, plot, opts = {}) {
     }
     const extent = orbit.maxDist * 0.35;
     const flat = Math.hypot(orbit.target.x, orbit.target.z);
-    if (flat > extent) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
+    if (flat > extent && !orbit.comet) { orbit.target.x *= extent / flat; orbit.target.z *= extent / flat; }
     if (watch && watch.free && !ui.dragging) { orbit.vaz *= 0.9; orbit.vpol *= 0.9; }
     if (!ui.dragging) { orbit.az += orbit.vaz; orbit.pol += orbit.vpol; orbit.vaz *= 0.92; orbit.vpol *= 0.92; }
     if (goalAz !== null) {
@@ -576,13 +589,25 @@ export function createView(canvas, plot, opts = {}) {
       if (ui.dragging || (orbit.follow === null && orbit.ship == null) || watch || Math.abs(d) < 0.01) goalAz = null;
       else { orbit.az += d * Math.min(1, realDt * 2.2); orbit.pol += (1.2 - orbit.pol) * Math.min(1, realDt * 2.2); }
     }
+    // The opening: from the night side, with the star coming up over the edge, round to the day side. Any touch ends it.
+    if (intro) {
+      intro.t += Math.min(realDt, 0.1);
+      if (ui.dragging || orbit.goalDist || goalAz !== null || watch || orbit.follow !== intro.id) intro = null;
+      else if (ui.sel.size || ui.selBody != null) { goalAz = intro.a[1]; orbit.goalDist = intro.d[1]; intro = null; } // (straight to work: go to where it was heading)
+      else {
+        // First a slow drift while the star comes up, then the turn.
+        const k = THREE.MathUtils.clamp((intro.t - 4.5) / 10, 0, 1), e = k * k * k * (k * (k * 6 - 15) + 10), slow = intro.drift * THREE.MathUtils.smoothstep(intro.t, 0, 7);
+        orbit.az = intro.a[0] + slow + (intro.a[1] - intro.a[0] - slow) * e; orbit.pol = intro.p[0] + (intro.p[1] - intro.p[0]) * e; orbit.dist = intro.d[0] * (intro.d[1] / intro.d[0]) ** e;
+        if (k >= 1) intro = null;
+      }
+    }
     if (!orbit.goalDist) orbit.slow = false;
     if (orbit.goalDist) {
       orbit.dist += (orbit.goalDist - orbit.dist) * Math.min(1, realDt * (orbit.slow ? 0.5 : 4));
       if (Math.abs(orbit.goalDist - orbit.dist) < 0.01 * orbit.dist) { orbit.goalDist = null; orbit.slow = false; }
     }
     orbit.pol = THREE.MathUtils.clamp(orbit.pol, 0.12, Math.PI - 0.12);
-    const minGoal = orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.16 : orbit.ship != null ? 0.5 : 0.8;
+    const minGoal = orbit.comet ? 0.9 : orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.16 : orbit.ship != null ? 0.5 : 0.8;
     orbit.minDist += (minGoal - orbit.minDist) * Math.min(1, realDt * 3);
     orbit.dist = THREE.MathUtils.clamp(orbit.dist, orbit.minDist, orbit.maxDist);
     camera.position.setFromSphericalCoords(orbit.dist, orbit.pol, orbit.az).add(orbit.target);
@@ -597,7 +622,7 @@ export function createView(canvas, plot, opts = {}) {
       if (!watch && !orbit.goalDist) orbit.dist *= Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(lens / 2));
       camera.fov = lens; camera.updateProjectionMatrix(); }
     // Close in on a ship there is no map: its lines and names clear away.
-    plain += ((watch && watch.view ? 1 : 0) - plain) * Math.min(1, realDt * 5);
+    plain += ((intro || (watch && watch.view) ? 1 : 0) - plain) * Math.min(1, realDt * 5);
     const po = (1 - plain).toFixed(2);
     if (plot.style.opacity !== po) plot.style.opacity = po;
     lightShips(game);
@@ -610,6 +635,7 @@ export function createView(canvas, plot, opts = {}) {
     camera.updateMatrixWorld();
 
     // ---- Worlds ----
+    comet.update(game, now, camera, t, H);
     works.begin();
     const onWorld = { camera, me, dt: realDt, color: null, sunlit };
     for (const v of views) {
@@ -1048,6 +1074,10 @@ export function createView(canvas, plot, opts = {}) {
         label(text, x, y, color, 0.95, 10);
       }
     }
+    // The comet: its name, on the map (from close to a world it is only something in the sky).
+    { const q = proj(comet.pos.x, comet.pos.y, comet.pos.z);
+      cometAtPx.on = q.ok && !ui.showcase; cometAtPx.x = q.x; cometAtPx.y = q.y;
+      if (cometAtPx.on && !orbit.comet && close < 0.5 && plain < 0.5) label(comet.name, q.x, q.y + 20, DIM, 0.8, 9); }
     // Torpedoes: a hot point with a short wake.
     const liveT = new Set();
     for (const m of game.torps) {
@@ -1149,6 +1179,7 @@ export function createView(canvas, plot, opts = {}) {
     if (courseBox) placed.push(courseBox);
     const top = 92, bottom = Math.min(H, ui.panelTop || H) - 10;
     const anchors = list.map((c) => {
+      if (c.comet) return cometAtPx.on ? { x: cometAtPx.x, y: cometAtPx.y, r: 14 } : null;
       if (c.body != null) { const v = views[c.body]; return v && v.on && v.show >= 0.5 ? { x: v.sx, y: v.sy, r: Math.max(v.sr * 1.25 + 4, 9) + 12 } : null; }
       const q = shipScreen.get(c.ship); return q ? { x: q.x, y: q.y, r: Math.max(12, q.r * 0.7) } : null;
     });
@@ -1227,8 +1258,30 @@ export function createView(canvas, plot, opts = {}) {
       const r = Math.max(26, v.sr + 12);
       if (d < r && d < bestD) { bestD = d; best = { body: v.b.id }; }
     }
+    if (!best && shipsFirst && cometAtPx.on && Math.hypot(cometAtPx.x - x, cometAtPx.y - y) < 24) return { comet: true };
     return best;
   }
+  /** Come in on the capital: with `play`, by way of a sunrise. */
+  function open(game, home, play) {
+    release(); keep.id = null; orbit.follow = home.id; orbit.slow = false; orbit.goalDist = null; intro = null;
+    const p = posAt(game, home, game.time), g = home.parent !== null ? game.bodies[home.parent] : null, sunward = Math.atan2(-p.x, -p.z), wide = Math.min(1, window.innerWidth / window.innerHeight);
+    orbit.target.set(p.x, p.y, p.z);
+    let a, d, pol, drift = 0;
+    if (g) { // a station: its giant fills the sky behind it
+      const q = posAt(game, g, game.time), out = Math.atan2(p.x - q.x, p.z - q.z), side = Math.sin(sunward - out) >= 0 ? 1 : -1;
+      a = [out + side * 1.5, out + side * 0.5]; pol = [1.35, 1.25]; d = [home.size * 5, home.size * (wide < 1 ? 11 : 8)];
+    } else {
+      // (as near as the edge of the world is still on the screen, with the star just behind that edge)
+      const edge = Math.min(0.38, Math.atan(Math.tan(THREE.MathUtils.degToRad(WIDE / 2)) * wide) * 0.8);
+      a = [sunward - Math.PI - edge * 0.88, sunward - Math.PI * 2 + 0.95]; pol = [1.5, 1.12]; d = [home.size / Math.sin(edge), home.size * (wide < 1 ? 8.5 : 7)];
+      drift = -edge * 0.4;
+    }
+    if (play) intro = { id: home.id, t: 0, a, p: pol, d, drift };
+    const k = play ? 0 : 1;
+    orbit.az = a[k]; orbit.pol = pol[k]; orbit.dist = d[k];
+  }
+  /** Let the view go with the comet. */
+  function followComet(zoom) { release(); watch = null; orbit.follow = null; orbit.ship = null; orbit.comet = true; orbit.slow = false; if (zoom) orbit.goalDist = comet.size * 9; }
   function groundAt(x, y) {
     const ndc = new THREE.Vector3((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1, 0.5).unproject(camera);
     const ray = new THREE.Ray(camera.position, ndc.sub(camera.position).normalize());
@@ -1401,7 +1454,7 @@ export function createView(canvas, plot, opts = {}) {
     orbit.az += da * k; orbit.pol += (pol - orbit.pol) * k;
   }
 
-  const release = () => { goalAz = null; orbit.follow = null; orbit.ship = null; watch = null; };
+  const release = () => { goalAz = null; orbit.comet = false; orbit.follow = null; orbit.ship = null; watch = null; };
   function zoomAt(x, y, factor) {
     if (watch) { zoomBy(factor); return; }
     release(); orbit.goalDist = null;
@@ -1461,7 +1514,7 @@ export function createView(canvas, plot, opts = {}) {
   function followShip(id, zoom = false) {
     if (watch && watch.view && !zoom && id !== watch.id) { watchShip(id); return; } // (looking at ships one by one)
     orbit.slow = false; watch = null; orbit.follow = null; orbit.ship = id; if (zoom) { orbit.goalDist = NEAR_SHIP; const m = shipPos.get(id); if (m) goalAz = sunSide({ x: m.rx, z: m.rz }); } }
-  const following = () => orbit.follow !== null || orbit.ship != null;
+  const following = () => orbit.comet || orbit.follow !== null || orbit.ship != null;
   function zoomBy(factor) {
     orbit.goalDist = null; goalAz = null;
     if (watch) watch.zoomed = watch.free = true;
@@ -1508,5 +1561,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { intro: (s) => { if (intro) intro.t = s; }, scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, orbit, open, followComet, cometPos: comet.pos, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }

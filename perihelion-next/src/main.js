@@ -8,6 +8,7 @@ import '@fontsource/saira-semi-condensed/latin-700.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import './style.css';
+import { cometAt, cometPath } from './comet.js';
 import { icon, glyph } from './icons.js';
 import * as S from './sim.js';
 import { NEUTRAL, RULES, CLASSES, BUILDABLE, FACTIONS, FACTION_KEYS, TECH, TECH_KEYS, TECH_COST, TRAITS, AGENT, PROFILES } from './sim.js';
@@ -123,12 +124,9 @@ function start(g, opts = {}) {
   if (mode === 'demo') { view.orbit.follow = null; view.orbit.target.set(0, 0, 0); view.orbit.dist = 1100; view.orbit.pol = 1.05; }
   else if (opts.look) { view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(opts.look.x, 0, opts.look.z); view.orbit.dist = opts.look.dist; }
   else {
-    // Open close over the capital with the sun on it, and draw slowly back until its ships and moon are in view.
-    const hp = S.posAt(game, home, game.time);
     const reach = Math.max(12, ...game.bodies.filter((b) => b.parent === home.id).map((b) => b.r), home.parent !== null ? home.r * 1.6 : 0);
-    view.focus(game, home.id, false); view.orbit.target.set(hp.x, hp.y, hp.z); view.orbit.az = Math.atan2(-hp.x, -hp.z) + 0.95; view.orbit.pol = 1.0;
-    const near = home.kind === 'station' ? game.bodies[home.parent].size * 3 : home.size * 3.6;
-    if (opts.tutorial || game.time > 5) view.orbit.dist = reach * 5.5; else { view.orbit.dist = near; view.orbit.goalDist = reach * 4.5; view.orbit.slow = true; }
+    view.open(game, home, !opts.tutorial && game.time < 5);
+    if (opts.tutorial) view.orbit.dist = reach * 5.5; // (the first steps are about the map)
   }
   ui.fight = null; $('fight').hidden = true;
   $('hud').hidden = mode === 'demo'; $('date').hidden = mode === 'demo';
@@ -208,7 +206,7 @@ function fleetOf(s) {
   const root = s.order && s.order.type === 'form' ? S.shipById(game, s.order.lead) || s : s;
   return game.ships.filter((x) => mine(x) && !x.st.civil && x.at === null && (x === root || x === s || x.grp === root.grp || (x.order && x.order.type === 'form' && x.order.lead === root.id)));
 }
-function clearSel() { ui.armed = null; ui.refits = false; ui.struct = null; ui.sel = new Set(); ui.target = null; ui.targetShip = null; ui.routes = null; ui.routeKey = null; ui.build = false; ui.plotMode = false; ui.plot = null; }
+function clearSel() { ui.armed = null; ui.refits = false; ui.struct = null; ui.sel = new Set(); ui.target = null; ui.targetShip = null; ui.routes = null; ui.routeKey = null; ui.comet = false; ui.build = false; ui.plotMode = false; ui.plot = null; }
 function selectShips(list) { clearSel(); ui.selBody = null; for (const s of list) ui.sel.add(s.id); sfx('select'); }
 /** The ways to catch a ship (time and fuel per drive), worked out again every few game seconds. */
 function icptFor(ships, T) {
@@ -250,10 +248,13 @@ function clickSelect(hit, double) {
     clearSel(); ui.selBody = null; ui.targetShip = s.id; sfx('tap'); if (double) view.followShip(s.id, true);
     return;
   }
+  if (hit && hit.comet) { pickComet(double); return; }
   if (hit && hit.body != null) { clearSel(); ui.selBody = hit.body; sfx('select'); view.focus(game, hit.body, double); return; }
   if (ui.target != null || ui.targetShip != null) { ui.target = null; ui.targetShip = null; ui.routes = null; return; }
   clearSel(); ui.selBody = null;
 }
+/** The comet is only to look at: its readout, and a second tap flies in on it. */
+function pickComet(double) { const again = ui.comet; clearSel(); ui.selBody = null; ui.comet = true; view.followComet(double || again); sfx('select'); }
 function setTarget(bodyId) { ui.target = bodyId; ui.targetShip = null; ui.routeKey = null; ui.sentKey = null; refreshRoutes(); sfx('tap'); }
 function refreshRoutes() {
   if (ui.target == null || !ui.sel.size) { ui.routes = null; return; }
@@ -289,6 +290,7 @@ function tap(x, y, double) {
     }
     return;
   }
+  if (hit && hit.comet) { pickComet(double); return; }
   if (hit && hit.body != null) {
     const b = game.bodies[hit.body];
     const ships = selShips();
@@ -965,6 +967,14 @@ function notice(ic, color, text, jump) {
   setTimeout(() => el.classList.add('out'), 5200);
   setTimeout(() => el.remove(), 5900);
 }
+/** Told once, on the day the comet comes in close enough to show a tail. */
+let cometT = 0;
+function watchComet() {
+  const t = game.time, was = cometT; cometT = t;
+  if (!live() || (tut && !tut.free) || !(t > was && t - was < 60)) return;
+  const near = (x) => cometAt(game, x).r < cometPath(game).au * 1.25;
+  if (near(t) && !near(was)) notice('sun', INK, cometPath(game).name, () => pickComet(false));
+}
 let lastContact = -99, lastAlarm = -99;
 // Enemy warships known to be making for your capital: one alert for each group as it is found out. It needs what
 // the game already asks for to know a course: the ship identified, and signals intercept or an Ansible array.
@@ -1000,7 +1010,7 @@ function drainEvents() {
     const toShip = s ? () => view.followShip(s.id) : null;
     const b = e.at != null ? game.bodies[e.at] : null;
     const toBody = b ? () => view.focus(game, b.id, false) : null;
-    const toPoint = e.x !== undefined ? () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
+    const toPoint = e.x !== undefined ? () => { view.endWatch(); view.orbit.comet = false; view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
     const mineC = ui.colors[me];
     switch (e.type) {
       case 'contact': if (e.owner === me && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Ship sighted', toShip); sfx('contact'); } break;
@@ -1068,6 +1078,10 @@ function hudCallouts() {
   const chosen = rs.find((r) => r.key === armedGo) || rs.find((r) => ui.sentKey === `${ui.target}:${r.key}`) || rs.find((r) => r.key === 'cruise') || rs[0] || null;
   ui.routeKey = chosen ? chosen.key : null;
   ui.courseTag = chosen ? mmss(Math.round(chosen.time / 5) * 5) : null;
+  if (ui.comet) {
+    const c = cometAt(game), p = cometPath(game);
+    out.push({ comet: true, tag: 'Comet', name: p.name.slice(6), rows: [['Speed', speedTxt(Math.hypot(c.vx, c.vy, c.vz))], ['From star', distTxt(c.r)], ['Closest', `${dayTxt(p.T)}, ${distTxt(p.q)}`]] });
+  }
   if (!shown || !live()) { ui.callouts = out; return; }
   if (ships.length) {
     const ld = ships.find((s) => s.at === null) || ships[0];
@@ -1232,7 +1246,7 @@ function toggleWatch() {
 $('fight').innerHTML = `${icon('watch')}<span>Fight</span>`;
 $('fight').title = 'Watch the fight (V)';
 $('fight').onclick = toggleWatch;
-$('sys').onclick = () => { view.endWatch(); view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.slow = false; view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
+$('sys').onclick = () => { view.endWatch(); view.orbit.comet = false; view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(0, 0, 0); view.orbit.slow = false; view.orbit.goalDist = view.orbit.maxDist * 0.3; sfx('tap'); };
 $('warp').onclick = () => { warp = warp >= 8 ? 1 : warp * 2; sfx('tap'); refreshUI(); };
 $('pause').onclick = () => { if (mode === 'guest') return; paused = !paused; if (mode === 'host') room.broadcast({ t: 'paused', paused }); sfx('tap'); refreshUI(); };
 $('menuBtn').onclick = () => pauseMenu();
@@ -1771,6 +1785,7 @@ function frame(nowMs) {
   const rep = view.render(game, ui, gdt, t);
   ui.fight = inGame() ? rep.fight : null; ui.fighting = view.fighting;
   drainEvents();
+  watchComet();
   watchCapital();
   if (live()) {
     if (nowMs - pathT > 900) {
