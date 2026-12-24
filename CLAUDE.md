@@ -212,7 +212,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   already found, since a fresh search is slow. The AI holds its fleets in port
   round a flare (`FLARE_HOLD`), takes star passes (`send`) and hides idle
   raiders in the dust. Looks (star colours, light, dust, plot lines) are all in
-  `gfx/system.js`. Matches: `SYSTEM=red npm run check:matches`.
+  `gfx/system.js`. Matches: `SYSTEM=red npm run check:matches` (`WIN=beacons` for that mode).
 - New-game option `conquest`: losing the capital moves it; out only with no worlds.
 - No payback times, no comma-joined fragments ("120 credits, paid on arrival"):
   whole short sentences, torpedoes as n/m, fuel as a percentage.
@@ -341,8 +341,10 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (`MODULES` in `gfx/structures.js`; the old `setStationModules` is not used). The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
-- True scale (`SYSTEMS.vast`, December 2026, the owner asked for "a test world at
-  real scale"): distances times 220 (`unitOf(game)`; scale any fixed distance by
+- True scale (`SYSTEMS.vast`) is **the main map** (December 2026, the owner: "the
+  correct way to play"): the default, the daily match and the deploy's AI matches. Keep
+  the other systems on the menu. Judge balance and new features here first. Capital
+  income there is `vastIncome`. How it works: distances times 220 (`unitOf(game)`; scale any fixed distance by
   it), worlds the same size. `push(game, s, G)` multiplies the main drive by how
   far the ship is from any planet, so near a planet everything plays as usual.
   Far contacts are drawn and chased from `plotted(s, owner, t)`, never `s.x`.
@@ -364,6 +366,20 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   picks the set, and the default is one word in `main.js`. New powers borrow the
   old ones' ships and stations through `art` (`artOf`); never key art by
   `game.factions` directly. `POWERS=old npm run check:matches` plays the originals.
+- Agents are a resource (December 2026, the owner asked for it): named people with
+  `xp`, trained at an Agency, counted beside ships (`#spies`, `agentsHTML`). Free,
+  returning and guarding ones are in `game.spies[owner]`; those on a job in
+  `game.agents`. Never drop one from `game.agents` without `comeHome` unless it was
+  caught or lost. Sensor arrays were useless to the owner, so they are strong now
+  (`arrayReach`, `watchWorld`, `scan`): what an array sees is always true, so read a
+  world through `reportOn`, which puts it before an agent's report.
+- Landmarks at the new powers' capitals (`gfx/capitals.js`, the owner asked for a
+  grander home station): the Union's dockyard, the League's mirror field, the Vigil's
+  listening tower. Scripts `union_station.py`, `mirror_field.py`, `listening_tower.py`
+  in `tools/blender/`; `pack.mjs` compresses the files when Blender runs as a Python
+  module (needs `meshoptimizer`, not a dependency). The old powers keep the old station.
+- Beacons (`winBy: 'beacons'`): `game.beacons`, `game.score`; the owner suggested more
+  modes on the true-scale map.
 - Spying (December 2026): agents travel by courier, prepare, and leave traces;
   found ones can be fed lies (`a.fed`). Anything a player learns through an agent
   must come from `agentReport`, and anything about a contact from `looksLike`,

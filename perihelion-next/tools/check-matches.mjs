@@ -8,13 +8,13 @@ import * as S from '../src/sim.js';
 import { createAI, stepAI } from '../src/ai.js';
 const F = S.POWERS[process.env.POWERS] || S.POWERS.new; // (POWERS=old plays the original three)
 
-const SYSTEM = process.env.SYSTEM || 'yellow'; // (SYSTEM=red, white or dust plays the other kinds of system)
+const SYSTEM = process.env.SYSTEM || 'vast'; // (true scale is the main map; SYSTEM=yellow, red, white or dust plays the other kinds of system)
 
 function play(i, level) {
   const three = i % 4 === 3;
   const fs = three ? [F[i % 3], F[(i + 1) % 3], F[(i + 2) % 3]] : [F[i % 3], F[(i + 1 + (i >> 2) % 2) % 3]];
   const players = fs.map((f) => ({ faction: f, ai: level }));
-  const g = S.createGame({ seed: 100 + i, players, system: SYSTEM });
+  const g = S.createGame({ seed: 100 + i, players, system: SYSTEM, winBy: process.env.WIN || null });
   const ais = players.map((p, k) => createAI(g, k, p.ai, 100 + i));
   while (!g.over && g.time < 10000) { S.step(g, 1); for (const a of ais) stepAI(g, a, 1); }
   return { i, fs, win: g.over ? g.over.winner : -1, min: g.time / 60, built: g.stats.map((s) => s.built) };

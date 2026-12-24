@@ -41,3 +41,7 @@ export const SHIP_NAMES = {
     'Third Shift', 'Good Enough', 'Cold Supper', 'Ask Nicely', 'Loose Change', 'Night Soil', 'Coalscuttle', 'Tinderbox', 'Low Tide', 'Make Do',
     'Stray', 'Mend and Mind', 'Short Straw', 'Lamplighter', 'Quiet Word'],
 };
+
+/** Agents go by the names of birds. */
+export const AGENT_NAMES = ['Wren', 'Heron', 'Dunlin', 'Petrel', 'Linnet', 'Plover', 'Siskin', 'Merlin', 'Avocet', 'Curlew', 'Martin', 'Fulmar', 'Osprey', 'Redwing', 'Bittern', 'Gannet',
+  'Kestrel', 'Sorrel', 'Pipit', 'Teal', 'Shrike', 'Tern', 'Whimbrel', 'Brambling', 'Dotterel', 'Goldcrest', 'Harrier', 'Jackdaw', 'Lapwing', 'Nightjar', 'Oriole', 'Rook', 'Swift', 'Twite', 'Wigeon', 'Godwit'];

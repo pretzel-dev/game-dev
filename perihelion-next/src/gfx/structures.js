@@ -27,7 +27,7 @@ import { NEUTRAL, RULES, rng } from '../sim.js';
  */
 
 /** Order of the buildings on a world: each type keeps its own spot, whatever else comes and goes. */
-const TYPES = ['mine', 'battery', 'habitat', 'lab', 'exchange', 'array', 'depot', 'yard', 'refinery'];
+const TYPES = ['mine', 'battery', 'habitat', 'lab', 'exchange', 'array', 'depot', 'yard', 'refinery', 'agency'];
 /** Weathered grey, for what nobody holds. */
 const OLD = '#6a7080';
 /** Works smaller than this on screen (radius, pixels) are not drawn; bigger than FINE_PX, every part is. */
@@ -315,7 +315,7 @@ const siteUnit = (b) => (b.kind === 'planet' ? 0.12 : SITE_U);
 /** The biggest footprint radius of any site, in U (a slot's spot is chosen for it). */
 const SITE_MAX_R = 1.4;
 /** These lay their own deck where there is no ground. */
-const OWN_DECK = new Set(['battery', 'lab', 'habitat']);
+const OWN_DECK = new Set(['battery', 'lab', 'habitat', 'agency']);
 /** Parts smaller than this (radius, in U) are left off the far-off version. */
 const SITE_COARSE = 0.045;
 
@@ -1196,6 +1196,55 @@ function arraySite(S, K, level, c) {
   if (c.rock) S.guys(-0.16, -0.14, 0.24, 0.12);
   S.solar(0.62, -0.32, 0.36, 3, 0.9);
   S.lamp(0.14, 0.16, 0.12);
+  if (level >= 2) {
+    // One great dish off between two arms, its plant beside it, and a second radome.
+    const a = 0.5 + Math.PI / 3, x = Math.cos(a) * 0.72, z = Math.sin(a) * 0.72;
+    S.worked(x, z, 0.36);
+    S.bigDish(x, z, 0.27, [0.3, 1, 0.2]);
+    S.block(x + 0.3, z - 0.1, 0.12, 0.09, 0.06, a);
+    S.tube(x + 0.25, z - 0.08, x + 0.1, z - 0.03, 0.03, 0.012);
+    S.tracks(0.1, 0.1, x * 0.72, z * 0.72, 0.03);
+    S.radome(-0.36, -0.42, 0.09, 0.07);
+    S.lamp(x - 0.1, z + 0.3, 0.12);
+  }
+}
+/**
+ * Agency: a low closed compound. A long hall with few windows behind a fence, antennas on the roof, and a pad
+ * for couriers. Level two adds a wing and a signals mast; level three a tower and a second pad.
+ */
+function agencySite(S, K, level, c) {
+  const L2 = level >= 2, L3 = level >= 3;
+  if (c.deck) S.deck([0.62, 0.78, 0.95][level - 1]);
+  S.worked(0, 0, [0.56, 0.72, 0.9][level - 1]);
+  S.block(-0.1, 0, 0.36, 0.15, 0.1, 0.2);
+  S.block(-0.02, -0.17, 0.2, 0.11, 0.06, 0.2, false);
+  S.radome(-0.22, 0.17, 0.05, 0.05);
+  S.mast(0.13, -0.17, 0.2);
+  if (c.rock) S.guys(0.13, -0.17, 0.16, 0.09);
+  S.pad(0.36, 0.14, 0.13);
+  S.lander(0.36, 0.14);
+  if (!c.deck) S.tracks(0.24, 0.1, 0.08, 0.06, 0.03);
+  S.can(-0.36, -0.12, 0.035, 0.14, 0.2);
+  S.radiators(-0.2, -0.3, 0.2, 0.05, 3, 0.2);
+  S.lamp(0.18, 0.28, 0.12);
+  S.lamp(-0.34, 0.06, 0.12);
+  if (L2) {
+    S.block(-0.3, 0.38, 0.26, 0.12, 0.08, -0.5);
+    S.tube(-0.16, 0.07, -0.24, 0.31, 0.04, 0.016);
+    S.bigDish(0.06, 0.45, 0.08, [0.5, 1, 0.2]);
+    S.mast(-0.52, 0.18, 0.32);
+    if (c.rock) S.guys(-0.52, 0.18, 0.26, 0.12);
+    S.solar(0.1, -0.46, 0.3, 3, 0.2);
+  }
+  if (L3) {
+    S.block(0.36, -0.28, 0.12, 0.12, 0.34, 0.2, true);
+    S.foot(0.36, -0.28, 0.24, 0.24, 0.03, 0.2, HULL, 0.85);
+    S.tube(0.08, -0.17, 0.26, -0.26, 0.035, 0.016);
+    S.radome(-0.55, -0.3, 0.075, 0.06);
+    S.pad(0.42, 0.52, 0.13);
+    if (!c.deck) S.tracks(0.4, 0.38, 0.36, 0.28, 0.03);
+    S.lamp(0.58, -0.36, 0.12);
+  }
 }
 
 /**
@@ -1242,7 +1291,8 @@ const SITES = {
   lab: { r: [0.7, 0.85, 1.05], build: labSite },
   habitat: { r: [0.65, 0.85, 1.0], build: habitatSite },
   exchange: { r: [1.0, 1.1], build: exchangeSite, tall: true },
-  array: { r: [1.05], build: arraySite },
+  array: { r: [1.05, 1.3], build: arraySite },
+  agency: { r: [0.7, 0.85, 1.0], build: agencySite },
   depot: { r: [0.95], build: depotSite },
 };
 
@@ -1637,8 +1687,9 @@ const MODULES = {
     }
     for (const s of [-1, 1]) K.light(0, s * 0.09, 0.57, s > 0 ? NAV_G : NAV_R, 0.008);
   },
-  array: (K) => {
+  array: (K, level = 1) => {
     spine(K);
+    if (level >= 2) { const [x, y, z] = K.boom(0, 0, 0.38, [0.6, 0.8, 0.1], 0.22, 0.012); K.dish(0.17, x, y, z, [0.3, 0.6, 1]); K.sphere(0.03, 0, -0.06, 0.38, HULL, 1, 12); }
     for (const [z, a] of [[0.14, 0.3], [0.3, 1.87], [0.46, 0.3]]) for (const s of [-1, 1]) {
       const ux = Math.cos(a) * s, uy = Math.sin(a) * s;
       const [x, y] = K.boom(0, 0, z, [ux, uy, 0], 0.17, 0.008);
@@ -1647,6 +1698,20 @@ const MODULES = {
     K.sphere(0.05, 0, 0, 0.6, HULL, 1.1, 16);
     K.cyl(0.04, 0.04, 0.07, 0.06, PAINT, 14);
     K.light(0, 0.055, 0.6, STROBE, 0.008);
+  },
+  agency: (K, level) => {
+    spine(K);
+    // Closed drums with few windows, a radome each, and a dock for couriers.
+    for (let i = 0; i < level; i++) {
+      const z = 0.14 + i * 0.15, s = i % 2 ? -1 : 1;
+      K.cyl(0.068, 0.068, 0.11, z, HULL, 8, s * 0.03, 0, 0.8);
+      K.cyl(0.07, 0.07, 0.016, z + 0.03, PAINT, 8, s * 0.03, 0);
+      for (let j = 0; j < 3; j++) K.box(0.004, 0.008, 0.02, s * 0.093, (j - 1) * 0.022, z - 0.02, WINDOW);
+      const [x, y] = K.boom(0, 0, z, [-s * 0.6, 0.8, 0], 0.13, 0.008);
+      K.sphere(0.03, x, y, z, HULL, 1.1, 14);
+    }
+    K.boom(0, -0.02, 0.52, [0.1, -1, 0.1], 0.12, 0.014, DARK, 0.7); K.cyl(0.03, 0.03, 0.05, 0.53, DARK, 12, 0.01, -0.15);
+    K.boom(0, 0.02, 0.56, [-0.2, 1, 0.3], 0.16, 0.005); K.light(0, 0.05, 0.58, NAV_G, 0.007);
   },
   depot: (K) => {
     spine(K);

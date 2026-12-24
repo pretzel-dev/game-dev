@@ -251,16 +251,19 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   ok(g.bodies.filter((b) => b.trait).length >= 5, 'most systems have several special worlds');
   const seam = g.bodies.find((b) => b.trait === 'seam');
   if (seam) { seam.owner = 0; S.buildStructure(g, seam, 'mine'); run(g, 50); ok(S.incomeOf(seam, g) >= S.RULES.income[seam.kind] + 2, 'a mine on a rich seam pays double'); }
-  ok(S.cantBuild(g, home, 'array') && !S.cantBuild(g, home, 'lab') && !S.cantBuild(g, home, 'exchange'), 'what can be built depends on the world');
+  ok(S.cantBuild(g, home, 'depot') && !S.cantBuild(g, home, 'lab') && !S.cantBuild(g, home, 'exchange'), 'what can be built depends on the world');
   const sp0 = S.researchSpeed(g, 0);
   S.buildStructure(g, home, 'lab'); run(g, 70);
   ok(S.researchSpeed(g, 0) > sp0, 'a laboratory speeds research');
   const foe = g.homes[1], indie = g.bodies.find((b) => b.owner === S.NEUTRAL && !S.batteryMax(b));
-  ok(S.cantSendAgent(g, 0, foe), 'agents need Signals intercept');
-  S.research(g, 0, 'intel', 'signals'); run(g, 60);
+  ok(S.cantSendAgent(g, 0, foe) === 'No agents free' && S.cantTrain(g, home) === 'Needs an agency' && S.agentCap(g, 0) === 0, 'agents need an agency');
+  S.buildStructure(g, home, 'agency'); run(g, 60);
+  ok(S.trainAgent(g, home) && S.cantTrain(g, home) === 'Already training', 'an agency trains an agent'); run(g, 65);
+  ok(S.freeAgents(g, 0).length === 1 && S.freeAgents(g, 0)[0].name && S.cantTrain(g, home) === 'No room for another agent', 'one place for each level');
   ok(S.sendAgent(g, 0, indie) && S.cantBuyWorld(g, 0, indie), 'an agent takes time to arrive');
   for (let i = 0; i < 400 && g.agents[0].ship != null; i++) S.step(g, 5);
-  ok(S.buyWorld(g, 0, indie) && indie.owner === 0 && !g.agents.length, 'an independent world can be bought through an agent');
+  ok(S.buyWorld(g, 0, indie) && indie.owner === 0 && !g.agents.length && g.spies[0].length === 1 && g.spies[0][0].xp === 1, 'an independent world can be bought through an agent');
+  ok(!S.freeAgents(g, 0).length, 'it needs time to get home'); run(g, 45);
   ok(S.sendAgent(g, 0, foe), 'and one sent to an enemy world');
   for (let i = 0; i < 400 && g.agents[0] && g.agents[0].ship != null; i++) S.step(g, 5);
   const spy = S.spawnShip(g, 1, 'frigate', foe);
@@ -273,12 +276,13 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
 }
 // Spying: couriers, getting ready, traces, searches and lies.
 {
-  const mk = (extra = {}) => { const g = S.createGame({ seed: 12, players: two, empty: true, ...extra }); g.noEvents = true; g.credits = [9000, 9000]; g.tech[0].picks = { signals: true, sabot: true, rings: true }; g.tech[0].intel = 2; return g; };
+  const mk = (extra = {}) => { const g = S.createGame({ seed: 12, players: two, empty: true, ...extra }); g.noEvents = true; g.credits = [9000, 9000]; g.tech[0].picks = { signals: true, sabot: true, rings: true }; g.tech[0].intel = 2; staff(g); return g; };
+  const staff = (g) => { g.spies[0] = [{ id: 90, name: 'Wren', xp: 0 }]; };
   const land = (g, b) => { S.sendAgent(g, 0, b); for (let i = 0; i < 600 && g.agents[0] && g.agents[0].ship != null; i++) S.step(g, 5); return g.agents[0]; };
   let g = mk(), foe = g.homes[1];
   ok(S.sendAgent(g, 0, foe) && g.ships.some((s) => s.courier === foe.id && s.st.civil), 'an agent leaves on a courier');
   g.ships.find((s) => s.courier != null).dead = true; g.ships = g.ships.filter((s) => !s.dead); S.step(g, 1);
-  ok(!g.agents.length && g.events.some((e) => e.type === 'agentLost'), 'and is lost with it');
+  ok(!g.agents.length && g.events.some((e) => e.type === 'agentLost'), 'and is lost with it'); ok(!g.spies[0].length, 'for good'); staff(g);
   let a = land(g, foe);
   ok(a && a.at <= g.time, 'a courier that gets through lands its agent');
   ok(S.cantSabotage(g, 0, foe, 'battery') === 'Not ready yet', 'a new agent is not ready for sabotage');
@@ -297,6 +301,20 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   a.prep = 400; ok(S.cantSabotage(g, 0, foe, 'battery') === 'Nothing to hit', 'an agent told there is no battery has none to hit');
   S.feedAgent(g, foe, 'strong'); foe.bhp = 100; a.prep = 400; ok(S.sabotage(g, 0, foe, 'battery') && foe.bhp === 100, 'its sabotage does nothing');
   ok(S.arrestAgent(g, foe) && !g.agents.length, 'or it can be arrested');
+  // Guards, copied research, recall.
+  g = mk(); foe = g.homes[1]; a = land(g, foe); a.prep = 80;
+  ok(S.cantSabotage(g, 0, foe, 'plans') === 'Start some research first', 'copying research needs a project'); S.research(g, 0, 'drives', S.TECH.drives.tiers[0][0].key);
+  const left = g.tech[0].project.left; ok(S.sabotage(g, 0, foe, 'plans') && g.tech[0].project.left < left && a.xp === 1, 'and moves it on');
+  g.spies[1] = [{ id: 91, name: 'Heron', xp: 0 }]; ok(S.guardWorld(g, foe) && S.cantGuard(g, foe) === 'Already guarded' && !S.freeAgents(g, 1).length, 'an agent can guard a world of its own side');
+  a.trace = 0.36; run(g, 2); ok(a.found && g.spies[1][0].xp === 1, 'and finds others there');
+  ok(S.recallAgent(g, 0, foe) && g.spies[0][0].xp === 1 && !S.freeAgents(g, 0).length, 'a recalled agent keeps what it learned');
+  // Sensor arrays.
+  g = mk(); foe = g.homes[1]; const post = g.bodies.find((b) => b.owner === S.NEUTRAL && !b.giant && b.parent === null); post.owner = 0; post.structures = [{ type: 'array', level: 1, left: 0 }];
+  ok(S.watchWorld(g, 0, foe) && S.cantWatch(g, 0, g.bodies.find((b) => b.owner === S.NEUTRAL)) === 'No array free', 'an array watches one world a level');
+  const lurk = S.spawnShip(g, 1, 'frigate', foe); S.step(g, 1); ok(!S.scan(g, 0, foe) && lurk.seen[0] < 2, 'it takes a while to turn');
+  run(g, 30); ok(lurk.seen[0] === 2 && S.scan(g, 0, foe).ships >= 1 && S.snapshot(g, 0).bodies[foe.id].bhp > 0, 'then it sees what is there');
+  a = land(g, foe); a.found = true; S.feedAgent(g, foe, 'weak'); ok(S.agentReport(g, 0, foe).ships === 0 && S.reportOn(g, 0, foe).ships >= 1, 'even when an agent there is fed lies');
+  S.capture(g, post, 1); ok(!S.scan(g, 0, foe) && !post.watch, 'and stops when it is lost');
   // Decoys and false signals.
   g = mk(); const d = S.spawnShip(g, 0, 'decoy', null), eye = free(g, 1, 'frigate', 700, 0, 0, 0);
   Object.assign(d, { x: 700, y: 0, z: 45, lit: 1e9 }); S.step(g, 1);
@@ -327,7 +345,16 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   const s = S.spawnShip(g, 0, 'frigate', h); s.dv = 5; const c0 = g.credits[1]; run(g, 4); const paid = g.credits[1] - c0, up = s.dv;
   S.setEmbargo(g, 1, true); ok(S.embargoed(g, 0) && !S.embargoed(g, 1) && S.cantEmbargo(g, 1) === 'Not ready', 'the Union can hold back fuel');
   ok(paid > 20 && up > 5, 'and earns when others take it on');
-  ok(!S.cantSendAgent(g, 2, h) && S.agentCap(g, 2) === 1 && S.cantSendAgent(g, 0, g.homes[1]), 'the Vigil starts with an agent');
+  ok(!S.cantSendAgent(g, 2, h) && S.agentCap(g, 2) === 1 && g.spies[2].length === 1 && S.cantSendAgent(g, 0, g.homes[2]), 'the Vigil starts with an agent');
+}
+// Beacons: three worlds give a point a day each.
+{
+  for (const system of ['yellow', 'red', 'dust', 'vast', 'white']) for (let seed = 1; seed < 8; seed++) { const g = S.createGame({ seed, players: two, system, winBy: 'beacons' }); if (new Set(g.beacons).size !== 3 || !g.beacons.every((id) => g.bodies[id].owner === S.NEUTRAL)) ok(false, `${system} ${seed} has three free beacons`); }
+  const g = S.createGame({ seed: 5, players: two, empty: true, winBy: 'beacons' }), plain = S.createGame({ seed: 5, players: two, empty: true }); g.noEvents = true;
+  ok(!plain.beacons && JSON.stringify(plain.bodies) === JSON.stringify(g.bodies), 'beacons change nothing else');
+  g.bodies[g.beacons[0]].owner = 0; g.bodies[g.beacons[1]].owner = 0; g.bodies[g.beacons[2]].owner = 1; run(g, S.DAY * 10);
+  ok(Math.abs(g.score[0] - 20) < 0.5 && Math.abs(g.score[1] - 10) < 0.5 && S.snapshot(g, 1).score[0] === g.score[0], 'two score twice as fast as one');
+  g.score[1] = S.BEACON.win - 1; run(g, S.DAY * 2); ok(g.over && g.over.winner === 1 && g.over.how === 'beacons', 'the first to the full count wins');
 }
 // True scale.
 {

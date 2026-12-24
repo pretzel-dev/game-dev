@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { starOf, agentReport, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
+import { starOf, arrayReach, reportOn, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -11,6 +11,7 @@ import { createSun, createGlare } from './gfx/sun.js';
 import { createSystemLook } from './gfx/system.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
+import { unionStation, landmark } from './gfx/capitals.js';
 import { asteroidMesh, createBelt } from './gfx/rocks.js';
 import { createDamage } from './gfx/damage.js';
 import { createFx } from './gfx/fx.js';
@@ -219,7 +220,8 @@ export function createView(canvas, plot, opts = {}) {
     views = game.bodies.map((b) => {
       const g = new THREE.Group();
       let body, ring = null, atmo = null, look = null, alb = null;
-      if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
+      if (b.kind === 'station' && b.size > 1 && game.factions.includes('deep')) body = unionStation(b.size, shipR.uT); // (a giant's capital: only the Union's, in the new set)
+      else if (b.kind === 'station') body = stationMesh(b.size * 0.8, b.home && artOf(game.factions[b.owner]) === 'holds' ? 3 : b.id % STATION_CORES, shipR.uT);
       else if (b.kind === 'asteroid') body = asteroidMesh(b);
       else {
         look = lookOf(b);
@@ -251,7 +253,9 @@ export function createView(canvas, plot, opts = {}) {
       const lineHolder = new THREE.Group();
       lineHolder.add(line);
       world.add(lineHolder);
-      return { b, g, body, line, lineHolder, ring, atmo, look, alb, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
+      const mark = landmark(game, b, shipR.uT);
+      if (mark) g.add(mark);
+      return { b, g, body, line, lineHolder, ring, atmo, look, alb, mark, owner: null, occ: [], sx: 0, sy: 0, sr: 0, on: false, show: 1 };
     });
     if (belt) { belt.group.removeFromParent(); belt.dispose(); belt = null; }
     const rocks = game.bodies.filter((x) => x.kind === 'asteroid');
@@ -666,13 +670,14 @@ export function createView(canvas, plot, opts = {}) {
       if (b.parent !== null) {
         const pp = bodyPos[b.parent];
         const span = b.r * ppuAt(tmp2.set(pp.x, pp.y, pp.z));
-        v.show = ui.selBody === b.id || ui.target === b.id || orbit.follow === b.id ? 1 : THREE.MathUtils.smoothstep(span, 16, 34);
+        v.show = (game.beacons && game.beacons.includes(b.id)) || ui.selBody === b.id || ui.target === b.id || orbit.follow === b.id ? 1 : THREE.MathUtils.smoothstep(span, 16, 34);
         v.lineHolder.visible = v.show > 0.05;
         v.line.material.uniforms.uOpacity.value = 0.55 * v.show;
       } else v.show = 1;
       const q = proj(p.x, p.y, p.z);
       v.on = q.ok; v.sx = q.x; v.sy = q.y; v.sr = b.size * ppuAt(tmp2.set(p.x, p.y, p.z));
       onWorld.color = colorOf(b.owner);
+      v.mark?.userData.step(p, v.sr, onWorld.color, sunlit(p), now);
       works.update(v, v.sr / b.size, onWorld);
     }
 
@@ -843,7 +848,7 @@ export function createView(canvas, plot, opts = {}) {
       const bm = batteryMax(b);
       if (bm > 0 && !far && near > 0.02) {
         // The battery: ticks round the top, lit while it can still fire.
-        const n = Math.round(bm / RULES.batteryHp) * 3, rep = agentReport(game, me, b), lit = Math.ceil(((rep ? rep.bhp : b.bhp) / bm) * n);
+        const n = Math.round(bm / RULES.batteryHp) * 3, rep = reportOn(game, me, b), lit = Math.ceil(((rep ? rep.bhp : b.bhp) / bm) * n);
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.22;
           ctx.strokeStyle = i < lit ? c : DIM; ctx.globalAlpha = (i < lit ? 0.95 : 0.5) * near; ctx.lineWidth = 2;
@@ -871,6 +876,12 @@ export function createView(canvas, plot, opts = {}) {
         ctx.globalAlpha = 1;
       }
       if (b.blockaded && b.owner === me) { ctx.strokeStyle = HOSTILE; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+      // A beacon: three short bars standing round the world, in its holder's colour, and its name for it.
+      if (game.beacons && game.beacons.includes(b.id)) {
+        ctx.strokeStyle = b.owner === NEUTRAL ? INK : c; ctx.lineWidth = 2; ctx.globalAlpha = 1;
+        for (let i = 0; i < 3; i++) { const an = -Math.PI / 2 + (i * Math.PI * 2) / 3; ctx.beginPath(); ctx.moveTo(v.sx + Math.cos(an) * (R + 6), v.sy + Math.sin(an) * (R + 6)); ctx.lineTo(v.sx + Math.cos(an) * (R + 14), v.sy + Math.sin(an) * (R + 14)); ctx.stroke(); }
+        label('BEACON', v.sx, v.sy - R - 20, b.owner === NEUTRAL ? INK : c, 0.9, 9);
+      }
       // A special world carries a small gold diamond; a world with one of your agents on it, a small eye.
       if (b.trait && !far) { ctx.fillStyle = AMBER; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(v.sx + R + 6, v.sy - 3); ctx.lineTo(v.sx + R + 9, v.sy); ctx.lineTo(v.sx + R + 6, v.sy + 3); ctx.lineTo(v.sx + R + 3, v.sy); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; }
       if (game.agents && game.agents.some((a) => a.owner === me && a.body === b.id)) { ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(v.sx - R - 7, v.sy, 4, 2.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = INK; ctx.fillRect(v.sx - R - 8, v.sy - 1, 2, 2); }
@@ -1080,11 +1091,9 @@ export function createView(canvas, plot, opts = {}) {
       };
       const sight = RULES.cold * worldSight(b, game) * worldVeil(game, b, p);
       ringOn(p.x, p.y, p.z, sight, INK, 0.3, [1, 5]); named(sight, 'Sensors', INK, 0.55);
-      // Picking a sensor array to build: how far the world would see with it.
-      if (ui.armed === 'build:array' || (ui.struct || '').startsWith('array')) {
-        const withA = (ui.struct || '').startsWith('array') ? sight : sight * RULES.arraySensor * (b.trait === 'listening' ? 2 : 1);
-        if (withA !== sight) { ringOn(p.x, p.y, p.z, withA, AMBER, 0.7, [4, 4]); named(withA, 'With array', AMBER, 0.85); }
-      }
+      // A sensor array's reach, or the reach it would have while it is being picked to build.
+      const far = arrayReach(game, b, ui.armed === 'build:array' ? 1 : undefined);
+      if (far) { const on = ui.armed === 'build:array'; ringOn(p.x, p.y, p.z, far, on ? AMBER : INK, on ? 0.7 : 0.3, [4, 4]); named(far, 'Sensor array', on ? AMBER : INK, on ? 0.85 : 0.55); }
       if (batteryMax(b)) { ringOn(p.x, p.y, p.z, RULES.railRange + b.size, INK, 0.35, null); named(RULES.railRange + b.size, 'Guns', INK, 0.55); }
     }
     // A burn being plotted by hand: the arrow from the ship.
