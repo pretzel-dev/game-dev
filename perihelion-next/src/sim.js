@@ -1188,7 +1188,7 @@ export function beam(game, s, G) {
   const L = s.owner >= 0 && facOf(game, s.owner).push, h = L && game.homes[s.owner];
   if (!h || (h.stun || 0) > game.time || h.blockaded) return 1;
   const w = (G && G.find((g) => g.id === h.id)) || game.bp[h.id];
-  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 60 : starOf(game).spread)));
+  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 150 : starOf(game).spread)));
 }
 /** The same distance in plain drive: what the drive can do between here and a world `dd` away, added up along the way. */
 function reachOf(V, dd, well) {
