@@ -110,34 +110,47 @@ function beside(g, p, out, up) {
   g.position.set(Math.sin(a) * out, up, Math.cos(a) * out);
 }
 
-/** The League's field of mirrors, facing the sun. */
+/**
+ * The League's mirrors, facing the sun: small fields strung out along one leaning orbit, each about a tenth as
+ * wide as the world. (One field nearly the world's width made the world look like a toy; the owner found it comical.)
+ * For each: how far round from the sun, how high above the ships' band (radians), and its size against the others.
+ */
+const FIELDS = [[0.72, 0.5, 0.85], [1.28, 0.62, 1], [1.95, 0.72, 0.9], [2.75, 0.66, 1]];
+const FIELD_SIZE = 0.042; // a field's scale for each unit of the world's radius
+
 function mirrorField(b, uT) {
   const g = new THREE.Group(), mat = mirrorMaterial(b.size, new THREE.Color(b.biome === 'ocean' ? '#0b3a5e' : '#1d4a58'));
-  const lit = { frame: null };
+  const fields = FIELDS.map(([round, high, k]) => { const f = new THREE.Group(); f.scale.setScalar(FIELD_SIZE * b.size * k); f.userData = { round, high }; g.add(f); return f; });
   whenModel('mirrors', (m) => {
-    lit.frame = twoLevels(m.parts[0], m.parts[2], bakedHullMaterial(uT, m.bake), uT, 30);
-    const lod = new THREE.LOD();
-    [m.parts[1], m.parts[3]].forEach((p, i) => {
-      const o = new THREE.Mesh(p, mat);
-      o.onBeforeRender = (r, sc, cam) => {
-        const u = mat.uniforms, V = cam.matrixWorldInverse;
-        g.parent.getWorldPosition(mv).applyMatrix4(V); u.uWorld.value.set(mv.x, mv.y, mv.z, b.size);
-        u.uSun.value.set(0, 0, 0).applyMatrix4(V);
-        u.uHead.value.set(0, 0, 2.2).applyMatrix4(g.matrixWorld).applyMatrix4(V);
-        u.uUp.value.copy(UP).transformDirection(V);
-        mat.uniformsNeedUpdate = true;
-      };
-      lod.addLevel(o, i ? 30 : 0, i ? 0.05 : 0);
-    });
-    g.add(lit.frame, lod);
+    const hull = bakedHullMaterial(uT, m.bake), away = 30 * FIELD_SIZE * b.size;
+    for (const f of fields) {
+      const lod = new THREE.LOD();
+      f.userData.frame = twoLevels(m.parts[0], m.parts[2], hull, uT, away);
+      [m.parts[1], m.parts[3]].forEach((p, i) => {
+        const o = new THREE.Mesh(p, mat);
+        o.onBeforeRender = (r, sc, cam) => {
+          const u = mat.uniforms, V = cam.matrixWorldInverse;
+          g.parent.getWorldPosition(mv).applyMatrix4(V); u.uWorld.value.set(mv.x, mv.y, mv.z, b.size);
+          u.uSun.value.set(0, 0, 0).applyMatrix4(V);
+          u.uHead.value.set(0, 0, 2.2).applyMatrix4(f.matrixWorld).applyMatrix4(V);
+          u.uUp.value.copy(UP).transformDirection(V);
+          mat.uniformsNeedUpdate = true;
+        };
+        lod.addLevel(o, i ? away : 0, i ? 0.05 : 0);
+      });
+      f.add(f.userData.frame, lod);
+    }
   });
-  g.scale.setScalar(0.7);
   g.userData.update = (p, color, sun, on) => {
-    beside(g, p, b.size * 1.5, b.size * 1.5);
-    // Square to the sun, leaning back a little toward the world it lights.
+    const a0 = Math.atan2(-p.x, -p.z), R = b.size * 2;
+    // Square to the sun, leaning back a little toward the world they light.
     dir.set(-p.x, -p.y, -p.z).normalize().addScaledVector(UP, -0.25).normalize();
-    g.quaternion.setFromUnitVectors(AHEAD, dir);
-    lit.frame?.userData.set(color, sun, on);
+    for (const f of fields) {
+      const { round, high, frame } = f.userData, a = a0 + round;
+      f.position.set(Math.sin(a) * Math.cos(high) * R, Math.sin(high) * R, Math.cos(a) * Math.cos(high) * R);
+      f.quaternion.setFromUnitVectors(AHEAD, dir);
+      frame?.userData.set(color, sun, on);
+    }
     mat.uniforms.uLit.value = sun; mat.uniforms.uOn.value = on ? 1 : 0;
   };
   return g;
@@ -154,13 +167,13 @@ function listeningTower(b, uT) {
       for (let i = 0; i < a.count; i++) if (k.getX(i) < 3) a.setX(i, a.getX(i) * 0.4);
       q.userData.black = true;
     }
-    hull = twoLevels(m.parts[0], m.parts[1], bakedHullMaterial(uT, m.bake), uT, 30);
+    hull = twoLevels(m.parts[0], m.parts[1], bakedHullMaterial(uT, m.bake), uT, 10);
     hull.rotation.x = -Math.PI / 2; // (modelled lying along z)
     g.add(hull);
   });
-  g.scale.setScalar(0.62);
+  g.scale.setScalar(b.size * 0.13); // (about a third of the world's height: any more and the world looks small)
   g.userData.update = (p, color, sun, on) => {
-    beside(g, p, b.size * 1.55, b.size * 1.05);
+    beside(g, p, b.size * 1.4, b.size * 1.1);
     g.rotation.y = Math.atan2(p.x, p.z);
     hull?.userData.set(color, sun, on);
   };

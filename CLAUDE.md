@@ -387,6 +387,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   listening tower. Scripts `union_station.py`, `mirror_field.py`, `listening_tower.py`
   in `tools/blender/`; `pack.mjs` compresses the files when Blender runs as a Python
   module (needs `meshoptimizer`, not a dependency). The old powers keep the old station.
+  Keep these small against the world: a mirror field nearly the planet's width looked comical to the
+  owner, so there are now four, each about a tenth as wide, and the tower is about a third of its height.
 - Beacons (`winBy: 'beacons'`): `game.beacons`, `game.score`; the owner suggested more
   modes on the true-scale map.
 - Spying (December 2026): agents travel by courier, prepare, and leave traces;
