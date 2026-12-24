@@ -490,6 +490,7 @@ export function surfaceMaterial(b, look, maps, ring) {
     tAlb: { value: maps.alb }, tAux: { value: maps.aux },
     uStarPos: starLights.pos, uStarCol: starLights.col,
     uRelief: fineRelief,
+    uBolt: { value: new THREE.Vector4() },
     uCity: { value: 0 }, uCityCol: { value: new THREE.Vector3(2.4, 1.5, 0.7) },
     uCloudShift: { value: 0 }, uCloudK: { value: look.clouds ? 0.55 : 0 },
     uOcean: { value: look.kind === 0 && look.type !== 1 ? 1 : 0 },
@@ -525,7 +526,7 @@ export function surfaceMaterial(b, look, maps, ring) {
       ${SHADOW_GLSL}
       ${NOISE}
       ${GROUND_DETAIL}
-      uniform float uRelief;
+      uniform float uRelief; uniform vec4 uBolt;
       uniform sampler2D tAlb, tAux, tRing;
       uniform vec3 uStarPos[2], uStarCol[2];
       uniform float uCity, uCloudShift, uCloudK, uOcean, uAirless, uAtmoK, uT, uFlow, uRingIn, uRingOut, uRadius;
@@ -628,6 +629,12 @@ export function surfaceMaterial(b, look, maps, ring) {
         // Night: city lights, dimmed under cloud.
         float night = 1.0 - smoothstep(-0.1, 0.12, dayAll);
         col += aux.b * uCity * uCityCol * night * (1.0 - clouds * 0.7) * 1.1;
+        // Lightning inside the cloud: uBolt is where (in the world's own frame) and how bright.
+        if (uBolt.w > 0.01) {
+          vec3 o = (vDir - uBolt.xyz) * vec3(1.0, 1.6, 1.0); float d = length(o) * (1.0 + 0.35 * snoise(vDir * 15.0)), puff = 0.6 + 0.4 * snoise(vDir * vec3(40.0, 62.0, 40.0));
+          float thin = 0.35 + 1.3 * dot(alb.rgb, vec3(0.333));
+          col += vec3(0.62, 0.72, 1.0) * uBolt.w * night * thin * puff * (exp(-d * d * 2600.0) * 0.8 + exp(-d * d * 420.0) * 0.2);
+        }
         // A whisper of skylight on the dark side (starlight, ring- and moonshine).
         col += albedo * vec3(0.006, 0.007, 0.01);
         gl_FragColor = vec4(col, 1.0);
@@ -640,7 +647,7 @@ export function cloudMaterial(maps) {
   return new THREE.ShaderMaterial({
     // uHoles: clear sky over the buildings on this world (xyz: direction in
     // the cloud shell's own frame, w: cos of the clearing's radius; w > 1 off).
-    uniforms: { tAux: { value: maps.aux }, uStarPos: starLights.pos, uStarCol: starLights.col, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uHoles: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 1, 0, 2)) } },
+    uniforms: { tAux: { value: maps.aux }, uStarPos: starLights.pos, uStarCol: starLights.col, uBolt: { value: new THREE.Vector4() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uHoles: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 1, 0, 2)) } },
     vertexShader: /* glsl */ `${LD_VERT_PARS}
       varying vec2 vUv; varying vec3 vWorld; varying vec3 vWN; varying vec3 vDir;
       void main() {
@@ -654,6 +661,8 @@ export function cloudMaterial(maps) {
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
       ${ECLIPSE}
+      ${NOISE}
+      uniform vec4 uBolt;
       uniform sampler2D tAux; uniform vec3 uStarPos[2], uStarCol[2]; uniform vec4 uHoles[6];
       varying vec2 vUv; varying vec3 vWorld; varying vec3 vWN; varying vec3 vDir;
       void main() {
@@ -679,6 +688,12 @@ export function cloudMaterial(maps) {
         // Thick cloud is brighter; thin edges let the ground through.
         float thick = smoothstep(0.0, 0.9, a);
         col *= 0.75 + thick * 0.3;
+        // Lightning inside the cloud: uBolt is where (in the world's own frame) and how bright.
+        if (uBolt.w > 0.01) {
+          vec3 o = (vDir - uBolt.xyz) * vec3(1.0, 1.6, 1.0); float d = length(o) * (1.0 + 0.35 * snoise(vDir * 15.0)), puff = 0.6 + 0.4 * snoise(vDir * vec3(40.0, 62.0, 40.0));
+          float night = 1.0 - smoothstep(-0.1, 0.1, dot(N, normalize(uStarPos[0] - vWorld)));
+          col += vec3(0.62, 0.72, 1.0) * uBolt.w * night * a * puff * (exp(-d * d * 2600.0) * 0.9 + exp(-d * d * 420.0) * 0.22);
+        }
         // Thin at the limb as seen from above, so the edge stays crisp.
         float limb = smoothstep(0.0, 0.2, dot(N, V));
         gl_FragColor = vec4(col, a * 0.95 * (0.5 + 0.5 * limb));
