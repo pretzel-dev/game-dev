@@ -1297,6 +1297,14 @@ export function singleHull(geo, uT, groundTex = null) {
     sun.setX(0, sunV); sun.needsUpdate = true;
     lit.setX(0, Number(on) || 0); lit.needsUpdate = true; // (a station nobody holds keeps half its lights)
   };
+  // Small on screen, a station is drawn without the armour laid over it (last in its geometry: see models.js).
+  m.onBeforeRender = (r, sc, camera, geo) => {
+    const n = geo.userData.base;
+    if (n === undefined) return;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const a = m.matrixWorld.elements, c = camera.matrixWorld.elements, d = Math.hypot(a[12] - c[12], a[13] - c[13], a[14] - c[14]);
+    geo.setDrawRange(0, geo.boundingSphere.radius * Math.hypot(a[0], a[1], a[2]) * camera.projectionMatrix.elements[5] > d * 0.14 ? Infinity : n);
+  };
   // Linear RGB of the ground it stands on (for GROUND parts).
   m.userData.ground = (c) => { ground.setXYZ(0, c[0], c[1], c[2]); ground.needsUpdate = true; };
   return m;
