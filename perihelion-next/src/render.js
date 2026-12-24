@@ -3,11 +3,11 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { agentReport, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
+import { starOf, agentReport, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
-import { createSun } from './gfx/sun.js';
+import { createSun, createGlare } from './gfx/sun.js';
 import { createSystemLook } from './gfx/system.js';
 import * as shipLib from './gfx/ships.js';
 import { stationMesh, STATION_CORES } from './gfx/stations.js';
@@ -179,6 +179,8 @@ export function createView(canvas, plot, opts = {}) {
 
   const sun = createSun(SUN_RADIUS, quality);
   scene.add(sun.group);
+  const glare = createGlare(); // (true scale only)
+  scene.add(glare.mesh);
   scene.add(new THREE.PointLight('#fff8ef', 3.4, 0, 0));
   scene.add(new THREE.AmbientLight('#222a36', 0.35));
 
@@ -267,7 +269,8 @@ export function createView(canvas, plot, opts = {}) {
       v.occ = fam.slice(0, 4).map((x) => x.id);
     }
     const outer = Math.max(...game.bodies.filter((b) => b.kind === 'planet').map((b) => b.r));
-    sysR = outer; unit = unitOf(game);
+    sysR = outer; unit = unitOf(game); starR = starOf(game).r;
+    auR = starR * 215; // (the real sun is 1/215 of the Earth's distance)
     orbit.maxDist = outer * 4;
     farClip = outer * 30;
   }
@@ -321,6 +324,8 @@ export function createView(canvas, plot, opts = {}) {
     const f = post.flare;
     f.vis += (vis * 0.9 - f.vis) * Math.min(1, dt * 8 + 0.05);
     f.pos.set(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5);
+    if (unit > 1) glare.update(camera.position.length(), auR, starR * ppuAt(tmp3.set(0, 0, 0)), f.vis / 0.9, W, H);
+    else glare.mesh.visible = false;
   }
   /** How much sunlight reaches p (0 in a world's shadow). */
   function sunlit(p) {
@@ -467,7 +472,7 @@ export function createView(canvas, plot, opts = {}) {
   }
   const hexA = (hex, a) => { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; };
 
-  let tNow = 0, unit = 1, sysR = 500, far = false;
+  let tNow = 0, unit = 1, starR = 6, auR = 278, sysR = 500, far = false;
   const report = { battle: 0, burn: 0, zoom: 0 };
 
   const smooth = new Map(); // ship id -> its last step and the offset being blended out
