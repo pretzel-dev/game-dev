@@ -1,7 +1,7 @@
 # Design studies for the ships of the three new powers (corvette, frigate, battleship each), drawn as one picture a power.
 # Each power's shape comes from how it lives:
 #   League  rides its lasers: a slender bright hull carried by hexagonal light collectors.
-#   Union   dives into gas giants: a great scoop slung under a crowded deck, tanks in the open bay behind it.
+#   Union   lives by its shipyards: a dock is cut right through the hull, with a smaller warship inside.
 #   Vigil   listens in the cold: two armoured prongs with the aerials in the slot between them, drives deep in a box.
 # Fittings are the same real size on every class (see concord_ships.py). Nothing here goes into the game yet.
 #   python tools/blender/new_powers.py -- league union vigil    (needs bpy)
@@ -100,7 +100,10 @@ def league(L):
     running(H, L * 0.46)
 
 
-# ---- Deepwell Union: the Jaw. A slice of the dockyard with a scoop slung under its chin ------------------
+# ---- Deepwell Union: the ship that carries a shipyard. A dock is cut right through it, with a warship inside ------
+# Family marks: great yard frames standing outside the hull, hard flat-sided wedges, dark armour in broken blocks,
+# copper inside. What to keep out: openings at the bow (a mouth), a dark belly with a straight edge, round noses,
+# towers and even rows of posts or ports (a boat or a bus).
 def loft(rings, kind=HULL, tint=1.0, bevel=0.0, bake=True):
     """Skin a row of outlines with the same number of points."""
     rings = [[K.base @ V(p) for p in r] for r in rings]
@@ -112,207 +115,221 @@ def loft(rings, kind=HULL, tint=1.0, bevel=0.0, bake=True):
     bk.tag([bm.faces.new((a[j], a[(j + 1) % n], c[(j + 1) % n], c[j])) for a, c in zip(vr, vr[1:]) for j in range(n)], kind, tint, bake)
 
 
-def dee(w, h, top, z, x=0.0, n=18):
-    """A D lying on its back: flat above, round below."""
-    pts = [(x + w / 2 * 0.86, top, z), (x + w / 2, top - h * 0.12, z)]
-    pts += [(x + w / 2 * math.cos(t), top - h * 0.45 - h * 0.55 * math.sin(t), z) for t in (math.pi * i / n for i in range(n + 1))]
-    return list(reversed(pts + [(x - w / 2, top - h * 0.12, z), (x - w / 2 * 0.86, top, z)]))
+def shells(st, cuts, thick=0.014, base=0.55):
+    """Pale armour in overlapping collars of unequal length over a dark core: (from, to, tint, how proud)."""
+    H = Hull(st, DARK, base, 0.0)
+    for a, b, tint, g in cuts:
+        S_ = lambda z, k: (z, H.at(z)[0] + 2 * thick * g * k, H.at(z)[1] + 2 * thick * g * k, H.at(z)[2], H.at(z)[3])
+        mids = [z for z, *_ in st if a + 0.02 < z < b - 0.02]
+        end = [S_(b - 0.012, 1.0), (b + (0.003 if b >= st[-1][0] else 0),) + S_(b, 0.6)[1:]]
+        Hull([S_(a, 0.55), S_(a + 0.012, 1.0)] + [S_(z, 1.0) for z in mids] + end, HULL, tint, 0.002)
+    return H
 
 
-def scoop(z0, z1, w, h, top, x=0.0, back=0.62, vanes=9):
-    """A mouth: plated outside, a thick lip in the owner's colour, a scorched throat with deep upright vanes."""
-    l = z1 - z0
-    D = lambda f, z, dy=0.0: dee(w * f, h * f, top - h * (1 - f) * 0.35 + dy, z, x)
-    loft([D(back, z0), D(0.86, z0 + l * 0.38), D(0.96, z0 + l * 0.7), D(1.0, z1 - l * 0.13)], HULL, 0.9)
-    loft([D(1.0, z1 - l * 0.13), D(1.05, z1 - l * 0.11), D(1.05, z1 - l * 0.03), D(1.0, z1)], PAINT, 1.0)
-    loft([D(1.0, z1), D(0.9, z1 + l * 0.01), D(0.84, z1 - l * 0.1), D(0.6, z0 + l * 0.35)], DARK, 0.42)
-    box((w * 0.62, h * 0.6, 0.004), T((x, top - h * 0.45, z0 + l * 0.36)), DARK, 0.2, 0.0, False)
-    for i in range(vanes):
-        u = (i + 0.5) / vanes * 2 - 1
-        hh = h * 0.86 * (0.45 + 0.5 * math.sqrt(max(0, 1 - u * u)))
-        box((0.004, hh, l * 0.42), T((x + u * w * 0.44, top - h * 0.08 - hh / 2, z1 - l * 0.32)), DARK, 0.75, 0.0, False)
-    beam((x - w * 0.46, top - h * 0.42, z1 - l * 0.16), (x + w * 0.46, top - h * 0.42, z1 - l * 0.16), 0.008, DARK, 0.7)
-    for i in range(int(l * 0.5 / 0.05)):  # a few heavy ribs outside, and rows of ports
-        z = z0 + l * 0.22 + i * 0.05
+def frame(z, x, top, bottom, w=0.03, d=0.03, tint=1.1, paint=False, cut=0.045, x0=0.0):
+    """A yard frame: a square arch right round the hull, standing clear of it, with its corners cut."""
+    pts = [(x, bottom + cut), (x, top - cut), (x - cut, top), (-x + cut, top), (-x, top - cut), (-x, bottom + cut), (-x + cut, bottom), (x - cut, bottom), (x, bottom + cut)]
+    for k, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
+        a, b = V((ax + x0, ay, z)), V((bx + x0, by, z))
+        e = (b - a).normalized(); nn = V((0, 0, 1)); f = e.cross(nn)
+        M = Matrix((f, e, nn)).transposed().to_4x4(); M.translation = (a + b) / 2
+        side = k in (0, 4)
+        box((d, (b - a).length + d * 0.35, w), M, PAINT if paint and side else DARK, 1.0 if paint and side else tint, 0.002)
+        if (b - a).length > 0.08:  # a rib down the middle of each long member, and lamps along the inside
+            box((d * 1.25, (b - a).length * 0.86, w * 0.3), M, DARK, tint * 0.7, 0.0, False)
+
+
+def trench(H, z0, z1, dy, h=0.026, g=0.016, sides=(-1, 1)):
+    """A long dark cut in the flank, with pipes along it and tiny lights deep inside."""
+    n = max(2, int((z1 - z0) / 0.03))
+    for sx in sides:
+        for i in range(n):
+            z = z0 + (z1 - z0) * (i + 0.5) / n
+            H.flank(z, sx, (0.004, h, (z1 - z0) / n * 1.02), DARK, 0.3, 0.0, False, dy, g)
+            H.flank(z, sx, (0.007, h * 0.16, (z1 - z0) / n * 1.02), DARK, 1.2, 0.0, False, dy - h * 0.25, g)
+            if i % 3 == 1:
+                H.flank(z, sx, (0.009, h, 0.005), DARK, 1.0, 0.0, False, dy, g)
+            for k in range(2):
+                if rnd.random() < 0.6:
+                    H.flank(z + (k - 0.5) * 0.013, sx, (0.006, 0.0028, 0.0045), WINDOW, 1, 0.0, False, dy + h * 0.18, g)
+        for e in (-1, 1):
+            for i in range(n):
+                H.flank(z0 + (z1 - z0) * (i + 0.5) / n, sx, (0.012, 0.004, (z1 - z0) / n * 1.02), HULL, 0.75, 0.0, False, dy + e * h * 0.56, g)
+
+
+def blocks(H, items, g):
+    """Dark armour laid on in broken blocks: (z, height on the flank, length, how tall, tint)."""
+    for z, dy, l, h, t in items:
         for sx in (-1, 1):
-            if rnd.random() < 0.6:
-                box((0.006, h * 0.2, 0.03), T((x + sx * w * 0.5 * (0.8 + 0.24 * min(1, (z - z0) / (l * 0.7))), top - h * 0.36, z)), HULL, rnd.uniform(0.6, 0.8), 0.001)
+            H.flank(z, sx, (0.014, h, l), HULL, t if t > 0.6 else 0.4, 0.002, True, dy, g)
 
 
-def ball(c, R, stripe=False):
-    """A fuel tank in stained ochre, strapped into a dark cradle."""
-    lathe([(R * math.sin(t), R * math.cos(t) if abs(t) < 1.57 else 0) for t in (-math.pi / 2 + math.pi * i / 12 for i in range(13))], T(c), 22, RAD, rnd.uniform(0.85, 1.05))
-    for z in (-0.45, 0.45):
-        q = R * math.sqrt(1 - z * z) + 0.002
-        lathe([(z * R - 0.004, q - 0.004), (z * R - 0.004, q + 0.003), (z * R + 0.004, q + 0.003), (z * R + 0.004, q - 0.004)], T(c), 22, DARK, 0.7, 0.0, False)
-    box((R * 0.5, R * 0.3, R * 1.2), T(V(c) - V((0, R * 0.95, 0))), DARK, 0.8, 0.002)
+def plating(H, z0, z1, g, n, sides=(-1, 1)):
+    """Thin plates of many sizes on the flank, for scale: each a little lighter or darker than its neighbour."""
+    for _ in range(n):
+        z, l = rnd.uniform(z0, z1), rnd.choice((0.018, 0.026, 0.04))
+        z = min(max(z, z0 + l / 2), z1 - l / 2)
+        w, h, y, c = H.at(z); flat = (h - c * min(w, h)) * 0.48
+        hh = rnd.choice((0.014, 0.022, 0.034)); dy = rnd.uniform(-1, 1) * max(0.0, flat - hh / 2)
+        for sx in sides:
+            H.flank(z, sx, (0.006, hh, l), HULL, rnd.uniform(0.62, 1.08), 0.0, True, dy, g)
 
 
-def pile(x, z, y, w, l, hs, seed):
-    """One great deckhouse: storeys stepping up and in, lit in rows, with odds and ends at its foot."""
-    r = random.Random(seed)
-    for i, h in enumerate(hs):
-        f = 1 - 0.24 * i
-        ox, oz = r.uniform(-0.1, 0.1) * w * i, r.uniform(-0.06, 0.1) * l * i
-        box((w * f, h, l * f), T((x + ox, y + h / 2, z + oz)), HULL, 0.98 - 0.1 * (i % 2), 0.003)
-        for row in range(max(1, int(h / 0.016))):
-            for sx in (-1, 1):
-                for j in range(int(l * f / 0.011) - 2):
-                    if r.random() < 0.55:
-                        box((0.002, 0.003, 0.005), T((x + ox + sx * (w * f / 2 + 0.0005), y + 0.009 + row * 0.016, z + oz - l * f / 2 + 0.016 + j * 0.011)), WINDOW, 1, 0.0, False)
-        y += h
-    for i in range(5):
-        a = r.choice((-1, 1))
-        box((r.uniform(0.012, 0.03), 0.016, r.uniform(0.02, 0.05)), T((x + a * (w / 2 + 0.012), y - sum(hs) + 0.008, z + r.uniform(-0.4, 0.4) * l)), DARK, r.uniform(0.8, 1.3), 0.0015)
-    return y
+def ports(H, z0, z1, dy, g, sides=(-1, 1)):
+    """Lit ports in short uneven clusters, never a long row."""
+    z = z0
+    while z < z1:
+        n = rnd.choice((2, 3, 5)); up = rnd.choice((0, 0, 0.012))
+        for sx in sides:
+            for i in range(n):
+                if z + i * 0.0095 < z1:
+                    H.flank(z + i * 0.0095, sx, (0.003, 0.003, 0.0045), WINDOW, 1, 0.0, False, dy + up, g)
+        z += n * 0.0095 + rnd.uniform(0.03, 0.09)
 
 
-def house(x, y, z, w, h, l, seed, tone=0.98, rake=0.35):
-    """One deck block with a raked front, windows in rows and dark gear on its roof."""
-    r_ = random.Random(seed)
-    b0 = K.base; K.base = b0 @ T((x, 0, 0))
-    Hull([(z - l / 2, w, h, y + h / 2, 0.12), (z + l / 2 - h * rake, w, h, y + h / 2, 0.12), (z + l / 2, w * 0.94, h * 0.55, y + h * 0.275, 0.12)], HULL, tone, 0.003)
-    for row in range(max(1, int(h / 0.02))):
-        yy = y + 0.011 + row * 0.02
-        for sx in (-1, 1):
-            a = r_.uniform(0, 0.3); b = r_.uniform(0.6, 0.95)
-            for j in range(int((l - h * rake) / 0.011) - 1):
-                if a < j * 0.011 / l < b and r_.random() < 0.8:
-                    box((0.002, 0.003, 0.005), T((sx * (w / 2 + 0.0005), yy, z - l / 2 + 0.012 + j * 0.011)), WINDOW, 1, 0.0, False)
-    for i in range(3):
-        box((w * r_.uniform(0.2, 0.4), 0.008, l * r_.uniform(0.1, 0.25)), T((r_.uniform(-0.25, 0.25) * w, y + h + 0.003, z + r_.uniform(-0.35, 0.15) * l)), DARK, r_.uniform(0.9, 1.3), 0.001)
-    K.base = b0
-    return y + h
-
-
-def crane(x, y, z, h, reach, turn):
-    beam((x, y, z), (x, y + h, z), 0.009, HULL, 0.9)
-    d = V((math.sin(turn), 0.1, math.cos(turn)))
-    top = V((x, y + h, z))
-    truss(top - d * reach * 0.3, top + d * reach, 0.011, 7, 0.0025, (0, 1, 0), DARK, 0.9)
-    strut(top + V((0, 0.025, 0)), top + d * reach * 0.8, 0.0018); strut(top + V((0, 0.025, 0)), top - d * reach * 0.28, 0.0018)
-    box((0.014, 0.014, 0.016), T(top - d * reach * 0.28), DARK, 0.7, 0.001)
+def union_corvette():
+    """A flat-sided wedge and an oversized engine block, joined by a square spine with a tank to each side of it."""
+    B = shells([(0.215, 0.09, 0.082, 0, 0.28), (0.29, 0.086, 0.076, 0, 0.28), (0.425, 0.05, 0.022, -0.004, 0.25)], ((0.215, 0.27, 0.95, 1.0), (0.276, 0.34, 0.42, 0.5), (0.345, 0.425, 1.0, 0.35)), 0.007)
+    truss((0, 0, 0.115), (0, 0, 0.23), 0.036, 4, 0.0045, (0, 1, 0), DARK, 1.4)
+    box((0.02, 0.02, 0.11), T((0, 0, 0.17)), DARK, 0.9, 0.0, True)
+    for sx in (-1, 1):
+        capsule((sx * 0.037, -0.004, 0.17), (0, 0, 1), 0.0185, 0.07, RAD, 1.0, 16)
+        for y in (0.026, -0.03):
+            beam((sx * 0.034, y, 0.118), (sx * 0.034, y, 0.222), 0.0075, HULL, 0.8, 0.001)
+    frame(0.17, 0.064, 0.055, -0.055, 0.012, 0.011, 1.2, True, 0.018)
+    E = shells([(0.035, 0.1, 0.088, 0, 0.28), (0.06, 0.112, 0.1, 0, 0.28), (0.125, 0.104, 0.092, 0, 0.28)], ((0.035, 0.075, 0.42, 0.4), (0.08, 0.125, 0.96, 1.0)), 0.007)
+    trench(E, 0.082, 0.12, 0.0, 0.014, 0.0065); trench(B, 0.223, 0.265, 0.004, 0.014, 0.0065)
+    for sx in (-1, 1):
+        cowl(sx * 0.027, 0, 0.03, 0.023, 0.05, 0.4)
+        rcs((sx * 0.049, 0.0, 0.3), (sx, 0, 0))
+    ports(B, 0.35, 0.4, 0.0, 0.003)
+    Hull([(0.225, 0.04, 0.016, 0.05, 0.25), (0.258, 0.04, 0.016, 0.05, 0.25), (0.274, 0.034, 0.004, 0.044, 0.25)], HULL, 0.9, 0.0015)
+    for i in range(4):
+        box((0.004, 0.003, 0.002), T((-0.011 + i * 0.0075, 0.052, 0.266)), WINDOW, 1, 0.0, False)
+    turret((0, 0.04, 0.305), (0, 1, 0), 0.8); turret((0, 0.054, 0.1), (0, 1, 0), 0.8); pdc((0, -0.046, 0.25), (0, -1, 0))
 
 
 def union(L):
     if L > 1.2:
-        # Deck: a slab the length of the ship, let into the top of the mouth.
-        yd = 0.095
-        DK = Hull([(0.27 * L, 0.25, 0.06, yd, 0.3), (0.62 * L, 0.27, 0.06, yd, 0.3), (0.8 * L, 0.3, 0.06, yd, 0.35), (0.93 * L, 0.24, 0.04, yd + 0.006, 0.5)], HULL, 1.0, 0.005)
-        plates(DK, 0.34 * L, 0.72 * L, 0.07)
-        y = DK.top(0.6 * L)
-        # The bridge: a tall narrow block hung over the deck's edge, a long low one beside it, pipes in the gap between.
-        t1 = house(0.108, y - 0.03, 0.325 * L, 0.066, 0.135, 0.1, 5)
-        for z in (0.305, 0.345):
-            beam((0.137, y - 0.05, z * L), (0.125, y - 0.028, z * L), 0.012, DARK, 1.1)
-        b0 = K.base; K.base = b0 @ T((0.108, 0, 0)); tower(0.325 * L, t1 - 0.003, 1.1); K.base = b0
-        house(-0.045, y, 0.36 * L, 0.115, 0.055, 0.25, 6, 0.9)
-        house(-0.075, y + 0.055, 0.325 * L, 0.05, 0.03, 0.09, 7, 1.0)
-        for i in range(3):
-            cyl((0.03 + i * 0.015, y + 0.01 + i * 0.006, 0.28 * L), (0.03 + i * 0.015, y + 0.01 + i * 0.006, 0.44 * L), 0.0065, 10, DARK, 1.2)
-        house(0.07, y, 0.475 * L, 0.075, 0.034, 0.13, 9, 0.93); house(-0.06, y, 0.495 * L, 0.05, 0.062, 0.05, 10, 1.0, 0.2)
-        box((0.24, 0.006, 0.11), T((0, y + 0.002, 0.58 * L)), DARK, 0.75, 0.0, True)  # the open working deck under the crane
-        crane(0.075, y, 0.575 * L, 0.115, 0.3, 1.15); crane(-0.09, y, 0.64 * L, 0.07, 0.17, 2.7)
-        for x, q in ((-0.03, 0.009), (0.0, 0.007), (0.026, 0.007)):  # round fuel lines, clear of the deck on saddles
-            for a, b in (((x, y + 0.02, 0.535 * L), (x, y + 0.02, 0.7 * L)), ((x, y + 0.02, 0.7 * L), (x + 0.012, y + 0.012, 0.735 * L))):
-                cyl(a, b, q, 12, RAD, 0.8)
-            for z in (0.55, 0.6, 0.65, 0.695):
-                box((q * 2.6, 0.02, 0.008), T((x, y + 0.008, z * L)), DARK, 0.9, 0.0, False)
-        for z, x in ((0.525, -0.05), (0.69, 0.075), (0.69, -0.075), (0.76, 0.0), (0.9, 0.0)):
-            yy = DK.top(z * L)
-            box((0.055, 0.012, 0.07), T((x, yy + 0.002, z * L)), DARK, 1.1, 0.002); turret((x, yy + 0.008, z * L), (0, 1, 0), 1.0)
-        top = 0.112
-        scoop(0.76 * L, L, 0.38, 0.31, top, 0, 0.62, 11)
-        for z, g in ((0.815, 0.99), (0.885, 1.045)):  # heavy frames round its shoulders
-            F = lambda f, zz: dee(0.38 * f, 0.31 * f + 0.012, top + 0.006 + 0.31 * (f - 1) * 0.2, zz)
-            loft([F(g - 0.09, z * L - 0.016), F(g + 0.02, z * L - 0.014), F(g + 0.02, z * L + 0.014), F(g - 0.09, z * L + 0.016)], DARK, 1.25)
-        for i in range(9):  # work lights round the inside of the lip
-            t = math.pi * (0.08 + 0.84 * i / 8)
-            light((0.165 * math.cos(t), top - 0.31 * 0.45 - 0.31 * 0.46 * math.sin(t), 0.975 * L), WINDOW, 0.006)
-        # The bay: dark open frames, great tanks bulging out of them, and feed pipes running from mouth to engines.
-        z0, z1 = 0.28 * L, 0.8 * L
-        KL = Hull([(z0 - 0.06, 0.17, 0.05, -0.172, 0.4), (0.4 * L, 0.11, 0.05, -0.176, 0.4), (0.7 * L, 0.11, 0.05, -0.176, 0.4), (z1 + 0.02, 0.15, 0.05, -0.172, 0.4), (0.885 * L, 0.12, 0.035, -0.196, 0.4)], DARK, 1.15, 0.003)
-        cyl((0, -0.05, z0 - 0.05), (0, -0.05, z1 + 0.04), 0.036, 20, DARK, 1.2)
+        z0, z1 = 0.54, 1.33  # the dock
+        # The roof of the dock: a slab of plates of unequal length and age, guns sunk into it.
+        for a, b, tint, g in ((z0 - 0.02, 0.655, 0.95, 0.014), (0.665, 0.79, 0.42, 0.004), (0.8, 0.985, 1.0, 0.016), (0.995, 1.065, 0.8, 0.006), (1.075, 1.21, 0.95, 0.014), (1.22, z1 + 0.02, 0.4, 0.006)):
+            q = lambda z, k: (z, 0.25 + 2 * g * k, 0.09 + 2 * g * k, 0.12, 0.3)
+            Hull([q(a, 0.5), q(a + 0.012, 1), q(b - 0.012, 1), q(b, 0.5)], HULL, tint, 0.002)
+        Hull([(z0 - 0.04, 0.24, 0.08, 0.12, 0.3), (z1 + 0.04, 0.24, 0.08, 0.12, 0.3)], DARK, 0.5, 0.0)
+        # The keel is open steelwork: two box girders with a lattice between, and the slipway on top.
         for sx in (-1, 1):
-            for yy in (0.035, -0.125):
-                pipe([(sx * 0.05, yy, z0 - 0.04), (sx * 0.05, yy, 0.52 * L), (sx * 0.075, yy, 0.55 * L), (sx * 0.075, yy, z1 + 0.02)], 0.014, RAD, 0.75)
-            sp = (z1 - z0) / 5
-            for i in (0, 1, 3, 4):
-                ball((sx * 0.125, -0.045, z0 + sp * (i + 0.5)), 0.078)
-            for i in range(6):
-                z = z0 + sp * i
-                w = 0.022 if i in (0, 5) else 0.014
-                beam((sx * 0.128, 0.068, z), (sx * 0.165, -0.045, z), w, DARK, 1.2, 0.001); beam((sx * 0.165, -0.045, z), (sx * 0.055, -0.16, z), w, DARK, 1.2, 0.001)
-                light((sx * 0.125, 0.056, z + 0.02), WINDOW, 0.007)
-            for a, b in (((0.128, 0.062), (0.165, -0.045)), ((0.165, -0.045), (0.055, -0.155))):  # one braced span, left open
-                strut((sx * a[0], a[1], z0 + 2 * sp), (sx * b[0], b[1], z0 + 3 * sp), 0.006); strut((sx * b[0], b[1], z0 + 2 * sp), (sx * a[0], a[1], z0 + 3 * sp), 0.006)
-        for z in (z0, z1):  # end frames that tie the keel to the engine block and the mouth
-            box((0.19, 0.03, 0.05), T((0, -0.158, z)), DARK, 1.0, 0.003); box((0.05, 0.22, 0.04), T((0, -0.05, z)), DARK, 0.9, 0.003)
-        # Stern: one solid dark block under pale armour, four bells set into it.
-        E = Hull([(0.035 * L, 0.24, 0.24, -0.03, 0.35), (0.1 * L, 0.275, 0.27, -0.03, 0.35), (0.23 * L, 0.275, 0.27, -0.03, 0.35), (0.3 * L, 0.2, 0.22, -0.035, 0.35)], DARK, 1.35, 0.006)
-        for sx in (-1, 1):
-            for z, l, tt in ((0.095, 0.055, 0.95), (0.165, 0.075, 1.0), (0.225, 0.03, 0.9)):
-                E.flank(z * L, sx, (0.02, 0.13, l * L), HULL, tt, 0.003, True, 0.02, 0.0)
-            pipe([(sx * 0.143, -0.085, 0.06 * L), (sx * 0.143, -0.085, 0.24 * L), (sx * 0.1, -0.1, 0.29 * L)], 0.009, RAD, 0.8)
-            for i in range(14):
-                if rnd.random() < 0.5:
-                    E.flank((0.135 + i * 0.0055) * L, sx, (0.022, 0.003, 0.005), WINDOW, 1, 0.0, False, 0.035, 0.001)
-        box((0.2, 0.02, 0.2 * L), T((0, E.top(0.15 * L) + 0.004, 0.15 * L)), HULL, 0.95, 0.004)
-        pile(0.02, 0.15 * L, E.top(0.15 * L) + 0.014, 0.11, 0.14, (0.024,), 12)
-        for sx in (-1, 1):
-            for yy in (0.03, -0.09):
-                cowl(sx * 0.06, yy, 0.05, 0.05, 0.1, 0.4)
-            for zz in (0.12, 0.72):
-                rcs((sx * 0.15, 0.03 if zz < 0.5 else 0.09, zz * L), (sx, 0, 0))
-        light((-0.17, 0.06, 0.8 * L), NAV_R, 0.006); light((0.17, 0.06, 0.8 * L), NAV_G, 0.006)
-    elif L > 0.5:
-        # Frigate: an armoured body that parts into two long ducts, with a braced gap between them.
-        H = Hull([(0.05, 0.13, 0.11, 0.0, 0.35), (0.1, 0.17, 0.15, 0.006, 0.35), (0.28, 0.18, 0.15, 0.006, 0.35), (0.4, 0.19, 0.115, -0.006, 0.35), (0.46, 0.15, 0.07, -0.01, 0.35)], HULL, 0.98, 0.004)
-        for sx in (-1, 1):
-            Hull([(0.36, 0.07, 0.085, -0.004, 0.4), (0.5, 0.068, 0.08, -0.006, 0.4), (0.56, 0.07, 0.085, -0.008, 0.4)], DARK, 1.3, 0.003).st if False else None
-            b0 = K.base; K.base = b0 @ T((sx * 0.078, 0, 0))
-            Hull([(0.38, 0.075, 0.088, -0.006, 0.4), (0.57, 0.07, 0.084, -0.006, 0.4)], DARK, 1.3, 0.003)
-            for z, l in ((0.43, 0.05), (0.5, 0.055)):
-                box((0.086, 0.096, l), T((0, -0.006, z)), HULL, 0.95, 0.006)
-            K.base = b0
-            scoop(0.55, L, 0.1, 0.112, 0.045, sx * 0.078, 0.66, 5)
-            cowl(sx * 0.042, 0.0, 0.05, 0.036, 0.085, 0.45)
-            box((0.03, 0.062, 0.2), T((sx * 0.081, -0.004, 0.2)), DARK, 0.45, 0.0, True)  # the open flank, and its tanks
-            for i in range(3):
-                ball((sx * 0.082, -0.004, 0.135 + i * 0.064), 0.03)
-            for yy in (0.03, -0.038):
-                beam((sx * 0.094, yy, 0.095), (sx * 0.094, yy, 0.305), 0.008, DARK, 1.2)
-            for i in range(4):
-                beam((sx * 0.094, 0.03, 0.103 + i * 0.064), (sx * 0.094, -0.038, 0.103 + i * 0.064), 0.006, DARK, 1.2)
-            H.flank(0.35, sx, (0.004, 0.07, 0.03), PAINT, 1, 0.0, True, 0, 0.003)
+            beam((sx * 0.095, -0.15, z0 - 0.05), (sx * 0.095, -0.15, z1 + 0.05), 0.032, DARK, 1.15, 0.003)
+            for i in range(12):
+                a, b = z0 + (z1 - z0) * i / 12, z0 + (z1 - z0) * (i + 1) / 12
+                strut((sx * 0.095, -0.15, a), (-sx * 0.095, -0.15, b), 0.007, DARK, 1.0)
+                strut((sx * 0.095, -0.164, a if i % 2 else b), (sx * 0.03, -0.185, b if i % 2 else a), 0.006, DARK, 1.0)
+            beam((sx * 0.03, -0.187, z0 - 0.02), (sx * 0.03, -0.187, z1 + 0.02), 0.012, DARK, 1.2, 0.001)
             for i in range(20):
-                if rnd.random() < 0.6:
-                    H.flank(0.1 + i * 0.011, sx, (0.002, 0.004, 0.005), WINDOW, 1, 0.0, False, 0.043, -0.012)
-            rcs((sx * 0.124, 0.0, 0.5), (sx, 0, 0))
-            turret((sx * 0.078, 0.045, 0.49), (0, 1, 0), 0.95)
-        for z in (0.5, 0.56, 0.62):
-            beam((-0.05, 0.02, z), (0.05, 0.02, z), 0.012, DARK, 1.1); beam((-0.05, -0.03, z), (0.05, -0.03, z), 0.012, DARK, 1.1)
-        strut((-0.045, 0.02, 0.5), (0.045, 0.02, 0.56), 0.005); strut((0.045, 0.02, 0.56), (-0.045, 0.02, 0.62), 0.005)
-        t1 = house(0.06, H.top(0.2) - 0.012, 0.2, 0.055, 0.04, 0.12, 4)
-        b0 = K.base; K.base = b0 @ T((0.06, 0, 0)); tower(0.185, t1 - 0.003, 0.85); K.base = b0
-        for i in range(3):
-            cyl((-0.02 - i * 0.017, H.top(0.2) + 0.004, 0.11), (-0.02 - i * 0.017, H.top(0.2) + 0.004, 0.26), 0.0065, 10, RAD, 0.8)
-            for z in (0.13, 0.19, 0.24):
-                box((0.014, 0.01, 0.006), T((-0.02 - i * 0.017, H.top(0.2), z)), DARK, 0.9, 0.0, False)
-        turret((-0.02, H.top(0.32) - 0.001, 0.33), (0, 1, 0), 1.0); turret((0, H.bottom(0.3) + 0.002, 0.3), (0, -1, 0), 0.9)
-        light((-0.094, 0.02, 0.4), NAV_R, 0.005); light((0.094, 0.02, 0.4), NAV_G, 0.005)
-    else:
-        # Corvette: nearly all mouth, one bare tank behind it, two engines set wide.
-        scoop(0.2, L, 0.145, 0.125, 0.045, 0, 0.42, 6)
-        H = Hull([(0.135, 0.12, 0.05, 0.004, 0.4), (0.17, 0.13, 0.066, 0.004, 0.4), (0.24, 0.085, 0.07, 0.006, 0.4)], DARK, 1.25, 0.003)
-        ball((0, 0.006, 0.09), 0.046)
-        for z in (0.066, 0.114):
-            ring(0.05, z, 0.009, 0.009, 24, DARK, 1.2, T((0, 0.006, 0)))
-        box((0.05, 0.02, 0.1), T((0, 0.05, 0.27)), HULL, 0.95, 0.003); turret((0, 0.058, 0.3), (0, 1, 0), 0.8); tower(0.235, 0.058, 0.7)
+                box((0.007, 0.003, 0.02), T((sx * 0.075, -0.133, z0 + 0.03 + i * 0.0385)), WINDOW, 1, 0.0, False)
+            for i in range(22):
+                box((0.012, 0.003, 0.02), T((sx * 0.08, 0.074, z0 + 0.03 + i * 0.035)), WINDOW, 1, 0.0, False)
+            cyl((sx * 0.106, 0.06, z0 - 0.02), (sx * 0.106, 0.06, z1 + 0.02), 0.011, 12, RAD, 0.95)
+            cyl((sx * 0.11, -0.122, z0 - 0.02), (sx * 0.11, -0.122, z1 + 0.02), 0.009, 12, RAD, 0.85)
+        for z in (z0 + 0.002, z1 - 0.002):  # end walls: closed doors
+            box((0.2, 0.2, 0.012), T((0, -0.03, z)), DARK, 0.7, 0.0, False)
+            for x in (-0.05, 0.05):
+                box((0.003, 0.13, 0.016), T((x, -0.03, z)), DARK, 1.3, 0.0, False)
+        # Two yard frames right round the ship, far enough apart for the corvette to leave between them; rails run between them above and below.
+        FR = (0.6, 1.275)
+        for i, z in enumerate(FR):
+            frame(z, 0.182, 0.222, -0.222, 0.044, 0.034, 1.1, i == 1)
+            for sx in (-1, 1):
+                for yy in (0.11, -0.15):  # brackets to the hull
+                    box((0.05, 0.018, 0.022), T((sx * 0.155, yy, z)), DARK, 0.9, 0.0, False)
+        for x, y in ((0.125, 0.226), (-0.125, 0.226), (0.125, -0.226), (-0.125, -0.226)):
+            truss((x, y, FR[0] - 0.09), (x, y, FR[1] + 0.09), 0.017, 26, 0.0032, (0, 1, 0), DARK, 1.2)
+        zt = 1.185  # the travelling arm: on the upper rails, down the side and into the dock
+        box((0.285, 0.018, 0.045), T((0, 0.246, zt)), HULL, 0.75, 0.002); box((0.05, 0.03, 0.05), T((0.09, 0.262, zt)), DARK, 1.2, 0.002)
+        beam((0.155, 0.244, zt), (0.2, 0.236, zt), 0.018, HULL, 0.75, 0.002); beam((0.2, 0.24, zt), (0.2, -0.01, zt), 0.016, HULL, 0.8, 0.002)
+        beam((0.2, -0.005, zt), (0.075, -0.03, zt - 0.02), 0.014, DARK, 1.3, 0.001); box((0.03, 0.03, 0.03), T((0.07, -0.03, zt - 0.022)), DARK, 1.1, 0.002)
+        # The corvette in the dock, held above and below by four clamps.
+        keep = list(K.engines), list(K.jets); b0 = K.base; K.base = b0 @ T((0.022, -0.045, 0.72))
+        union_corvette()
+        K.base = b0; K.engines[:], K.jets[:] = keep
+        for z in (0.815, 0.965):
+            for sx in (-1, 1):
+                X = 0.022 + sx * 0.047
+                beam((X, 0.08, z), (X, 0.025, z), 0.022, DARK, 1.4, 0.002); box((0.022, 0.026, 0.05), T((X - sx * 0.006, 0.013, z)), HULL, 0.7, 0.002)
+                beam((X, -0.15, z), (X, -0.105, z), 0.022, DARK, 1.4, 0.002); box((0.022, 0.02, 0.05), T((X - sx * 0.006, -0.1, z)), HULL, 0.7, 0.002)
+        # Bow: a long flat-sided wedge, stepped, coming down to a narrow blunt edge.
+        B = shells([(z1 - 0.01, 0.26, 0.33, 0.0, 0.28), (1.44, 0.27, 0.335, 0.0, 0.28), (1.72, 0.215, 0.2, 0.012, 0.28), (2.04, 0.12, 0.036, 0.025, 0.25)],
+                   ((z1, 1.42, 0.97, 1.2), (1.432, 1.475, 0.42, 0.3), (1.485, 1.74, 1.0, 0.95), (1.75, 2.04, 0.9, 0.25)), 0.015)
+        blocks(B, ((1.375, -0.075, 0.07, 0.11, 0.3), (1.53, -0.05, 0.07, 0.09, 0.3)), 0.014)
+        plating(B, 1.49, 1.735, 0.013, 26); plating(B, 1.76, 2.0, 0.003, 14); plating(B, 1.34, 1.415, 0.017, 6)
+        # An off-centre sensor boom under the nose, longer than the bow.
+        box((0.03, 0.026, 0.12), T((0.05, B.bottom(1.8) - 0.006, 1.8)), DARK, 1.2, 0.002); truss((0.05, B.bottom(1.8) - 0.01, 1.85), (0.05, B.bottom(1.8) - 0.01, 2.13), 0.012, 14, 0.0024, (0, 1, 0), DARK, 1.2)
+        box((0.018, 0.018, 0.02), T((0.05, B.bottom(1.8) - 0.01, 2.135)), DARK, 1.3, 0.001)
+        trench(B, 1.345, 1.415, 0.04, 0.03, 0.0185); trench(B, 1.57, 1.73, 0.012, 0.024, 0.0155); trench(B, 1.77, 1.86, 0.0, 0.014, 0.0045)
+        ports(B, 1.5, 1.7, 0.05, 0.0175); ports(B, 1.5, 1.72, -0.035, 0.0175); ports(B, 1.88, 1.97, 0.0, 0.0075)
+        # Stern: broader, in collars, with a bulkhead that carries six drives.
+        E = shells([(0.1, 0.3, 0.33, 0, 0.28), (0.18, 0.325, 0.36, 0, 0.28), (0.36, 0.315, 0.355, 0, 0.28), (z0 + 0.01, 0.26, 0.33, 0, 0.28)], ((0.1, 0.165, 0.42, 0.5), (0.175, 0.325, 0.98, 1.2), (0.335, 0.415, 0.85, 0.6), (0.425, z0, 0.97, 1.05)), 0.015)
+        blocks(E, ((0.21, -0.1, 0.06, 0.09, 0.3), (0.285, -0.11, 0.07, 0.07, 0.3), (0.46, 0.075, 0.05, 0.08, 0.3), (0.5, -0.07, 0.06, 0.12, 0.8)), 0.017)
+        trench(E, 0.185, 0.315, 0.03, 0.036, 0.0185); trench(E, 0.435, 0.53, 0.0, 0.026, 0.016)
+        plating(E, 0.185, 0.32, 0.017, 20); plating(E, 0.43, 0.535, 0.0145, 16); plating(E, 0.34, 0.41, 0.0085, 8); ports(E, 0.18, 0.32, -0.02, 0.0215); ports(E, 0.18, 0.32, -0.05, 0.0215); ports(E, 0.43, 0.535, 0.05, 0.019); ports(E, 0.34, 0.41, 0.07, 0.013); ports(E, 0.19, 0.31, 0.09, 0.0215)
+        box((0.27, 0.3, 0.014), T((0, 0, 0.096)), DARK, 1.1, 0.0, True)
+        for x in (-0.096, 0.0, 0.096):
+            for y in (-0.077, 0.077):
+                lathe([(0.03, 0.047), (0.03, 0.055), (0.13, 0.06), (0.13, 0.047), (0.03, 0.047)], T((x, y, 0)), 8, HULL, 0.8, 0.001)
+                cowl(x, y, 0.07, 0.043, 0.11, 0.5)
+                for q in range(4):
+                    aa = math.pi / 4 + q * math.pi / 2
+                    strut((x + math.cos(aa) * 0.055, y + math.sin(aa) * 0.055, 0.05), (x + math.cos(aa) * 0.066, y + math.sin(aa) * 0.066, 0.1), 0.007)
         for sx in (-1, 1):
-            box((0.038, 0.052, 0.13), T((sx * 0.073, 0.004, 0.125)), HULL, 0.95, 0.008); beam((sx * 0.04, 0.0, 0.24), (sx * 0.076, 0.0, 0.17), 0.034, HULL, 0.9, 0.004)
-            capsule((sx * 0.082, 0.0, 0.085), (0, 0, 1), 0.027, 0.06, DARK, 1.3, 14); cowl(sx * 0.082, 0.0, 0.035, 0.031, 0.07, 0.6)
-            rcs((sx * 0.075, 0.0, 0.3), (sx, 0, 0)); light((sx * 0.073, 0.02, 0.27), NAV_G if sx > 0 else NAV_R, 0.004)
+            rcs((sx * 0.178, -0.03, 0.17), (sx, 0, 0)); rcs((sx * 0.13, 0.0, 1.66), (sx, 0, 0))
+        # The command block: low and wedge-fronted, sunk between the plates.
+        Hull([(0.25, 0.13, 0.036, 0.196, 0.25), (0.39, 0.13, 0.036, 0.196, 0.25), (0.46, 0.11, 0.008, 0.182, 0.25)], HULL, 0.9, 0.002)
+        Hull([(0.27, 0.075, 0.022, 0.222, 0.25), (0.35, 0.075, 0.022, 0.222, 0.25), (0.385, 0.065, 0.005, 0.214, 0.25)], HULL, 1.0, 0.002)
+        for i in range(9):
+            box((0.007, 0.003, 0.002), T((-0.04 + i * 0.01, 0.202, 0.4155)) @ R(0.4, 4, 'X'), WINDOW, 1, 0.0, False)
+        for sx in (-1, 1):
+            for z in (0.86, ):
+                recess((sx * 0.066, 0.181, z), (0, 1, 0), 1.0, 0.065, 0.1, 0.85)
+            pdc((sx * 0.1, 0.175, 0.72)); pdc((sx * 0.09, B.top(1.66) + 0.01, 1.66))
+        recess((0, B.top(1.56) + 0.013, 1.56), (0, 1, 0), 1.0, 0.075, 0.09, 0.85); recess((0, B.top(1.39) + 0.018, 1.385), (0, 1, 0), 1.0, 0.075, 0.09, 0.85)
+        turret((0, -0.196, 0.25), (0, -1, 0), 1.05); turret((0, B.bottom(1.42) - 0.016, 1.4), (0, -1, 0), 1.05); recess((0, 0.193, 0.5), (0, 1, 0), 1.0, 0.075, 0.08, 0.85)
+    elif L > 0.5:
+        # Frigate: one long prow, then two slim hulls with daylight between them, drawn in at the waist; in the gap a hull
+        # section still being built, on one long tank.
+        for sx in (1, -1):
+            b0 = K.base; K.base = b0 @ T((sx * 0.066, 0, 0))
+            st = [(0.13, 0.052, 0.1, 0, 0.28), (0.225, 0.048, 0.085, 0, 0.28), (0.26, 0.04, 0.044, -0.012, 0.28), (0.44, 0.04, 0.044, -0.012, 0.28), (0.475, 0.048, 0.085, 0, 0.28), (0.56, 0.05, 0.09, 0, 0.28)]
+            S_ = shells(st, ((0.13, 0.225, 0.97, 1.0), (0.262, 0.345, 0.9, 0.7), (0.352, 0.438, 0.42, 0.45), (0.475, 0.56, 0.95, 1.0)), 0.006)
+            trench(S_, 0.268, 0.34, 0.0, 0.014, 0.0045, (sx,)); ports(S_, 0.14, 0.215, 0.016, 0.0065, (sx,)); ports(S_, 0.14, 0.215, -0.012, 0.0065, (sx,)); ports(S_, 0.48, 0.555, 0.012, 0.0065, (sx,))
+            plating(S_, 0.135, 0.22, 0.0055, 9, (sx,)); plating(S_, 0.48, 0.555, 0.0055, 7, (sx,))
+            turret((0, 0.052, 0.18), (0, 1, 0), 0.95)
+            K.base = b0
+            rcs((sx * 0.098, 0.0, 0.53), (sx, 0, 0)); cowl(sx * 0.055, 0, 0.05, 0.034, 0.085, 0.45)
+            strut((sx * 0.066, 0.045, 0.225), (sx * 0.066, 0.012, 0.26), 0.008); cyl((sx * 0.066, 0.03, 0.22), (sx * 0.066, 0.03, 0.48), 0.006, 10, RAD, 0.9)
+        B = shells([(0.52, 0.17, 0.1, 0, 0.28), (0.6, 0.165, 0.095, 0, 0.28), (0.74, 0.11, 0.06, 0.004, 0.28), (0.89, 0.052, 0.018, 0.01, 0.25)], ((0.52, 0.59, 0.97, 1.1), (0.597, 0.622, 0.42, 0.3), (0.628, 0.755, 1.0, 0.8), (0.762, 0.89, 0.9, 0.25)), 0.008)
+        trench(B, 0.64, 0.745, 0.004, 0.016, 0.0075); ports(B, 0.53, 0.585, 0.016, 0.0115); ports(B, 0.77, 0.86, 0.0, 0.0045); ports(B, 0.64, 0.74, -0.014, 0.0095)
+        plating(B, 0.63, 0.75, 0.0055, 12); plating(B, 0.53, 0.585, 0.008, 6)
+        recess((0, B.top(0.565) + 0.006, 0.565), (0, 1, 0), 0.95, 0.06, 0.08, 0.85); turret((0.0, B.top(0.68) + 0.003, 0.68), (0, 1, 0), 0.95); turret((0, B.bottom(0.66) - 0.004, 0.66), (0, -1, 0), 0.95)
+        E = shells([(0.07, 0.17, 0.09, 0, 0.28), (0.1, 0.19, 0.115, 0, 0.28), (0.18, 0.185, 0.11, 0, 0.28)], ((0.07, 0.112, 0.42, 0.5), (0.118, 0.18, 0.95, 1.0)), 0.008)
+        trench(E, 0.122, 0.175, 0.0, 0.018, 0.0085)
+        capsule((0, -0.014, 0.345), (0, 0, 1), 0.024, 0.29, RAD, 0.9, 18)
+        for i in range(6):
+            band(0.215 + i * 0.05, 0.225 + i * 0.05, 0.0255, DARK, 0.9, T((0, -0.014, 0)), 18, 0.003)
+        for i in range(6):  # ribs of the new hull, and the first plates on it
+            frame(0.29 + i * 0.026, 0.034, 0.034, -0.046, 0.005, 0.005, 1.4, False, 0.014)
+        box((0.034, 0.003, 0.05), T((0.0, 0.036, 0.303)), HULL, 1.0, 0.0, False); box((0.003, 0.03, 0.05), T((0.036, -0.006, 0.355)), HULL, 0.95, 0.0, False)
+        frame(0.215, 0.11, 0.076, -0.076, 0.02, 0.016, 1.1, False, 0.024); frame(0.49, 0.11, 0.076, -0.076, 0.02, 0.016, 1.1, True, 0.024)
+        for y in (0.079, -0.079):
+            for x in (-0.066, 0.066):
+                truss((x, y, 0.19), (x, y, 0.515), 0.009, 22, 0.002, (0, 1, 0), DARK, 1.2)
+        for z in (0.27, 0.42):
+            box((0.09, 0.008, 0.014), T((0, -0.036, z)), DARK, 1.2, 0.001)
+        Hull([(0.095, 0.08, 0.022, 0.066, 0.25), (0.14, 0.08, 0.022, 0.066, 0.25), (0.175, 0.07, 0.004, 0.057, 0.25)], HULL, 0.9, 0.002)
+        for i in range(6):
+            box((0.006, 0.003, 0.002), T((-0.025 + i * 0.01, 0.07, 0.156)) @ R(0.4, 4, 'X'), WINDOW, 1, 0.0, False)
+        turret((0, -0.064, 0.14), (0, -1, 0), 0.95)
+    else:
+        union_corvette()
 
 
 # ---- Far Vigil: the Fork. Two armoured prongs from one heavy stern, and the slot between them is the ear ----
@@ -363,15 +380,16 @@ def works(H, a, b, sides=(-1, 1), dy=0.0):
         H.flank(a + (b - a) * 0.7, sx, (0.014, 0.003, 0.005), WINDOW, 1, 0.0, False, dy + 0.004, 0.004)
 
 
-def recess(p, up, s=1.0, w=0.075, l=0.13):
+def recess(p, up, s=1.0, w=0.075, l=0.13, tone=None):
     """A gun lying in a dark well in the armour."""
     p, up = V(p), V(up).normalized()
+    tone = tone or ARM
     side = up.cross(V((0, 0, 1))).normalized()
     M = Matrix((side, up, V((0, 0, 1)))).transposed().to_4x4(); M.translation = p
     box((w, 0.006, l), M, DARK, 0.3, 0.0, False)
     for e in (-1, 1):  # sloped cheeks of armour: the gun sits down between them
-        box((0.02, 0.024, l), M @ T((e * (w / 2 + 0.008), 0.004, 0)) @ R(-e * 0.5, 4, 'Z'), HULL, ARM * 1.15, 0.002, True)
-    box((w, 0.022, 0.024), M @ T((0, 0.004, -l / 2)) @ R(-0.5, 4, 'X'), HULL, ARM * 1.05, 0.002, True)
+        box((0.02, 0.024, l), M @ T((e * (w / 2 + 0.008), 0.004, 0)) @ R(-e * 0.5, 4, 'Z'), HULL, tone * 1.15, 0.002, True)
+    box((w, 0.022, 0.024), M @ T((0, 0.004, -l / 2)) @ R(-0.5, 4, 'X'), HULL, tone * 1.05, 0.002, True)
     turret(p, up, s)
 
 
@@ -505,8 +523,9 @@ def vigil(L):
 
 
 # ---- The picture ---------------------------------------------------------------------
-PAINTS = {'league': (0.95, 0.62, 0.12), 'union': (0.06, 0.62, 0.5), 'vigil': (0.42, 0.28, 0.85)}
+PAINTS = {'league': (0.95, 0.62, 0.12), 'union': (0.03, 0.5, 0.42), 'vigil': (0.42, 0.28, 0.85)}
 FNS = {'league': league, 'union': union, 'vigil': vigil}
+LAYS = {'union': ((1.85, V((0, 0, 0)), 0.0, 0.0), (0.72, V((0.72, -0.4, 0.86)), 0.05, -0.4), (0.4, V((0.8, -0.3, 0.17)), 0.08, -0.15))}  # another arrangement of ships for a picture: ((length, place, yaw, roll), ...)
 
 
 def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1500)) * 5 // 8, samples=int(os.environ.get("PS", 48))):
@@ -515,9 +534,9 @@ def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1
     K.name = 'new_' + key
     # The battleship lies across the frame, the frigate below and ahead, the corvette nearest.
     lay = ((1.85, V((0, 0, 0)), 0.0), (0.72, V((0.72, -0.37, 0.98)), 0.05), (0.4, V((0.8, -0.33, 0.3)), 0.08))
-    for i, (L, p, yaw) in enumerate(lay):
+    for i, (L, p, yaw, *roll) in enumerate(LAYS.get(key, lay)):
         begin(0, (0, 0, 0), 0.0, 20 + i)
-        K.base = T(p) @ R(yaw, 4, 'Y')
+        K.base = T(p) @ R(yaw, 4, 'Y') @ R(roll[0] if roll else 0.0, 4, 'Z')
         fn(L)
     ob = finish()
     sc = bpy.context.scene
@@ -528,7 +547,7 @@ def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1
     kind, tint = [0.0] * len(me.polygons), [0.0] * len(me.polygons)
     me.attributes['kind'].data.foreach_get('value', kind); me.attributes['tint'].data.foreach_get('value', tint)
     dim = 0.36 if key == 'vigil' else 0.8
-    pal = {HULL: (0.62 * dim, 0.63 * dim, 0.655 * dim), DARK: (0.15, 0.15, 0.155) if key == 'union' else (0.09, 0.095, 0.105), PAINT: PAINTS[key], WINDOW: (1, 0.72, 0.36), NAV_R: (1, 0.1, 0.05), NAV_G: (0.1, 1, 0.3), STROBE: (1, 1, 1), THROAT: (0.45, 0.65, 1.0), RAD: (0.95, 0.78, 0.5) if key == 'league' else (0.42, 0.27, 0.13) if key == 'union' else (0.5, 0.56, 0.63), SOLAR: (0.05, 0.08, 0.2)}
+    pal = {HULL: (0.56, 0.55, 0.525) if key == 'union' else (0.62 * dim, 0.63 * dim, 0.655 * dim), DARK: (0.13, 0.128, 0.126) if key == 'union' else (0.09, 0.095, 0.105), PAINT: PAINTS[key.split('_')[0]], WINDOW: (1, 0.72, 0.36), NAV_R: (1, 0.1, 0.05), NAV_G: (0.1, 1, 0.3), STROBE: (1, 1, 1), THROAT: (0.45, 0.65, 1.0), RAD: (0.95, 0.78, 0.5) if key == 'league' else (0.5, 0.21, 0.08) if key.startswith('union') else (0.5, 0.56, 0.63), SOLAR: (0.05, 0.08, 0.2)}
     glow = {WINDOW: 2.5, NAV_R: 6, NAV_G: 6, STROBE: 6, THROAT: 3, **({PAINT: 1.2} if key == 'vigil' else {})}
     cols, em = [], []
     for p in me.polygons:
