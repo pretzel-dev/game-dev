@@ -39,6 +39,8 @@ def plates(H, z0, z1, pitch=0.055, hf=0.3, dyf=0.27):
             z = z0 + pl * (i + 0.5)
             h = H.at(z)[1]
             H.flank(z, sx, (0.004, h * 0.15, pl * 1.02), DARK, 0.6, 0.0, True, 0, 0.0005)
+            if (i * 5 + n) % 7 < 3:  # machinery lit behind the belt, here and there
+                H.flank(z, sx, (0.0044, h * 0.12, pl * 0.7), GLOW, 0.3 + 0.25 * ((i * 3) % 4) / 3, 0.0, False, 0, 0.001)
             for sy in (-1, 1):
                 H.flank(z, sx, (0.008, h * hf, pl * 0.9), HULL, rnd.uniform(0.8, 0.98), 0.002, True, sy * h * dyf, 0.002)
         for i in range(int((z1 - z0 - 0.02) / 0.011)):

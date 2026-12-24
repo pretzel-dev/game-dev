@@ -1015,7 +1015,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         float cell = max(smoothstep(0.8, 0.95, cg.x), smoothstep(0.8, 0.95, cg.y));
         base = mix(base, vec3(0.55, 0.58, 0.62), sol * cell * 0.6 * fine);
         // The owner's paint: a shade down, chipped along the plates and rubbed thin in patches.
-        float chip = paint * smoothstep(0.52, 0.72, 0.5 + 0.5 * snoise(vLocal * 46.0 + vSeed * 20.0) + plate.b * 0.45 - (1.0 - smoothstep(60.0, 200.0, vPx)) * 0.5);
+        float chip = paint * 0.8 * smoothstep(0.86, 0.94, 0.42 + 0.3 * snoise(vLocal * 230.0 + vSeed * 20.0) + 0.16 * snoise(vLocal * 50.0) + plate.b * 0.6 - (1.0 - smoothstep(60.0, 200.0, vPx)) * 0.5);
         // Tanks: weld lines round them, and streaks where they have been filled and vented.
         float tank = isK(15.0) + isK(12.0);
         float streak = 0.5 + 0.5 * snoise(vec3(vLocal.xy * 13.0, vLocal.z * 4.0) + vSeed * 11.0) * (0.6 + 0.4 * snoise(vLocal * 60.0));
@@ -1112,8 +1112,8 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           totalEmissiveRadiance += paint * vPaint * 0.05;
           #ifdef BAKED
           // Machinery bays lit from inside: hottest under the lamp, a slow waver, no two ships' quite alike.
-          float lamp = isK(14.0) * pow(vTint * 0.5, 1.7) * (0.25 + 0.75 * smoothstep(0.3, 0.75, texture2D(map, vMapUv * 3.1 + vSeed).g)) * (0.55 + 0.45 * smoothstep(0.35, 0.65, plate.r));
-          totalEmissiveRadiance += (uGlow * lamp * 5.0 + mix(uGlow, vec3(1.0), 0.4) * pow(lamp * 1.6, 4.0) * 1.2) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
+          float lamp = isK(14.0) * pow(vTint * 0.5, 1.5) * (0.4 + 0.6 * smoothstep(0.3, 0.7, texture2D(map, vMapUv * 3.1 + vSeed).g)) * (0.55 + 0.45 * smoothstep(0.35, 0.65, plate.r));
+          totalEmissiveRadiance += (uGlow * lamp * 6.5 + mix(uGlow, vec3(1.0), 0.3) * pow(lamp * 1.9, 4.0) * 0.9) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.68, 1.0) * vGnd.z * 4.5 * (1.0 - isK(7.0));
           #endif
           #ifdef LOOK
@@ -1153,7 +1153,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
             float day = clamp(0.5 - 0.62 * dot(tw, normalize(vSun3)), 0.0, 1.0) * 0.96 + 0.04;
             vec3 nw = inverseTransformDirection(normal, viewMatrix);
             float up = clamp(dot(nw, tw) * 0.62 + 0.38, 0.0, 1.0);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 3.0 * (1.0 - isK(10.0));
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uShineC * up * big * big * day * 2.3 * (1.0 - isK(10.0));
             // The world mirrored, blurred, in bare metal and gloss.
             vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
             float edge = sqrt(max(0.0, 1.0 - big * big)), soft = 0.12 + roughnessFactor * 0.7;
@@ -1323,7 +1323,7 @@ const SHIP_MODELS = { concord: 'concordShips', boreal: 'borealShips', holds: 'ho
  * `rim` lifts the edges off a black sky, `glow` lights its paint. Carried on the shade map, so wreckage matches.
  */
 /** The light inside each fleet's machinery bays. */
-const GLOW = { mirror: [1.0, 0.55, 0.2], deep: [1.0, 0.4, 0.1], vigil: [0.42, 0.5, 1.0], concord: [1.0, 0.6, 0.28], boreal: [1.0, 0.27, 0.06], holds: [1.0, 0.48, 0.13] };
+const GLOW = { mirror: [1.0, 0.45, 0.14], deep: [1.0, 0.4, 0.1], vigil: [0.42, 0.5, 1.0], concord: [1.0, 0.46, 0.15], boreal: [1.0, 0.27, 0.06], holds: [1.0, 0.48, 0.13] };
 const HULL_LOOK = { mirror: { hull: [1, 1, 1], rim: 0, glow: 0 }, deep: { hull: [0.8, 0.775, 0.72], rim: 0, glow: 0 }, vigil: { hull: [0.76, 0.79, 0.86], rim: 1, glow: 1 } };
 /** One per world with a surface map (same shader; only its ground texture differs). */
 const groundMats = new WeakMap();

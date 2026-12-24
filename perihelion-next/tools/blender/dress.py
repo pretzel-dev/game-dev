@@ -11,7 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 HULL, DARK, PAINT, WINDOW, THROAT, RAD, COPPER, GLOW = 0, 1, 2, 3, 7, 8, 12, 14
-DEFAULT = dict(size=0.05, thick=None, bare=0.24, bays=0.13, glow=0.7, paint=0.02, tone=(0.8, 1.06))
+DEFAULT = dict(size=0.05, thick=None, bare=0.24, bays=0.13, glow=0.85, paint=0.02, tone=(0.8, 1.06))
 
 
 class Patch:
@@ -74,12 +74,12 @@ def dress(ob, cfg, skip_parts=(), seed=5, part_div=15):
             for lo, (_, uv) in zip(q.loops, f):
                 lo[luv].uv = uv
 
-    def sheet(pa, u0, v0, u1, v1, z, lamp, n=5, wall=0.0):
+    def sheet(pa, u0, v0, u1, v1, z, lamp, n=6, wall=0.0):
         """The floor of a lit bay, brightest under its lamp (u, v within the bay), and its walls, fading as they rise."""
         w, h = (u1 - u0) * pa.lu, (v1 - v0) * pa.lv
         reach = max(min(w, h) * 0.8, max(w, h) * 0.4)
         def glow(a, b):
-            return 1.0 / (1.0 + (math.hypot((a - lamp[0]) * w, (b - lamp[1]) * h) / reach) ** 2 * 8.0)
+            return 1.0 / (1.0 + (math.hypot((a - lamp[0]) * w, (b - lamp[1]) * h) / reach) ** 2 * 11.0)
         nu, nv = (n, 3) if w > h else (3, n)
         def face(pts):
             q = bm.faces.new([bm.verts.new(pa.at(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b, zz)) for a, b, zz, _ in pts])
@@ -138,9 +138,9 @@ def dress(ob, cfg, skip_parts=(), seed=5, part_div=15):
             prism(pa, rect(a0, b0, a1, b1), -TH, TH * 0.3, 0, DARK, 0.4)
         else:
             made[3] += 1
-            sheet(pa, a0, b0, a1, b1, TH * 0.32, (r.uniform(0.2, 0.8), r.uniform(0.25, 0.75)), 5, z * 0.96)
+            sheet(pa, a0, b0, a1, b1, TH * 0.32, (r.uniform(0.2, 0.8), r.uniform(0.25, 0.75)), 7 if sure else 5, z * 0.96)
         across = (a1 - a0) * pa.lu > (b1 - b0) * pa.lv
-        for _ in range(r.randint(3, 7) if not sure else r.randint(14, 24)):
+        for _ in range(r.randint(3, 7) if not sure else r.randint(20, 32)):
             w, h = (r.uniform(0.1, 0.3), r.uniform(0.18, 0.5)) if not sure else (r.uniform(0.05, 0.2), r.uniform(0.08, 0.34))
             a, b = r.uniform(0.03, 0.97 - w), r.uniform(0.04, 0.96 - h)
             prism(pa, rect(a0 + (a1 - a0) * a, b0 + (b1 - b0) * b, a0 + (a1 - a0) * (a + w), b0 + (b1 - b0) * (b + h)), 0, TH * r.uniform(0.5, 1.6), TH * 0.2, r.choice((DARK, DARK, HULL)), r.uniform(0.7, 1.2))
