@@ -22,6 +22,8 @@ def drive_ring(z, r, d, t, hub, arms=4, turn=TAU / 8, guns=0, paint=4, strut_=0.
     """The ring that catches the light from home: heavy armour outside, gold inside, on struts from the hull.
     z: its middle, r: radius, d: depth fore and aft, t: thickness, hub: how far out the struts start."""
     n = 16; ln = 2 * r * math.tan(math.pi / n); o = r + t / 2; i = r - t / 2
+    # Lamps along the after rim light the gold beside them: a tint above 1 is how strongly (see kind 11 in gfx/ships.js).
+    lamp = lambda k, u, j: 0.95 * math.exp(-2.6 * j) * (1.0 if k % 2 == 0 else math.exp(-2.6 * min(u, 1 - u)) * 0.75)
     v = 1 / math.cos(math.pi / n)  # (a lathe's corners lie further out than its flats)
     lathe([(z - d * 0.47, (r - t * 0.2) * v), (z - d * 0.47, (o - t * 0.2) * v), (z + d * 0.47, (o - t * 0.2) * v), (z + d * 0.47, (r - t * 0.2) * v)], Matrix(), n, DARK, 0.7)
     lathe([(z + d * 0.47, (i - 0.0008) * v), (z - d * 0.47, (i - 0.0008) * v)], Matrix(), n, GOLD, 0.55, 0.0, False)
@@ -35,10 +37,10 @@ def drive_ring(z, r, d, t, hub, arms=4, turn=TAU / 8, guns=0, paint=4, strut_=0.
             box((t * 0.3, ln * rnd.uniform(0.3, 0.7), d * 0.1), M @ T((r + t * 0.5, 0, -d * 0.24)), DARK, 0.9, 0.0, False)
         for e in (-1, 1):
             box((t * 0.5, ln * 0.12, d * 0.5), M @ T((r + t * 0.4, ln * 0.5, e * d * 0.16)), DARK, 0.8, 0.0, False)
-        m, q = max(2, round(d / 0.03)), max(2, round(ln / 0.045))
+        m, q = max(4, round(d / 0.018)), max(3, round(ln / 0.03))
         for j in range(m):  # the light catchers
             for u in range(q):
-                box((0.003, ln * 0.9 / q * 0.94, d / m * 0.93), M @ T((i - 0.003, ln * 0.9 * ((u + 0.5) / q - 0.5), d * ((j + 0.5) / m - 0.5))), GOLD, rnd.uniform(0.85, 1), 0.0, False)
+                box((0.003, ln * 0.9 / q * 0.94, d / m * 0.93), M @ T((i - 0.003, ln * 0.9 * ((u + 0.5) / q - 0.5), d * ((j + 0.5) / m - 0.5))), GOLD, rnd.uniform(0.85, 1) + lamp(k, (u + 0.5) / q, (j + 0.5) / m), 0.0, False)
         if k % 2 == 0:
             box((0.004, ln * 0.6, 0.0035), M @ T((i - 0.005, 0, -d * 0.42)), GLOW, 0.8, 0.0, False)
         if k % 2:

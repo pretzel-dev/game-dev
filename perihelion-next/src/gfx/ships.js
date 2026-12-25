@@ -1002,7 +1002,7 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
         #ifdef LOOK
         base = mix(base, base * uHullC, isK(0.0) + isK(15.0));
         // Mirror gold, copper, and the pale skin of aerials and cold tanks.
-        base = mix(base, vec3(0.92, 0.66, 0.3) * vTint, isK(11.0));
+        base = mix(base, vec3(0.95, 0.6, 0.22) * min(vTint, 1.0), isK(11.0));
         base = mix(base, vec3(0.62, 0.29, 0.13) * vTint, isK(12.0));
         base = mix(base, vec3(0.6, 0.68, 0.76) * vTint, isK(13.0));
         #endif
@@ -1111,6 +1111,8 @@ export function hullMaterial(uT, groundTex = null, bakeTex = null, wreck = false
           totalEmissiveRadiance += isK(7.0) * vec3(0.6, 0.9, 1.6) * vLit * near;
           totalEmissiveRadiance += paint * vPaint * 0.05;
           #ifdef BAKED
+          // Gold beside a lamp (a tint above 1) shines with it.
+          totalEmissiveRadiance += isK(11.0) * vec3(1.0, 0.5, 0.14) * pow(max(vTint - 0.95, 0.0), 1.6) * (0.6 + 0.8 * plate.r) * vLit * 0.85;
           // Machinery bays lit from inside: hottest under the lamp, a slow waver, no two ships' quite alike.
           float lamp = isK(14.0) * pow(vTint * 0.5, 1.5) * (0.4 + 0.6 * smoothstep(0.3, 0.7, texture2D(map, vMapUv * 3.1 + vSeed).g)) * (0.55 + 0.45 * smoothstep(0.35, 0.65, plate.r));
           totalEmissiveRadiance += (uGlow * lamp * 6.5 + mix(uGlow, vec3(1.0), 0.3) * pow(lamp * 1.9, 4.0) * 0.9) * (0.93 + 0.07 * snoise(vec3(vLocal.xz * 5.0, uT * 0.35 + vSeed * 7.0))) * vLit * smoothstep(24.0, 90.0, vPx);
