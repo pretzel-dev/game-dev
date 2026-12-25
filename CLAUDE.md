@@ -377,7 +377,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   Designs and shared parts are in `tools/blender/new_powers.py`, one function per class (`FLEETS`);
   `mirror_ships.py`, `deep_ships.py` and `vigil_ships.py` build the game files (then `pack.mjs`), about
   five minutes for all three at once. `new_powers.py -- union union_2` renders pictures (`_2` is escort, tender, freighter).
-  League: white hulls with gold mirrors. Union: bone wedges in dark yard frames, copper tanks, one teal frame,
+  League: white hulls in one great open ring on struts, armour outside and gold inside (`drive_ring`). It replaced hexagonal gold
+  mirrors round the stern, which the owner saw as "dresses or a lizard"; the owner chose the ring from three mock-ups (a split hull
+  and side pods were the others). Each class carries it differently: astern, amidships with guns on it (escort), near the bow (freighter). Union: bone wedges in dark yard frames, copper tanks, one teal frame,
   the battleship is a dock with a corvette in it. Vigil: near-black armour in broken slabs over hidden aerials.
   The owner turned down a Union bow scoop ("a big mouth"). Ships are drawn by `game.factions`, not `artOf`; stations,
   names and the strike still go by `artOf`. Gold, copper and ice are part kinds 11 to 13, and `HULL_LOOK` in

@@ -1,6 +1,6 @@
 # Design studies for the ships of the three new powers (corvette, frigate, battleship each), drawn as one picture a power.
 # Each power's shape comes from how it lives:
-#   League  rides its lasers: a slender bright hull carried by hexagonal light collectors.
+#   League  rides its lasers: a slender bright hull in a great ring, gold inside, that catches their light.
 #   Union   lives by its shipyards: a dock is cut right through the hull, with a smaller warship inside.
 #   Vigil   listens in the cold: two armoured prongs with the aerials in the slot between them, drives deep in a box.
 # Fittings are the same real size on every class (see concord_ships.py). Nothing here goes into the game yet.
@@ -18,34 +18,40 @@ plates, bow_ports, tower, decks, keel, louvres, running, gun = (g[k] for k in ('
 
 
 # ---- Mirror League -----------------------------------------------------------------
-def collector(c, r, fine=True, tilt=0.0):
-    """A hexagonal light collector facing aft: six leaves of bright panels on a dark frame, open in the middle."""
-    M0 = T(c) @ R(tilt, 4, 'X')
-    n = max(2, round(r / 0.055))
-    for k in range(6):
-        a0 = TAU * k / 6 + TAU / 12
-        p, q = V((math.cos(a0), math.sin(a0), 0)), V((math.cos(a0 + TAU / 6), math.sin(a0 + TAU / 6), 0))
-        cup = lambda t: 0.16 * r * (1 - t * t)  # (dished: the rim lies further aft)
-        for i in range(n):  # rows of panels from the hub outward
-            t0, t1 = 0.24 + 0.74 * i / n, 0.24 + 0.74 * (i + 1) / n
-            m = i + 2
-            for j in range(m):
-                u = (j + 0.5) / m
-                d = p.lerp(q, u)
-                tm = (t0 + t1) / 2
-                pos = d * r * tm + V((0, 0, cup(tm)))
-                e = (q - p).normalized()
-                radial_ = (p.lerp(q, 0.5)).normalized()
-                slope = V((0, 0, cup(t1) - cup(t0))) + radial_ * (r * (t1 - t0) * 0.866)
-                y = slope.normalized()
-                X = Matrix((e, y, e.cross(y))).transposed().to_4x4()
-                X.translation = pos
-                box((r * tm / m * 0.95, slope.length * 0.93, 0.003), M0 @ X, GOLD, rnd.uniform(0.85, 1.0), 0.0, False)
-        for t0 in (0.24, 0.62, 0.99):
-            strut(M0 @ (p * r * t0 + V((0, 0, cup(t0) + 0.005))), M0 @ (q * r * t0 + V((0, 0, cup(t0) + 0.005))), 0.006 if t0 > 0.9 else 0.004)
-        strut(M0 @ (p * r * 0.2 + V((0, 0, cup(0.2) + 0.012))), M0 @ (p * r + V((0, 0, 0.006))), 0.009, HULL, 0.8)
-        box((0.012, 0.012, 0.02), M0 @ T(p * r), PAINT, 1.0, 0.001)
-        strut(M0 @ (p * r * 0.6 + V((0, 0, cup(0.6) + 0.01))), M0 @ V((0, 0, r * 0.75)), 0.004)  # stays, forward to the hull
+def drive_ring(z, r, d, t, hub, arms=4, turn=TAU / 8, guns=0, paint=4, strut_=0.02):
+    """The ring that catches the light from home: heavy armour outside, gold inside, on struts from the hull.
+    z: its middle, r: radius, d: depth fore and aft, t: thickness, hub: how far out the struts start."""
+    n = 16; ln = 2 * r * math.tan(math.pi / n); o = r + t / 2; i = r - t / 2
+    v = 1 / math.cos(math.pi / n)  # (a lathe's corners lie further out than its flats)
+    lathe([(z - d * 0.47, (r - t * 0.2) * v), (z - d * 0.47, (o - t * 0.2) * v), (z + d * 0.47, (o - t * 0.2) * v), (z + d * 0.47, (r - t * 0.2) * v)], Matrix(), n, DARK, 0.7)
+    lathe([(z + d * 0.47, (i - 0.0008) * v), (z - d * 0.47, (i - 0.0008) * v)], Matrix(), n, GOLD, 0.55, 0.0, False)
+    for k in range(n):
+        a = TAU * (k + 0.5) / n; M = T((0, 0, z)) @ R(a, 4, 'Z')
+        box((t, ln, d), M @ T((r, 0, 0)), HULL, rnd.uniform(0.86, 1.02), 0.003)
+        box((t * 0.4, ln * 0.9, d * 0.42), M @ T((r + t * 0.55, 0, d * 0.2)), HULL, rnd.uniform(0.75, 1.0), 0.002)
+        if k % paint == 0:
+            box((t * 0.3, ln * 0.92, d * 0.2), M @ T((r + t * 0.5, 0, -d * 0.3)), PAINT, 1, 0.001)
+        else:  # pipes and boxes between the plates
+            box((t * 0.3, ln * rnd.uniform(0.3, 0.7), d * 0.1), M @ T((r + t * 0.5, 0, -d * 0.24)), DARK, 0.9, 0.0, False)
+        for e in (-1, 1):
+            box((t * 0.5, ln * 0.12, d * 0.5), M @ T((r + t * 0.4, ln * 0.5, e * d * 0.16)), DARK, 0.8, 0.0, False)
+        m, q = max(2, round(d / 0.03)), max(2, round(ln / 0.045))
+        for j in range(m):  # the light catchers
+            for u in range(q):
+                box((0.003, ln * 0.9 / q * 0.94, d / m * 0.93), M @ T((i - 0.003, ln * 0.9 * ((u + 0.5) / q - 0.5), d * ((j + 0.5) / m - 0.5))), GOLD, rnd.uniform(0.85, 1), 0.0, False)
+        if k % 2 == 0:
+            box((0.004, ln * 0.6, 0.0035), M @ T((i - 0.005, 0, -d * 0.42)), GLOW, 0.8, 0.0, False)
+        if k % 2:
+            box((0.003, 0.004, 0.003), M @ T((o + 0.001, 0, d * 0.46)), WINDOW, 1, 0.0, False)
+    for k in range(arms):
+        a = TAU * k / arms + turn; c, q = math.cos(a), math.sin(a)
+        beam((c * hub, q * hub, z + d * 0.55), (c * i, q * i, z + d * 0.05), strut_, HULL, 0.8, 0.002)
+        beam((c * hub, q * hub, z - d * 0.15), (c * i, q * i, z - d * 0.05), strut_ * 0.55, DARK, 0.9, 0.001)
+        box((t * 0.7, strut_ * 2.2, d * 0.5), T((0, 0, z)) @ R(a, 4, 'Z') @ T((i - t * 0.3, 0, 0)), HULL, 0.78, 0.002)
+        pipe([(c * (hub + (i - hub) * f) + q * strut_ * 0.7, q * (hub + (i - hub) * f) - c * strut_ * 0.7, z + d * (0.55 - 0.5 * f)) for f in (0.0, 0.5, 1.0)], 0.0022)
+    for k in range(guns):
+        a = TAU * k / guns + TAU / 4
+        pdc((math.cos(a) * (o + t * 0.2), math.sin(a) * (o + t * 0.2), z), (math.cos(a), math.sin(a), 0))
 
 
 def league(L):
@@ -53,15 +59,7 @@ def league(L):
     w, h = 0.105 * k, 0.085 * k
     H = Hull([(0.05, w * 0.7, h * 0.8), (L * 0.14, w, h), (L * 0.3, w * 0.72, h * 0.85), (L * 0.46, w * 1.05, h * 1.0), (L * 0.68, w * 0.66, h * 0.7), (L * 0.9, w * 0.3, h * 0.4), (L, w * 0.1, h * 0.16)], HULL, 1.0, 0.004)
     big = L > 1.2
-    if big:  # three collectors in a triangle, carried on arms
-        for a in (math.pi / 2, math.pi * 7 / 6, math.pi * 11 / 6):
-            c = V((math.cos(a) * 0.31, math.sin(a) * 0.31, L * 0.12))
-            collector(c, 0.27)
-            for z in (0.2, 0.31):
-                beam((math.cos(a) * w * 0.3, math.sin(a) * w * 0.3, L * z), (c.x, c.y, L * 0.135), 0.018, HULL, 0.8, 0.002)
-            cowl(c.x, c.y, L * 0.1, 0.03, 0.09)
-    else:
-        collector((0, 0, L * 0.2), 0.27 if L > 0.5 else 0.15)
+    drive_ring(L * 0.17, 0.33 if big else 0.185 if L > 0.5 else 0.12, 0.2 if big else 0.11 if L > 0.5 else 0.075, 0.034 if big else 0.024 if L > 0.5 else 0.018, w * 0.3, 4 if L > 0.5 else 3, TAU / 8 if L > 0.5 else TAU / 4, 8 if big else 0, 4, 0.03 if big else 0.02 if L > 0.5 else 0.014)
     for i in range(3 if L < 0.5 else 4 if not big else 6):
         a = TAU * i / (3 if L < 0.5 else 4 if not big else 6) + 0.5
         cowl(math.cos(a) * w * 0.3, math.sin(a) * w * 0.3, 0.04, w * 0.17, w * 0.7)
@@ -550,21 +548,19 @@ def crates(x, y, z0, z1, nx, ny, sx, sy, tones, colour=None):
 
 
 def league_escort():
-    """Broad: a short hull between two collectors abreast, and guns all round it."""
+    """Guns all round it: a short hull inside a wide thin ring amidships, with turrets on the ring."""
     L = 0.6; w, h = 0.11, 0.085
     H = Hull([(0.05, w * 0.7, h * 0.8), (0.12, w, h), (0.3, w * 1.12, h), (0.42, w, h * 0.9), (L, w * 0.34, h * 0.3)], HULL, 1.0, 0.004)
     for sx in (-1, 1):
-        c = V((sx * 0.235, 0, 0.13))
-        collector(c, 0.165)
-        for z in (0.17, 0.27):
-            beam((sx * w * 0.35, 0, z), (c.x, 0, 0.15), 0.016, HULL, 0.8, 0.002)
         cowl(sx * 0.033, 0, 0.045, 0.026, 0.07)
         for z in (0.2, 0.32, 0.41):
             (turret((sx * H.hw(z) * 0.72, H.top(z) - 0.008, z), (sx * 0.9, 1, 0), 1.0) if z < 0.4 else None); pdc((sx * H.hw(z) * 0.7, H.bottom(z) + 0.006, z), (sx * 0.6, -1, 0))
-        pdc((sx * 0.16, 0.012, 0.175), (0, 1, 0)); pdc((sx * 0.16, -0.012, 0.175), (0, -1, 0))
+        for a in (0.0, TAU / 8, -TAU / 8):
+            turret((sx * math.cos(a) * 0.224, math.sin(a) * 0.224, 0.24), (sx * math.cos(a), math.sin(a), 0), 1.0)
         for n in (0, 1):
             H.flank(0.3 + n * 0.03, sx, (0.003, h * 0.6, 0.022 if n == 0 else 0.007), PAINT, 1, 0.0, True, 0, 0.011)
         rcs((sx * (H.hw(0.38) + 0.006), 0.01, 0.38), (sx, 0, 0))
+    drive_ring(0.24, 0.205, 0.07, 0.022, w * 0.4, 4, 0.0, 0, 2, 0.016)
     plates(H, 0.15, 0.4); bow_ports(H, 0.43, 0.55); louvres(H, 0.07, 0.11)
     D = decks(H, [[(0.14, w * 0.36, h * 0.2), (0.3, w * 0.4, h * 0.22), (0.42, w * 0.24, h * 0.1)]])
     tower(0.2, D.top(0.2), 0.8)
@@ -577,8 +573,8 @@ def league_escort():
 
 
 def league_tender():
-    """A string of white and gold tanks down an open spine, one collector astern, a small crewed bow."""
-    collector((0, 0, 0.17), 0.21)
+    """A string of white and gold tanks down an open spine, a small ring astern, a small crewed bow."""
+    drive_ring(0.13, 0.135, 0.09, 0.02, 0.026, 3, TAU / 4, 0, 4, 0.015)
     H = Hull([(0.05, 0.06, 0.055), (0.14, 0.085, 0.075), (0.24, 0.06, 0.055)], HULL, 1.0, 0.004); louvres(H, 0.07, 0.12)
     for sx in (-1, 1):
         cowl(sx * 0.026, 0, 0.045, 0.024, 0.07)
@@ -598,13 +594,13 @@ def league_tender():
 
 
 def league_freighter():
-    """Cargo in ranks under a long keel, towed behind a wide collector at the front third of the ship."""
+    """Cargo in ranks under a long keel, towed behind a ring at the front third of the ship."""
     H = Hull([(0.05, 0.07, 0.06), (0.13, 0.095, 0.08), (0.22, 0.06, 0.055)], HULL, 1.0, 0.004); louvres(H, 0.07, 0.12)
     for sx in (-1, 1):
         cowl(sx * 0.028, 0, 0.045, 0.026, 0.07)
     box((0.04, 0.05, 0.62), T((0, 0.02, 0.48)), DARK, 0.9, 0.003); box((0.046, 0.006, 0.6), T((0, 0.048, 0.48)), HULL, 0.9, 0.002)
     crates(0, -0.034, 0.225, 0.66, 3, 1, 0.066, 0.056, (0.7, 0.85, 1.0), PAINT); crates(-0.054, 0.024, 0.225, 0.66, 1, 1, 0.062, 0.05, (0.7, 0.9), PAINT); crates(0.054, 0.024, 0.225, 0.66, 1, 1, 0.062, 0.05, (0.7, 0.9), PAINT)
-    collector((0, 0, 0.72), 0.25)
+    drive_ring(0.74, 0.185, 0.09, 0.024, 0.028, 4, TAU / 8, 0, 4, 0.018)
     B = Hull([(0.72, 0.06, 0.06), (0.8, 0.095, 0.08), (0.92, 0.085, 0.066), (1.05, 0.034, 0.026)], HULL, 1.0, 0.004)
     plates(B, 0.8, 0.94); bow_ports(B, 0.92, 1.01); tower(0.85, B.top(0.85), 0.8); pdc((0, B.bottom(0.86), 0.86), (0, -1, 0))
     for sx in (-1, 1):
@@ -822,8 +818,8 @@ def picture(key, W=int(os.environ.get("PW", 1500)), H=int(os.environ.get("PW", 1
     kind, tint = [0.0] * len(me.polygons), [0.0] * len(me.polygons)
     me.attributes['kind'].data.foreach_get('value', kind); me.attributes['tint'].data.foreach_get('value', tint)
     dim = 0.36 if key.startswith('vigil') else 0.8
-    pal = {HULL: (0.56, 0.55, 0.525) if key.startswith('union') else (0.62 * dim, 0.63 * dim, 0.655 * dim), DARK: (0.13, 0.128, 0.126) if key.startswith('union') else (0.09, 0.095, 0.105), PAINT: PAINTS[key.split('_')[0]], WINDOW: (1, 0.72, 0.36), NAV_R: (1, 0.1, 0.05), NAV_G: (0.1, 1, 0.3), STROBE: (1, 1, 1), THROAT: (0.45, 0.65, 1.0), RAD: (0.6, 0.58, 0.55), GOLD: (0.95, 0.78, 0.5), COPPER: (0.5, 0.21, 0.08), ICE: (0.5, 0.56, 0.63), SOLAR: (0.05, 0.08, 0.2)}
-    glow = {WINDOW: 2.5, NAV_R: 6, NAV_G: 6, STROBE: 6, THROAT: 3, **({PAINT: 1.2} if key.startswith('vigil') else {})}
+    pal = {HULL: (0.56, 0.55, 0.525) if key.startswith('union') else (0.62 * dim, 0.63 * dim, 0.655 * dim), DARK: (0.13, 0.128, 0.126) if key.startswith('union') else (0.09, 0.095, 0.105), PAINT: PAINTS[key.split('_')[0]], WINDOW: (1, 0.72, 0.36), GLOW: (1, 0.42, 0.12), TANK: (0.5, 0.5, 0.52), NAV_R: (1, 0.1, 0.05), NAV_G: (0.1, 1, 0.3), STROBE: (1, 1, 1), THROAT: (0.45, 0.65, 1.0), RAD: (0.6, 0.58, 0.55), GOLD: (0.95, 0.78, 0.5), COPPER: (0.5, 0.21, 0.08), ICE: (0.5, 0.56, 0.63), SOLAR: (0.05, 0.08, 0.2)}
+    glow = {WINDOW: 2.5, GLOW: 1.6, NAV_R: 6, NAV_G: 6, STROBE: 6, THROAT: 3, **({PAINT: 1.2} if key.startswith('vigil') else {})}
     cols, em = [], []
     for p in me.polygons:
         k = int(round(kind[p.index])); c = pal.get(k, (0.5, 0.5, 0.5)); t = tint[p.index] if k in (HULL, DARK) else 1
