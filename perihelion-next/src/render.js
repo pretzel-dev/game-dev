@@ -1258,7 +1258,7 @@ export function createView(canvas, plot, opts = {}) {
       x = snap(x); y = snap(y);
       placed.push({ x, y, w, h });
       // Behind the rows, a little dark so they read over a bright world.
-      ctx.globalAlpha = 0.55; ctx.fillStyle = '#000'; ctx.fillRect(x - 4, y + 20, w + 8, h - 18); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.74; ctx.fillStyle = '#000'; ctx.fillRect(x - 4, y + 20, w + 8, h - 18); ctx.globalAlpha = 1;
       // Header: tag, name, and the hairline the leader line comes in on.
       const tw = tag(c.tag.toUpperCase(), x, y + 9, accent);
       ctx.font = "600 13px 'Saira Semi Condensed', system-ui, sans-serif";

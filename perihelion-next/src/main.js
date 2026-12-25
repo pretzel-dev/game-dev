@@ -1063,6 +1063,21 @@ function drainEvents() {
 $('rnd').innerHTML = icon('research') + '<i class="bar"></i>';
 $('sys').innerHTML = icon('system');
 $('menuBtn').innerHTML = icon('menu');
+/** What sets a target world apart. (The panel is showing your ships by then, so it cannot say.) */
+function worldFacts(b) {
+  const out = [];
+  if (b.trait) out.push(['Special', TRAITS[b.trait].name]);
+  if (S.isBeacon(game, b)) out.push(['Beacon', '+1/d']);
+  if (b.home && b.owner !== me && b.owner >= 0) out.push(['Ships needed', `${S.CAPITAL_SHIPS}`]);
+  if (b.mega) out.push([S.megaName(game, b.owner, b.mega.key), b.mega.done ? 'Done' : `${Math.floor((1 - b.mega.left / b.mega.total) * 10) * 10}%`]);
+  return out;
+}
+/** The same for a ship you have identified: how seasoned its crew is, or what it carries. */
+function shipFacts(s) {
+  const rank = s.derelict || s.st.civil ? '' : RANKS[S.rankOf(s)];
+  if (rank) return [['Rank', rank]];
+  return s.st.civil && s.cargo != null && (s.owner === me || s.owner < 0) ? [['Cargo', `${Math.round(s.cargo)}`]] : [];
+}
 /**
  * The map's readouts: a callout on a leader line beside the selected world, the selected ships and the target, and
  * the time on the chosen course. main.js says what they read; render.js places and draws them every frame.
@@ -1100,14 +1115,14 @@ function hudCallouts() {
     }
     out.push({ ship: ld.id, tag: ships.length > 1 ? 'Fleet' : 'Ship', name: ships.length > 1 ? `${ships.length} ships` : ld.name, rows });
     const T = ui.target != null ? game.bodies[ui.target] : null, TS = ui.targetShip != null ? S.shipById(game, ui.targetShip) : null;
-    const tp = T ? S.posAt(game, T, game.time) : TS;
+    const tp = T ? S.posAt(game, T, game.time) : TS && !ui.dev ? S.plotted(TS, me, game.time) : TS; // (a far contact: where it is plotted, as drawn)
     if (tp) {
       const trows = [['Range', distTxt(Math.hypot(tp.x - ld.x, tp.y - ld.y, tp.z - ld.z))]];
       if (chosen && T) trows.push(['Arrive', dayTxt(game.time + chosen.time)]);
-      if (T) { const bm = S.batteryMax(T); trows.push(['Battery', bm ? `${Math.round(hpOf(T))}/${bm}` : 'None']); }
-      if (TS) trows.push(['Closing', speedTxt(Math.max(0, -((TS.x - ld.x) * (TS.vx - ld.vx) + (TS.y - ld.y) * (TS.vy - ld.vy) + (TS.z - ld.z) * (TS.vz - ld.vz)) / Math.max(1e-6, Math.hypot(TS.x - ld.x, TS.y - ld.y, TS.z - ld.z))))]);
+      if (T) { const bm = S.batteryMax(T); trows.push(['Battery', bm ? `${Math.round(hpOf(T))}/${bm}` : 'None']); trows.push(...worldFacts(T)); }
+      if (TS) trows.push(['Closing', speedTxt(Math.max(0, -((tp.x - ld.x) * (tp.vx - ld.vx) + (tp.y - ld.y) * (tp.vy - ld.vy) + (tp.z - ld.z) * (tp.vz - ld.vz)) / Math.max(1e-6, Math.hypot(tp.x - ld.x, tp.y - ld.y, tp.z - ld.z))))]);
       const known = T || TS.seen[me] === 2 || ui.dev;
-      if (TS) trows.unshift(['Class', TS.derelict ? 'Derelict' : TS.owner < 0 ? 'Convoy' : known ? CLASSES[TS.cls].name : 'Unknown']);
+      if (TS) trows.unshift(['Class', TS.derelict ? `Derelict ${(CLASSES[TS.cls]?.name || '').toLowerCase()}` : S.looksLike(TS, me) === NEUTRAL ? 'Convoy' : known ? CLASSES[TS.cls].name : 'Unknown'], ...(known ? shipFacts(TS) : []));
       out.push({ ...(T ? { body: T.id } : { ship: TS.id }), tag: 'Target', name: T ? T.name : known ? TS.name : 'Contact', rows: trows, accent: true });
     }
   } else if (ui.selBody != null) {
@@ -1117,10 +1132,12 @@ function hudCallouts() {
     const mineHere = game.ships.filter((s) => s.at === b.id && mine(s) && !s.st.civil).length;
     const theirs = game.ships.filter((s) => s.at === b.id && s.owner !== me && s.owner >= 0 && !s.st.civil && (ui.dev || s.seen[me])).length;
     if (mineHere || theirs) rows.push(['Ships', theirs ? `${mineHere} v ${theirs}` : `${mineHere}`]);
+    if (b.trait) rows.unshift(['Special', TRAITS[b.trait].name]);
     out.push({ body: b.id, tag: b.home ? 'Capital' : 'World', name: b.name, rows });
   } else if (ui.targetShip != null) {
     const T = S.shipById(game, ui.targetShip);
-    if (T) out.push({ ship: T.id, tag: 'Contact', name: T.seen[me] === 2 || ui.dev ? T.name : 'Contact', rows: [['Speed', speedTxt(Math.hypot(T.vx, T.vy, T.vz))], ['Thrust', geeTxt(thrustOf(T))]], accent: T.owner !== me });
+    const known = T && (T.seen[me] === 2 || ui.dev), rank = known && !T.derelict ? RANKS[S.rankOf(T)] : '';
+    if (T) out.push({ ship: T.id, tag: 'Contact', name: known ? T.name : 'Contact', rows: [...(rank ? [['Rank', rank]] : []), ['Speed', speedTxt(Math.hypot(T.vx, T.vy, T.vz))], ['Thrust', geeTxt(thrustOf(T))]], accent: T.owner !== me });
   }
   ui.callouts = out;
 }

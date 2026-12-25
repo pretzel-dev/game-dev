@@ -112,7 +112,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   `drawCallouts` in `render.js` places them clear of each other and the panel),
   and the chosen course in orange with its time. The readouts carry the live
   and travel facts (speed, thrust, delta-v, where to, arrival, range), so the
-  panel does not repeat them; a readout whose mark is off screen sticks to the
+  panel does not repeat them; a target's readout also says what sets it apart (`worldFacts`, `shipFacts`:
+  special type, beacon, ships needed, rank, cargo); a readout whose mark is off screen sticks to the
   edge. The name plate (`plate`,
   `gauge`) carries the two key gauges; your world's panel has tabs (Buildings,
   Shipyard, In orbit: `ui.wtab`; the tutorial points at a tab first). Ship
