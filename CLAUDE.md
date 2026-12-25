@@ -394,6 +394,10 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   - *Shadows on themselves.* `gfx/shadow.js` fits its map to the ship or station followed (`HULL_LAYER`), else to the ground.
   - *Surface.* `src/assets/plating.webp` (made by `tools/textures/plating.py`): height, tone, wear. The bake's blue is
     the edges that stand out, worn to metal. Fill and rim light are low on purpose: a bright rim is what looked like a toy.
+  - Part kind 15 (`TANK`) is smooth welded skin: tanks and balls use it by themselves. Guns are `turret()` and masts
+    `mast()` in the kit (sloped house, round barrels, lattice); boxes with sticks on read as toys. Bays per ship are
+    `bays` in `K.dress` (about 0.15 to 0.2: at 0.25 the whole flank lit up and it was too much).
+- Readouts also keep off each other's marks (`marks` in `drawCallouts`).
 - Map readouts keep their side (`seats` in `drawCallouts`): the side was worked out afresh each frame, so a followed
   world, which sits on the middle line, threw its readout from side to side.
 - Landmarks at the new powers' capitals (`gfx/capitals.js`, the owner asked for a
