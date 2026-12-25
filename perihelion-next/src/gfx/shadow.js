@@ -13,12 +13,15 @@ import * as THREE from 'three';
  * material that includes SHADOW_GLSL sees the same map.
  */
 export const SHADOW_LAYER = 3;
+/** Ships, stations and landmarks: they shade themselves and each other when the view is on one. */
+export const HULL_LAYER = 4;
 export const shadowU = {
   tShadow: { value: null },
   uShadowMat: { value: new THREE.Matrix4() },
   uShadowOn: { value: 0 },
   uShadowRange: { value: 1 },
   uShadowTexel: { value: 1 / 1024 },
+  uShadowBias: { value: 0.004 },
 };
 /** Depth in 0..1 packed into 24 bits of RGB (its own, so it doesn't depend on Three's chunk order). */
 const PACK = /* glsl */ `
@@ -26,7 +29,7 @@ vec4 shPack(float v) { vec3 e = fract(v * vec3(1.0, 255.0, 65025.0)); e -= e.yzz
 float shUnpack(vec4 c) { return dot(c.rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)); }`;
 /** Adds sunShadow(worldPos, bias): 1 in light, 0 in a building's shadow. */
 export const SHADOW_GLSL = /* glsl */ `${PACK}
-uniform sampler2D tShadow; uniform mat4 uShadowMat; uniform float uShadowOn, uShadowRange, uShadowTexel;
+uniform sampler2D tShadow; uniform mat4 uShadowMat; uniform float uShadowOn, uShadowRange, uShadowTexel, uShadowBias;
 float sunShadow(vec3 wp, float bias) {
   if (uShadowOn < 0.5) return 1.0;
   vec4 sc = uShadowMat * vec4(wp, 1.0);
@@ -77,7 +80,7 @@ export function createShadows(renderer, scene) {
      * Frame the map on the ground under the camera of the followed world
      * (centre `p`, radius `R`), lit from `sun`; or switch shadows off (null).
      */
-    update(p, R, sun, camera, res) {
+    update(p, R, sun, camera, res, hull = 0) {
       if (!p) { shadowU.uShadowOn.value = 0; return; }
       if (size !== res) {
         rt?.dispose();
@@ -86,13 +89,17 @@ export function createShadows(renderer, scene) {
         shadowU.tShadow.value = rt.texture;
         shadowU.uShadowTexel.value = 1 / res;
       }
+      // `hull`: how far a ship or station reaches from its middle `p`; the map is framed on that instead of on the ground.
       const above = camera.position.distanceTo(p) - R;
-      c.copy(camera.position).sub(p).normalize().multiplyScalar(R).add(p);
-      const hw = THREE.MathUtils.clamp(above * 1.4, 0.06, R * 1.2);
+      c.copy(p);
+      if (!hull) c.add(toSun.copy(camera.position).sub(p).normalize().multiplyScalar(R));
+      const hw = hull || THREE.MathUtils.clamp(above * 1.4, 0.06, R * 1.2);
+      cam.layers.set(hull ? HULL_LAYER : SHADOW_LAYER);
+      shadowU.uShadowBias.value = hull ? (hw * 2 / res) * 1.6 : 0.004;
       toSun.copy(sun).sub(c).normalize();
       up.set(0, 1, 0);
       if (Math.abs(toSun.y) > 0.95) up.set(1, 0, 0);
-      const back = R + 1;
+      const back = hull ? hw * 3 : R + 1;
       cam.position.copy(c).addScaledVector(toSun, back);
       cam.up.copy(up);
       cam.lookAt(c);

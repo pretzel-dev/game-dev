@@ -212,4 +212,5 @@ def build():
 PORTS = [(math.radians(45), 0.215, 0.58), (math.radians(135), -0.13, 0.7), (math.radians(232), 0.19, 0.5), (math.radians(318), -0.24, 0.62)]
 
 
+K.dress = dict(size=0.03, bays=0.16, tone=(0.72, 1.1), paint=0.05)
 run('holds_station', 'holds-station', build, views=((0.9, 0.35, 3.3, (0, 0, -0.15)), (3.6, 0.5, 3.3, (0, 0, -0.15)), (1.9, 0.2, 1.3, (0, 0, 0.15))))

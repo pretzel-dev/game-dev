@@ -664,7 +664,7 @@ export function createView(canvas, plot, opts = {}) {
         v.body.rotation.z += realDt * (v.body.userData.spin ?? 0.5);
         const rotor = v.body.userData.rotor;
         if (rotor) rotor.rotation.z += realDt * rotor.userData.spin;
-        v.body.userData.set(colorOf(b.owner), sunlit(p), b.owner !== NEUTRAL);
+        v.body.userData.set(colorOf(b.owner), sunlit(p), b.owner !== NEUTRAL ? 1 : 0.5);
       } else if (b.kind === 'asteroid') { v.body.rotation.x += realDt * 0.3; v.body.rotation.y += realDt * 0.2; }
       else {
         v.body.rotation.y += realDt * 0.05;
@@ -1174,8 +1174,12 @@ export function createView(canvas, plot, opts = {}) {
     // Sun shadows, close to a world with something built on it.
     {
       const v = works.near(), R = v ? v.b.size : 0;
-      const close = v && camera.position.distanceTo(v.g.position) - R < R * 2.5 + 0.4;
-      shadows.update(close ? v.g.position : null, R, sun.group.position, camera, quality === 'high' ? 2048 : 1024);
+      const close = v && camera.position.distanceTo(v.g.position) - R < R * 2.5 + 0.4, res = quality === 'high' ? 2048 : 1024;
+      // On a ship or a station, its own shadows: they are what shows its shape.
+      const st = orbit.follow != null && !watch ? views[orbit.follow] : null, hull = watch || orbit.ship != null ? shipPos.get(watch ? watch.id : orbit.ship) : null;
+      if (hull && orbit.dist < 6) shadows.update(vA.set(hull.rx, hull.ry, hull.rz), 0, sun.group.position, camera, res, 0.62 * Math.max(0.1, dmg.get(watch ? watch.id : orbit.ship)?.len || SHIP_SCALE));
+      else if (st && st.b.kind === 'station' && orbit.dist < st.b.size * 16) shadows.update(st.g.position, 0, sun.group.position, camera, res, st.b.size * 3.2);
+      else shadows.update(close ? v.g.position : null, R, sun.group.position, camera, res);
     }
     adapt(t);
     post.render(scene, camera, t);
@@ -1187,9 +1191,12 @@ export function createView(canvas, plot, opts = {}) {
    * value rows. Each sits to the open side of what it reads, kept between the top bar and the panel and off the others.
    */
   const placed = [];
+  // Where each readout was last frame: it keeps its side and its place in the stack until that no longer fits, so a mark on
+  // the middle line (a followed world always is) cannot throw it from side to side.
+  const seats = new Map();
   let courseBox = null; // the course's time tag, which readouts keep clear of
   function drawCallouts(ui) {
-    const list = ui.callouts || [];
+    const list = ui.callouts || [], now0 = performance.now() / 1000;
     placed.length = 0;
     if (courseBox) placed.push(courseBox);
     const top = 92, bottom = Math.min(H, ui.panelTop || H) - 10;
@@ -1198,6 +1205,8 @@ export function createView(canvas, plot, opts = {}) {
       if (c.body != null) { const v = views[c.body]; return v && v.on && v.show >= 0.5 ? { x: v.sx, y: v.sy, r: Math.max(v.sr * 1.25 + 4, 9) + 12 } : null; }
       const q = shipScreen.get(c.ship); return q ? { x: q.x, y: q.y, r: Math.max(12, q.r * 0.7) } : null;
     });
+    // The marks themselves, with the name under each: no readout goes over one (a world that fills the view aside).
+    const marks = anchors.filter((a) => a && a.r < 60).map((a) => ({ x: a.x - Math.max(a.r, 34), y: a.y - a.r - 4, w: Math.max(a.r, 34) * 2, h: a.r * 2 + 24 }));
     for (const [ci, c] of list.entries()) {
       const an = anchors[ci];
       if (!an) continue;
@@ -1216,20 +1225,36 @@ export function createView(canvas, plot, opts = {}) {
         ctx.font = "400 11px 'IBM Plex Mono', monospace"; rowsW = Math.max(rowsW, lw + ctx.measureText(val).width + 18);
       }
       const w = Math.max(tagW + 6 + nameW + 4, rowsW, 120), h = 22 + c.rows.length * 16 + 4;
-      // Prefer the side with more room, a little above.
       // The side away from the other readouts' marks, else the side with more room.
       const others = anchors.filter((a, k) => a && k !== ci && Math.abs(a.x - ax) > 4);
-      const right = others.length ? ax >= others.reduce((n, a) => n + a.x, 0) / others.length : ax < W / 2;
+      const mid = others.length ? others.reduce((n, a) => n + a.x, 0) / others.length : ax, lean = others.length ? ax - mid : W / 2 - ax;
+      const key = c.comet ? 'comet' : c.body != null ? `b${c.body}` : `s${c.ship}`;
+      let seat = seats.get(key);
+      if (!seat || now0 - seat.t > 0.6) seats.set(key, seat = { right: lean >= 0, dy: 0, t: 0 });
+      // It changes sides only when the other side is clearly the better one, or this one has run out of room.
+      const fits = seat.right ? ax + ar + 40 + w <= W - 8 : ax - ar - 40 - w >= 8, other = seat.right ? ax - ar - 40 - w >= 8 : ax + ar + 40 + w <= W - 8;
+      if ((seat.right ? lean < -W * 0.12 : lean > W * 0.12) && other || !fits && other) seat.right = !seat.right;
+      const right = seat.right, fresh = !seat.t;
+      seat.t = now0;
       let x = right ? ax + ar + 40 : ax - ar - 40 - w;
-      let y = ay - ar - h - 14;
+      const y0 = Math.max(top, Math.min(bottom - h, ay - ar - h - 14));
+      let y = Math.max(top, Math.min(bottom - h, y0 + seat.dy)); // (where it settled last time)
       x = Math.max(8, Math.min(W - 8 - w, x));
-      y = Math.max(top, Math.min(bottom - h, y));
-      for (let pass = 0; pass < 4; pass++) {
-        const hit = placed.find((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && y < p.y + p.h + 6 && y + h + 6 > p.y);
+      const taken = [...placed, ...marks];
+      const clash = (Y) => taken.some((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && Y < p.y + p.h + 6 && Y + h + 6 > p.y);
+      const gap = (Y) => taken.some((p) => x < p.x + p.w + 16 && x + w + 16 > p.x && Y < p.y + p.h + 16 && Y + h + 16 > p.y);
+      if (seat.dy && !gap(y0)) y = y0; // (there is room, and to spare, where it would rather be)
+      if (clash(y)) for (let pass = 0; pass < 4; pass++) {
+        const hit = taken.find((p) => x < p.x + p.w + 6 && x + w + 6 > p.x && y < p.y + p.h + 6 && y + h + 6 > p.y);
         if (!hit) break;
         y = hit.y + hit.h + 8 > bottom - h ? hit.y - h - 8 : hit.y + hit.h + 8;
       }
       if (y < top - 1) continue;
+      seat.dy = y - y0;
+      // It slides to a new place rather than jumping there.
+      const ox = x - ax, oy = y - ay, e = fresh ? 1 : 1 - Math.exp(-Math.min(0.1, now0 - (seat.at || now0)) * 14);
+      seat.ox = fresh ? ox : seat.ox + (ox - seat.ox) * e; seat.oy = fresh ? oy : seat.oy + (oy - seat.oy) * e; seat.at = now0;
+      x = Math.max(8, Math.min(W - 8 - w, ax + seat.ox)); y = Math.max(top, Math.min(bottom - h, ay + seat.oy));
       x = snap(x); y = snap(y);
       placed.push({ x, y, w, h });
       // Behind the rows, a little dark so they read over a bright world.
@@ -1242,7 +1267,7 @@ export function createView(canvas, plot, opts = {}) {
       ctx.strokeStyle = accent; ctx.lineWidth = lw(1); ctx.globalAlpha = 0.9;
       ctx.beginPath(); ctx.moveTo(x, hy); ctx.lineTo(x + w, hy); ctx.stroke();
       // Leader: from the edge of the mark to the near end of the hairline.
-      const ex = right ? x : x + w, ey = hy;
+      const ex = x + w / 2 > ax ? x : x + w, ey = hy;
       const dx = ex - ax, dy = ey - ay, d = Math.hypot(dx, dy) || 1;
       if (!off && d > ar + 4) {
         ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(ax + (dx / d) * ar, ay + (dy / d) * ar); ctx.lineTo(ex, ey); ctx.stroke();
@@ -1415,7 +1440,7 @@ export function createView(canvas, plot, opts = {}) {
     const r = dmg.get(s.id), w = nearWorld(p), h = heads.get(s.id) || UP, look = vLook;
     const len = r ? r.len : SHIP_SCALE * (CLASS_SCALE[s.cls] || 1);
     const free = Math.min(H, ui0.panelTop || H) / H; // (how much of the height the panel leaves)
-    watch.dist = Math.max(len * 1.35, (len * 1.1) / (2 * Math.tan(THREE.MathUtils.degToRad(NARROW / 2)) * Math.min(W / H, 1.05) * (W < H ? 0.92 : 0.62) * Math.min(1, free + 0.25)));
+    watch.dist = Math.max(len * 1.35, (len * 1.1) / (2 * Math.tan(THREE.MathUtils.degToRad(NARROW / 2)) * Math.min(W / H, 1.5) * (W < H ? 0.95 : 0.7) * Math.min(1, free + 0.25)));
     // The distance follows the hull (its model may still be loading) and the panel until you zoom.
     if (!watch.zoomed && !watch.free) { if (watch.cut) orbit.dist = watch.dist; else orbit.goalDist = watch.dist; }
     if (watch.free) return;

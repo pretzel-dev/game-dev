@@ -338,9 +338,12 @@ def build():
     K.part_div = 63
     for i, f in enumerate(fns):
         begin(i, (i * SPACING, 0, 0), 0.0, 40 + i % 2)
+        if i > 1:
+            K.far.add(i)
         f()
     return {'hulls': 4, 'spacing': SPACING, 'part_div': 63}
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.2, bays=0.18, copper=True)
     run('union_station', 'union-station', build, views=[(0.7, 0.35, 8.5, (0, 0, 0)), (0.5, -0.3, 4.5, (0, -0.3, 1.2)), (0.4, 0.4, 7, (6, 0, 0)), (0.7, 0.35, 9, (12, 0, 0))])

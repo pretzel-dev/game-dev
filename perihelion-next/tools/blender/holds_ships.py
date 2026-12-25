@@ -53,7 +53,7 @@ def spine(z0, z1, w, bays):
 
 def hoop(z, R, t=0.008, w=0.012, spokes=4, a0=0.785, hub=0.02, kind=DARK, tint=0.8):
     """One hoop of a cage, on spokes from the spine."""
-    lathe([(z - w / 2, R - t), (z - w / 2, R), (z + w / 2, R), (z + w / 2, R - t), (z - w / 2, R - t)], Matrix(), 28, kind, tint, 0.0, True)
+    lathe([(z - w / 2, R - t), (z - w / 2, R), (z + w / 2, R), (z + w / 2, R - t), (z - w / 2, R - t)], Matrix(), 56, kind, tint, 0.0, True)
     for i in range(spokes):
         a = a0 + TAU * i / spokes
         strut(pol(a, hub, z), pol(a, R - t, z), 0.0045)
@@ -283,4 +283,5 @@ def freighter():
 HULLS = [corvette, frigate, escort, battleship, tender, freighter]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.04, bays=0.18, tone=(0.72, 1.1), paint=0.05)
     run('holds_ships', 'holds-ships', lambda: fleet(HULLS, LOD, 160), views=[(0.5, 0.35, LEN[i] * 2.6, (i * 1.6, 0, LEN[i] * 0.45)) for i in range(6)])

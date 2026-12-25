@@ -36,6 +36,26 @@ def wheel_body():
         capsule(d * 0.055 + V((0, 0, 0.35)), d, 0.014, 0.1, HULL, 0.9, 10)
         lathe(drum(-0.006, 0.006, 0.022), at(d * 0.158 + V((0, 0, 0.35)), d), 12, DARK, 0.8, 0.0, False)
         light(d * 0.17 + V((0, 0, 0.36)), NAV_G if i % 2 else NAV_R, 0.006)
+    # Armoured blocks stacked along the spine, stepping in and out, with tall fins fore and aft: a tower more than a pipe.
+    for st in ([(0.075, 0.13, 0.1), (0.11, 0.17, 0.13), (0.17, 0.17, 0.13), (0.2, 0.12, 0.1)], [(-0.075, 0.13, 0.1), (-0.1, 0.18, 0.14), (-0.17, 0.18, 0.14), (-0.2, 0.13, 0.11)], [(-0.215, 0.12, 0.09), (-0.24, 0.15, 0.12), (-0.28, 0.14, 0.11), (-0.3, 0.1, 0.08)]):
+        Hull(sorted(st), HULL, rnd.uniform(0.84, 0.98), 0.004)
+    for sx in (-1, 1):
+        wedge((0.012, 0.17, 0.2), T((0, sx * 0.135, -0.19)), 1.0, 0.45, HULL, 0.9, 0.003)
+        wedge((0.01, 0.1, 0.12), T((0, sx * 0.105, 0.145)), 1.0, 0.5, HULL, 0.86, 0.003)
+        box((0.014, 0.012, 0.13), T((0, sx * 0.214, -0.2)), PAINT, 1.0, 0.002)
+        for z in (0.14, -0.135):
+            box((0.004, 0.012, 0.05), T((sx * (0.086 if z > 0 else 0.091), 0.02, z)), DARK, 0.7, 0.001)
+            for i in range(5):
+                box((0.003, 0.005, 0.004), T((sx * (0.089 if z > 0 else 0.094), 0.02, z - 0.018 + i * 0.009)), WINDOW, 1, 0, False)
+    # A small fixed ring of stores and berths near the bow, on eight struts.
+    ring(0.145, 0.245, 0.03, 0.02, 40, HULL, 0.88)
+    for i in range(8):
+        a = TAU * i / 8
+        strut(pol(a, 0.04, 0.235), pol(a, 0.13, 0.245), 0.004)
+        if i % 2:
+            box((0.03, 0.045, 0.02), radial(a, 0.163, 0.245), HULL, rnd.uniform(0.7, 0.95), 0.003)
+        else:
+            sphere(pol(a, 0.172, 0.245), 0.017, HULL, 0.95, 14, 8)
     panel_pair((0, 0, -0.2), (math.cos(0.3), math.sin(0.3), 0), 0.34, 3, 0.052)
     panel_pair((0, 0, 0.2), (math.cos(1.9), math.sin(1.9), 0), 0.24, 2, 0.05)
     for i in range(4):  # tanks round the stern
@@ -62,6 +82,18 @@ def wheel_rim():
     R = WHEEL_R
     ring(R, 0, 0.06, 0.03, 60, HULL, 0.92)
     lathe([(-0.012, R), (-0.012, R + 0.003), (0.012, R + 0.003), (0.012, R)], Matrix(), 60, PAINT, 1.0, 0.0, True)
+    # Decks of different ages built round the rim, so its edge is a skyline and not a tyre.
+    for i in range(24):
+        a = TAU * (i + 0.5) / 24
+        if i % 6 == 5:
+            continue
+        w, h, d = rnd.uniform(0.045, 0.072), rnd.uniform(0.05, 0.085), rnd.uniform(0.014, 0.034)
+        box((h, w, d), radial(a, R + d / 2 - 0.002, 0), HULL, rnd.uniform(0.74, 1.0), 0.004)
+        if rnd.random() < 0.5:
+            box((h * 0.5, w * 0.5, 0.014), radial(a, R + d + 0.004, rnd.uniform(-0.01, 0.01)), DARK if rnd.random() < 0.5 else HULL, 0.8, 0.002)
+        for k in range(4):
+            if rnd.random() < 0.6:
+                box((0.004, 0.005, 0.003), radial(a + (k - 1.5) * 0.035, R + d - 0.001, rnd.choice((-0.014, 0.012))), WINDOW, 1, 0, False)
     for z in (-0.03, 0.03):
         lathe([(z - 0.003, R - 0.034), (z - 0.003, R + 0.004), (z + 0.003, R + 0.004), (z + 0.003, R - 0.034), (z - 0.003, R - 0.034)], Matrix(), 60, DARK, 0.8, 0.0, False)
     for i in range(6):
@@ -156,4 +188,5 @@ def yard():
 PARTS = [wheel_body, wheel_rim, hub, yard]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.028, bays=0.16)
     run('stations', 'stations', lambda: parts(PARTS, 2.0, 40), views=[(0.6, 0.4, 2.4, (i * 2.0, 0, 0)) for i in range(4)])

@@ -39,6 +39,8 @@ def plates(H, z0, z1, pitch=0.055, hf=0.3, dyf=0.27):
             z = z0 + pl * (i + 0.5)
             h = H.at(z)[1]
             H.flank(z, sx, (0.004, h * 0.15, pl * 1.02), DARK, 0.6, 0.0, True, 0, 0.0005)
+            if (i * 5 + n) % 7 < 3:  # machinery lit behind the belt, here and there
+                H.flank(z, sx, (0.0044, h * 0.12, pl * 0.7), GLOW, 0.3 + 0.25 * ((i * 3) % 4) / 3, 0.0, False, 0, 0.001)
             for sy in (-1, 1):
                 H.flank(z, sx, (0.008, h * hf, pl * 0.9), HULL, rnd.uniform(0.8, 0.98), 0.002, True, sy * h * dyf, 0.002)
         for i in range(int((z1 - z0 - 0.02) / 0.011)):
@@ -73,9 +75,9 @@ def tower(z, y, s=1.0):
     box((tw * 1.15, 0.005, tw * 1.1), T((0, y + 0.032 * s, z)), DARK, 0.8, 0.0015)
     for i in range(5):
         box((0.004, 0.003, 0.002), T(((i - 2) * 0.007 * s, y + 0.017 * s, z + tw * 0.71)), WINDOW, 1, 0, False)
-    cyl((0, y + 0.03 * s, z - 0.01), (0, y + 0.03 * s + 0.13, z - 0.01), 0.002, 4, DARK, 0.9, 0.0, False)
-    cyl((0.012, y + 0.03 * s, z + 0.01), (0.012, y + 0.03 * s + 0.06, z + 0.01), 0.0015, 4, DARK, 0.9, 0.0, False)
-    light((0, y + 0.03 * s + 0.132, z - 0.01), STROBE, 0.005)
+    mast((0, y + 0.03 * s, z - 0.01), 0.075 * s)
+    cyl((0.012, y + 0.03 * s, z + 0.01), (0.012, y + 0.03 * s + 0.04, z + 0.01), 0.0015, 4, DARK, 0.9, 0.0, False)
+    light((0, y + 0.03 * s + 0.075 * s, z - 0.01), STROBE, 0.004)
 
 
 def decks(H, tiers, tint=1.0):
@@ -371,4 +373,5 @@ def build():
 
 
 # Previews: each hull from above its port quarter, then from below its bow.
+K.dress = dict(size=0.045, bays=0.17)
 run('concord_ships', 'concord-ships', build, views=[(2.2, 0.45, LEN[i] * 2.3, (i * SPACING, 0, LEN[i] * 0.48)) for i in range(6)] + [(0.9, -0.35, LEN[i] * 2.3, (i * SPACING, 0, LEN[i] * 0.48)) for i in (1, 3)])

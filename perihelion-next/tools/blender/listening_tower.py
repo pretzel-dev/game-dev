@@ -120,9 +120,12 @@ def build():
     K.part_div = 63
     for i in range(2):
         begin(i, (i * SPACING, 0, 0), 0.0, 80)
+        if i > 0:
+            K.far.add(i)
         tower(i == 1)
     return {'hulls': 2, 'spacing': SPACING, 'part_div': 63}
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.16, bays=0.14, paint=0.0)
     run('listening_tower', 'listening-tower', build, views=[(1.2, 0.2, 10, (0, 0, 2.5)), (2.0, 0.1, 5, (0, 0, 1)), (1.2, 0.2, 10, (7, 0, 2.5))])

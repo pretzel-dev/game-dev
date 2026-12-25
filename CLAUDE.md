@@ -382,6 +382,24 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   The owner turned down a Union bow scoop ("a big mouth"). Ships are drawn by `game.factions`, not `artOf`; stations,
   names and the strike still go by `artOf`. Gold, copper and ice are part kinds 11 to 13, and `HULL_LOOK` in
   `gfx/ships.js` sets each fleet's hull tone. Have new designs reviewed by a fresh pair of eyes before showing the owner.
+- **What makes the models look real** (December 2026; the owner found them "a bit cartoonish" and sent pictures of
+  weathered wedge warships with lit machinery inside). Every fleet, old and new, and the stations have all of it:
+  - *Armour.* `tools/blender/dress.py` lays plates, vents and open machinery bays over bare hull after the bake, set per
+    file by `K.dress` (`size` in that file's units; None for none). It is flagged (colour alpha 0.5) so the game leaves it
+    off ships that are small on screen (`BARE_PX`, `bare()` in `gfx/models.js`). To change only the armour, run a script
+    with `-- build export` and then `pack.mjs`: seconds, and the baked map still fits. A change to the hull needs the bake.
+  - *Light inside.* Part kind 14 (`GLOW`) glows by its `tint`, brightest under a lamp; colour per fleet is `GLOW` in
+    `gfx/ships.js`. The owner likes this "subtle internal glow": keep it falling off, never a flat light box. Burning
+    drives light the stern (`iLit` above 2).
+  - *Shadows on themselves.* `gfx/shadow.js` fits its map to the ship or station followed (`HULL_LAYER`), else to the ground.
+  - *Surface.* `src/assets/plating.webp` (made by `tools/textures/plating.py`): height, tone, wear. The bake's blue is
+    the edges that stand out, worn to metal. Fill and rim light are low on purpose: a bright rim is what looked like a toy.
+  - Part kind 15 (`TANK`) is smooth welded skin: tanks and balls use it by themselves. Guns are `turret()` and masts
+    `mast()` in the kit (sloped house, round barrels, lattice); boxes with sticks on read as toys. Bays per ship are
+    `bays` in `K.dress` (about 0.15 to 0.2: at 0.25 the whole flank lit up and it was too much).
+- Readouts also keep off each other's marks (`marks` in `drawCallouts`).
+- Map readouts keep their side (`seats` in `drawCallouts`): the side was worked out afresh each frame, so a followed
+  world, which sits on the middle line, threw its readout from side to side.
 - Landmarks at the new powers' capitals (`gfx/capitals.js`, the owner asked for a
   grander home station): the Union's dockyard, the League's mirror field, the Vigil's
   listening tower. Scripts `union_station.py`, `mirror_field.py`, `listening_tower.py`
@@ -472,7 +490,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (snapshots replace `b.structures`). Work in progress is solid as far as it
   has got (draw range) and a hologram for the rest. Works in orbit stand still
   at angles chosen to miss rings, megaprojects and parked ships. Sun shadows
-  (`gfx/shadow.js`) run only close to a world with works on it.
+  (`gfx/shadow.js`) on the ground run only close to a world with works on it.
 - Win option `winBy: 'ark'`: the Ark is built at any capital (not only gas
   giants: that would favour the Holds), held for a count everyone sees.
 

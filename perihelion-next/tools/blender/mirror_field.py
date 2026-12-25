@@ -167,9 +167,12 @@ def build():
     K.part_div = 63
     for i, f in enumerate((lambda: frame(), lambda: facets(), lambda: frame(True), lambda: facets(True))):
         begin(i, (i * SPACING, 0, 0), 0.0, 60 + i % 2)
+        if i > 1:
+            K.far.add(i)
         f()
     return {'hulls': 4, 'spacing': SPACING, 'part_div': 63}
 
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.08, bays=0.12, paint=0.0)
     run('mirror_field', 'mirror-field', build, views=[(0.9, 0.3, 9, (0, 0, 0.8)), (-0.9, 0.3, 7, (0, 0, 0)), (0.9, 0.3, 8, (6, 0, 0))])

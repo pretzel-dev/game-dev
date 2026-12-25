@@ -111,9 +111,8 @@ def bridge(z, y, s=1.0):
     """The conn: a plain box with a slit of window and a mast."""
     box((0.05 * s, 0.03 * s, 0.07 * s), T((0, y + 0.015 * s, z)), HULL, 0.8, 0.003)
     box((0.04 * s, 0.004, 0.002), T((0, y + 0.02 * s, z + 0.0355 * s)), WINDOW, 1, 0, False)
-    cyl((0, y + 0.03 * s, z - 0.01), (0, y + 0.03 * s + 0.12, z - 0.01), 0.002, 4, DARK, 0.9, 0.0, False)
-    box((0.03 * s, 0.014, 0.004), T((0, y + 0.03 * s + 0.07, z - 0.01)), DARK, 0.9, 0.0, False)
-    light((0, y + 0.03 * s + 0.122, z - 0.01), STROBE, 0.005)
+    mast((0, y + 0.03 * s, z - 0.01), 0.075 * s)
+    light((0, y + 0.03 * s + 0.076 * s, z - 0.01), STROBE, 0.004)
 
 
 def running(x, y, z):
@@ -277,4 +276,5 @@ def freighter():
 HULLS = [corvette, frigate, escort, battleship, tender, freighter]
 
 if __name__ == '__main__':
+    K.dress = dict(size=0.055, bays=0.2, thick=0.0038)
     run('boreal_ships', 'boreal-ships', lambda: fleet(HULLS, LOD, 130), views=[(0.5, 0.35, LEN[i] * 2.6, (i * 1.6, 0, LEN[i] * 0.45)) for i in range(6)])
