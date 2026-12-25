@@ -1680,6 +1680,12 @@ const doTap = (x, y) => {
   tap(x, y, dbl);
   refreshUI();
 };
+/** Two fingers moving the map, not zooming: both have gone well over the same way, and stayed about as far apart. */
+function draggedAway(g, a, b) {
+  const [p, q] = g.from, ax = a.x - p.x, ay = a.y - p.y, bx = b.x - q.x, by = b.y - q.y;
+  const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), least = Math.min(la, lb);
+  return least > 80 && ax * bx + ay * by > 0.8 * la * lb && g.spread < least * 0.5;
+}
 canvas.addEventListener('pointerdown', (e) => {
   if (!game) return;
   e.preventDefault();
@@ -1702,7 +1708,8 @@ canvas.addEventListener('pointerdown', (e) => {
   else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     ui.plot = null;
-    gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, mx0: (a.x + b.x) / 2, my0: (a.y + b.y) / 2 };
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    gesture = { kind: 'pinch', d, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d0: d, spread: 0, from: [a, b].map((p) => ({ x: p.x, y: p.y })) };
   }
   ui.dragging = true;
 });
@@ -1729,8 +1736,9 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     // Two fingers drag the map and zoom toward themselves. While locked onto a world or ship,
-    // a pinch just zooms about it, until the fingers clearly drag the map away.
-    if (view.following() && Math.hypot(mx - gesture.mx0, my - gesture.my0) < 90) view.zoomBy(gesture.d / Math.max(1, d));
+    // a pinch just zooms about it, however fast or lopsided, until both fingers drag the map away together.
+    gesture.spread = Math.max(gesture.spread, Math.abs(d - gesture.d0));
+    if (view.following() && !draggedAway(gesture, a, b)) view.zoomBy(gesture.d / Math.max(1, d));
     else { view.pan(mx - gesture.mx, my - gesture.my); view.zoomAt(mx, my, gesture.d / Math.max(1, d)); }
     gesture.d = d; gesture.mx = mx; gesture.my = my;
     return;

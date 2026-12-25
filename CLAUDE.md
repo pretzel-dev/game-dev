@@ -126,7 +126,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - **Scale matters to the owner**: space must feel vast and travel slow. Worlds
   are spread by `SPREAD` in `sim.js`; don't shrink it to shorten games.
 - Touch and mouse handling in `main.js` is a port of the first game's; keep
-  the two in step.
+  the two in step. A pinch must never lose what is picked (the owner saw it fly off): only two fingers
+  travelling together let go (`draggedAway`). Check with `node tools/pinch-check.mjs`.
 - Desktop (`@media (min-width: 900px)`, at the end of `style.css`): one centred
   column (menus too), smaller text than the phone scale. Mouse follows RTS
   basics (the owner asked): left-click only ever selects (`clickSelect`),
