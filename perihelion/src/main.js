@@ -1419,6 +1419,12 @@ const pointers = new Map();
 let gesture = null;
 let lastTap = { t: 0, id: null };
 
+/** Two fingers moving the map, not zooming: both have gone well over the same way, and stayed about as far apart. */
+function draggedAway(g, a, b) {
+  const [p, q] = g.from, ax = a.x - p.x, ay = a.y - p.y, bx = b.x - q.x, by = b.y - q.y;
+  const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by), least = Math.min(la, lb);
+  return least > 80 && ax * bx + ay * by > 0.8 * la * lb && g.spread < least * 0.5;
+}
 canvas.addEventListener('pointerdown', (e) => {
   if (!running) return;
   e.preventDefault();
@@ -1443,7 +1449,8 @@ canvas.addEventListener('pointerdown', (e) => {
     gesture = { kind: 'tap', x0: e.clientX, y0: e.clientY };
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    gesture = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, mx0: (a.x + b.x) / 2, my0: (a.y + b.y) / 2 };
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    gesture = { kind: 'pinch', d, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d0: d, spread: 0, from: [a, b].map((p) => ({ x: p.x, y: p.y })) };
   }
   ui.dragging = true;
   view.orbit.vaz = view.orbit.vpol = 0;
@@ -1479,9 +1486,10 @@ canvas.addEventListener('pointermove', (e) => {
     const mx = (a.x + b.x) / 2;
     const my = (a.y + b.y) / 2;
     // Two fingers drag the map and zoom toward themselves. While locked onto
-    // a world or fleet, a pinch just zooms about it, until the fingers
-    // clearly drag the map away.
-    if (view.following() && Math.hypot(mx - gesture.mx0, my - gesture.my0) < 40) view.zoomBy(gesture.d / Math.max(1, d));
+    // a world or fleet, a pinch just zooms about it, however fast or lopsided,
+    // until both fingers drag the map away together.
+    gesture.spread = Math.max(gesture.spread, Math.abs(d - gesture.d0));
+    if (view.following() && !draggedAway(gesture, a, b)) view.zoomBy(gesture.d / Math.max(1, d));
     else {
       view.pan(mx - gesture.mx, my - gesture.my);
       view.zoomAt(mx, my, gesture.d / Math.max(1, d));
