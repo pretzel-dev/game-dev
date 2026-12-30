@@ -440,6 +440,56 @@ def lattice(p, q, w, n, tint=1.1):
     truss(p, q, w, n, 0.0022, (0, 1, 0), DARK, tint)
 
 
+def vigil_frigate():
+    """Frigate: a long knife, tall and narrow, in three raked shells. Flat listening panels lie in the gaps, two long rails along the flanks."""
+    st = [(0.12, 0.075, 0.105, 0, 0.35), (0.2, 0.1, 0.16, 0, 0.32), (0.34, 0.1, 0.186, 0, 0.32), (0.5, 0.078, 0.158, -0.006, 0.34), (0.66, 0.044, 0.094, -0.018, 0.4), (0.8, 0.01, 0.022, -0.036, 0.5)]
+    b0, rake = K.base, Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (0, -0.55, 1, 0), (0, 0, 0, 1)))  # the seams lean back toward the top
+    K.base = b0 @ rake
+    C = Hull([(z, w * 0.84, h * 0.9, y, c) for z, w, h, y, c in st], DARK, 0.4, 0.0)
+    base = Hull(st, HULL, 1, 0, False, False)
+    sec = lambda z, g: (z, base.at(z)[0] + 2 * g, base.at(z)[1] + 2 * g, base.at(z)[2], base.at(z)[3])
+    for a, b, g, tone in ((0.15, 0.262, 0.01, 0.66), (0.318, 0.43, 0.017, 1.0), (0.422, 0.5, 0.008, 0.74), (0.556, 0.8, 0.007, 0.9)):
+        end = b > 0.7
+        rows = [sec(a, g * 0.2), sec(a + 0.012, g)] + [sec(z, g) for z in (0.2, 0.34, 0.66) if a + 0.02 < z < b - 0.03] + ([sec(b - 0.03, 0.004), sec(b, 0)] if end else [sec(b - 0.014, g), sec(b, g * 0.4)])
+        Hull(rows, HULL, ARM * tone, 0.003)
+        if not end:
+            edges(Hull([rows[-2], (rows[-2][0] + 0.0002,) + rows[-2][1:]], HULL, 1, 0, False, False), ())
+    works(C, 0.266, 0.314); works(C, 0.5, 0.556)
+    for sx in (-1, 1):  # the listening panels: dark slats, two unequal banks, a thin violet line at the foot of each
+        for a, b, y0, y1 in ((0.504, 0.553, -0.052, 0.046), (0.27, 0.311, 0.012, 0.066)):
+            n = int((y1 - y0) / 0.0085)
+            for q in range(n):
+                C.flank((a + b) / 2, sx, (0.007, 0.0062, b - a), DARK, rnd.uniform(1.0, 1.7), 0.0, False, y0 + (q + 0.5) * (y1 - y0) / n, 0.002)
+            C.flank((a + b) / 2, sx, (0.004, 0.0022, (b - a) * 0.9), PAINT, 1.0, 0.0, False, y0 - 0.005, 0.003)
+    for z0, z1 in ((0.25, 0.33), (0.49, 0.57)):  # spine and keel tie the shells together
+        for sy in (-1, 1):
+            Hull([(z0, 0.05, 0.026, base.mid(z0) + sy * base.at(z0)[1] / 2, 0.5), (z1, 0.042, 0.026, base.mid(z1) + sy * base.at(z1)[1] / 2, 0.5)], HULL, ARM * (1.1 if sy > 0 else 0.7), 0.003)
+    Hull([(0.3, 0.03, 0.03, -0.104, 0.4), (0.36, 0.044, 0.05, -0.112, 0.4), (0.5, 0.036, 0.044, -0.1, 0.4), (0.6, 0.016, 0.016, -0.076, 0.4)], HULL, ARM * 0.8, 0.003)
+    K.base = b0
+    for sx in (-1, 1):  # the rails: housed in the big shell, sleeved, ending short of the bow (past it they looked like mandibles)
+        X, Y = 0.06, -0.036
+        K.base = b0 @ T((sx * X, Y, 0))
+        Hull([(0.31, 0.03, 0.036, 0, 0.4), (0.34, 0.04, 0.05, 0, 0.4), (0.45, 0.036, 0.044, 0, 0.4), (0.475, 0.026, 0.03, 0, 0.4)], HULL, ARM * 1.12, 0.003)
+        for e in (-1, 1):
+            beam((0, e * 0.0072, 0.46), (0, e * 0.0072, 0.715), 0.0098, DARK, 1.15, 0.001)
+        for z in (0.55, 0.63):
+            box((0.017, 0.031, 0.022), T((0, 0, z)), HULL, ARM * 1.15, 0.002)
+        box((0.0125, 0.027, 0.016), T((0, 0, 0.7)), DARK, 0.9, 0.003)
+        K.base = b0
+        for z in (0.55, 0.63):
+            beam((sx * X, Y, z), (sx * base.hw(z) * 0.8, Y, z), 0.011, HULL, ARM * 0.9, 0.001)
+        recess((sx * 0.062, 0.02, 0.2), (sx, 0, 0), 0.8, 0.05, 0.075); rcs((sx * 0.052, -0.05, 0.15), (sx, 0, 0)); rcs((sx * 0.032, 0.0, 0.64), (sx, 0, 0))
+    turret((0, base.top(0.38) + 0.017, 0.345), (0, 1, 0), 1.1); turret((0, base.top(0.46) + 0.008, 0.425), (0, 1, 0), 0.9)
+    pdc((0, base.top(0.6) + 0.006, 0.575)); pdc((0, -0.087, 0.22), (0, -1, 0))
+    HP = Hull([(0.13, 0.03, 0.03, 0.07, 0.4), (0.155, 0.042, 0.06, 0.09, 0.4), (0.2, 0.038, 0.05, 0.094, 0.4), (0.235, 0.022, 0.02, 0.084, 0.4)], HULL, ARM * 1.15, 0.003); edges(HP, (1, 2, 3, 4))
+    lattice((0.004, 0.114, 0.165), (0.004, 0.146, 0.161), 0.006, 5)
+    shroud(0.0, 0.16, 0.1, 0.105, 0.125, 0.14, ((-0.021, 0), (0.021, 0)), 0.02)
+    for z in (0.172, 0.183, 0.2):
+        box((0.003, 0.003, 0.005), T((0.0205, 0.1, z)), WINDOW, 1, 0.0, False)
+    for z in (0.37, 0.378, 0.41):
+        box((0.003, 0.003, 0.005), T((base.hw(z) + 0.017, 0.045, z)), WINDOW, 1, 0.0, False)
+
+
 def vigil(L):
     base = K.base
     if L > 1.2:
@@ -480,38 +530,7 @@ def vigil(L):
         shroud(0.0, 0.17 * L, 0.2, 0.22, 0.24, 0.29, ((-0.042, 0.048), (0.042, 0.048), (-0.042, -0.048), (0.042, -0.048)), 0.036)
         cyl((0.03, 0.18, 0.4 * L), (0.03, 0.3, 0.4 * L), 0.002, 4, DARK)
     elif L > 0.5:
-        # Frigate: one great shallow dish sunk in a broken collar of armour, on a slim neck, with a heavy stern.
-        st = [(0.13, 0.09, 0.1, 0, 0.4), (0.2, 0.15, 0.15, 0, 0.38), (0.33, 0.13, 0.13, 0, 0.4), (0.42, 0.08, 0.085, 0, 0.4), (0.56, 0.07, 0.075, 0, 0.4)]
-        B = slabs(st, ((0.13, 0.2, 0.6), (0.19, 0.31, 1.0), (0.335, 0.4, 0.65)), 0.012); Hull(st, HULL, ARM * 0.6, 0.002)
-        works(B, 0.312, 0.334); works(B, 0.43, 0.5)
-        r = 0.158
-        # The dish: pale leaves in a shallow bowl, dark ribs behind it, the receiver on three legs.
-        bowl = lambda q: 0.6 + 0.055 * (q / r) ** 2
-        lathe([(bowl(r) + 0.004, r), (bowl(r * 0.8) + 0.002, r * 0.8), (bowl(r * 0.5), r * 0.5), (0.598, r * 0.2), (0.597, 0)], Matrix(), 40, ICE, 0.62, 0.0, False)
-        lathe([(0.57, 0), (0.572, r * 0.45), (0.61, r * 0.92), (bowl(r) + 0.004, r)], Matrix(), 40, DARK, 0.9, 0.0, True)
-        for i in range(16):
-            a = TAU * i / 16
-            strut(pol(a, r * 0.16, bowl(r * 0.16) + 0.001), pol(a, r * 0.99, bowl(r) + 0.004), 0.0016)
-            strut(pol(a, 0.04, 0.52), pol(a, r * 0.85, 0.602), 0.004)
-        for q in (0.45, 0.75):
-            ring(r * q + 0.001, bowl(r * q) + 0.003, 0.002, 0.003, 40, DARK, 0.9)
-        for i in range(3):
-            strut(pol(TAU * i / 3 + 0.5, r * 0.7, bowl(r * 0.7)), (0, 0, 0.71), 0.004)
-        lathe([(0.69, 0), (0.69, 0.012), (0.715, 0.016), (0.725, 0.01), (0.725, 0)], Matrix(), 12, DARK, 1.0)
-        for i, (a, da, tone) in enumerate(((0.35, 0.5, 1.0), (1.45, 0.42, 0.85), (2.45, 0.46, 1.1), (3.6, 0.55, 0.9), (4.75, 0.36, 1.0), (5.6, 0.3, 0.85))):  # the collar: six slabs, no two alike
-            n = 4
-            for j in range(n):
-                t = a + da * (2 * (j + 0.5) / n - 1)
-                box((0.085 + 0.012 * (i % 3), r * 2 * da / n * 1.12, 0.02), radial(t, r + 0.014, 0.632 - 0.006 * (i % 3)) , HULL, ARM * tone, 0.003)
-            beam(pol(a, 0.05, 0.47), pol(a, r + 0.004, 0.6), 0.02, HULL, ARM * 0.95, 0.002)
-        HP = Hull([(0.17, 0.045, 0.03, 0.082, 0.4), (0.22, 0.07, 0.05, 0.088, 0.4), (0.29, 0.066, 0.046, 0.086, 0.4), (0.34, 0.04, 0.02, 0.076, 0.4)], HULL, ARM * 1.15, 0.004)
-        edges(HP, (1, 2, 3, 4))
-        turret((0, 0.11, 0.255), (0, 1, 0), 1.0); turret((0, -0.082, 0.25), (0, -1, 0), 1.0)
-        for sx in (-1, 1):
-            recess((sx * 0.078, 0.0, 0.25), (sx, 0, 0), 0.85, 0.055, 0.085); rcs((sx * 0.066, -0.03, 0.16), (sx, 0, 0))
-        shroud(0.0, 0.16, 0.1, 0.105, 0.125, 0.13, ((-0.021, 0), (0.021, 0)), 0.02)
-        for z in (0.24, 0.252, 0.29):
-            box((0.003, 0.003, 0.005), T((0.036, 0.09, z)), WINDOW, 1, 0.0, False)
+        vigil_frigate()
     else:
         # Corvette: a stout faceted drop with one long boom carried from a shoulder.
         st = [(0.055, 0.06, 0.06, 0, 0.45), (0.12, 0.1, 0.09, 0, 0.45), (0.17, 0.105, 0.092, 0, 0.45), (0.25, 0.066, 0.056, -0.004, 0.5), (0.285, 0.03, 0.028, -0.006, 0.5)]

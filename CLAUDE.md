@@ -27,6 +27,12 @@ Live site: https://pretzel-dev.github.io/game-dev/ (each game in its own path).
   deploy only when `src/sim.js` or `src/ai.js` changed; run them by hand before
   merging a balance change.
 - Keep changes small and focused; the owner tests on a phone and a desktop.
+- **Look before building** (December 2026, the owner sent a post about this). Before a new system (saves, audio,
+  controls, multiplayer, a new kind of art), spend a few minutes finding how others solve it now, and whether free
+  (CC0) models, sounds or animations exist, then compare with the plan below. Say in the pull request what was found.
+- **A fix brings its guard.** When a mistake could come back, add a rule to `perihelion-next/tools/check-rules.mjs`
+  (reads the code, a second), a check to `check-sim.mjs`, or a browser test. The deploy plays the built game by
+  touch (`smoke`, `pinch-check`, `recover-check`) and stops if a test fails twice.
 
 ## Perihelion
 
@@ -382,7 +388,8 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   League: white hulls in one great open ring on struts, armour outside and gold inside (`drive_ring`). It replaced hexagonal gold
   mirrors round the stern, which the owner saw as "dresses or a lizard"; the owner chose the ring from three mock-ups (a split hull
   and side pods were the others). Each class carries it differently: astern, amidships with guns on it (escort), near the bow (freighter). Union: bone wedges in dark yard frames, copper tanks, one teal frame,
-  the battleship is a dock with a corvette in it. Vigil: near-black armour in broken slabs over hidden aerials.
+  the battleship is a dock with a corvette in it. Vigil: near-black armour in broken slabs over hidden aerials
+  (the frigate had a radio dish for a bow, which the owner found very odd: it is now a raked knife with the panels in its seams).
   The owner turned down a Union bow scoop ("a big mouth"). Ships are drawn by `game.factions`, not `artOf`; stations,
   names and the strike still go by `artOf`. Gold, copper and ice are part kinds 11 to 13, and `HULL_LOOK` in
   `gfx/ships.js` sets each fleet's hull tone. Have new designs reviewed by a fresh pair of eyes before showing the owner.
@@ -418,6 +425,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   must come from `agentReport`, and anything about a contact from `looksLike`,
   `plotted` and `shownDest`, or the lie leaks out (check the panel, the callouts,
   the plot and `snapshot()`).
+- Faults (`src/faults.js`): errors are kept on the device, and the menus then offer "Copy error report". When a phone
+  drops the graphics (Safari does it to pages in the background) the match is saved and the page loads again into it,
+  paused; if that would lose the match, or it happens twice in a minute, a Reload button. Check: `tools/recover-check.mjs`.
 - Saves (`src/save.js`): solo only, one slot. `pack` drops what `prepare(game)`
   rebuilds; anything new on `game` is saved unless it is in `DERIVED`. Raise
   `SAVE_V` when an old save would no longer play.
