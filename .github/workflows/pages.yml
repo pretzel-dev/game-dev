@@ -51,6 +51,20 @@ jobs:
       - name: Build Perihelion (new build)
         working-directory: perihelion-next
         run: npm ci && npm run check && npm run build
+      # The built game played by touch in a real browser: a blank screen or a dead button must not go live.
+      # (A second try each, since a busy machine can miss a tap. No graphics card here, so drawing is in software.)
+      - name: Perihelion (new build) browser tests
+        working-directory: perihelion-next
+        timeout-minutes: 20
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          npx vite preview --port 4173 --host 127.0.0.1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          for t in smoke pinch-check recover-check; do
+            echo "== $t"
+            timeout 240 node tools/$t.mjs http://127.0.0.1:4173/ || { echo "== $t again"; timeout 240 node tools/$t.mjs http://127.0.0.1:4173/; }
+          done
       - name: Perihelion (new build) balance (when the sim or AI changed)
         working-directory: perihelion-next
         run: |

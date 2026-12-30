@@ -16,6 +16,7 @@ import { createAI, stepAI, LEVELS, LEVEL_KEYS } from './ai.js';
 import { createView, playerColors, AMBER, INK, HOSTILE, NEUTRAL_COLOR, FACTION_COLORS } from './render.js';
 import { hostRoom, joinRoom, MAX_SEATS, cleanName } from './net.js';
 import * as saved from './save.js';
+import * as faults from './faults.js';
 import { SCENARIOS, SCENARIO_KEYS } from './scenarios.js';
 import { STEPS, firstTarget } from './tutorial.js';
 import { filmFor } from './film.js';
@@ -82,6 +83,7 @@ window.addEventListener('touchend', () => audio.unlock(), { capture: true }); //
 const q = new URLSearchParams(location.search);
 const lowEnd = (navigator.deviceMemory && navigator.deviceMemory <= 4 && Math.min(screen.width, screen.height) < 500);
 const gfx = () => q.get('gfx') || (prefs.gfx === 'low' ? 'low' : 'high');
+faults.listen();
 const view = createView($('scene'), $('plot'), {
   quality: gfx(),
   onSound: (type, pan, gain) => sfx(type, { pan, gain }),
@@ -332,9 +334,12 @@ const HINT = {
   board: 'Pull alongside and take the ship.',
   salvo: 'Fire all torpedoes. Needs the target inside the dashed ring.',
   music: 'Turns the music on or off.',
+  faults: 'Copies what went wrong, to paste into a message.',
   cancel: 'Stop building this ship.',
   join: 'Fly to this ship and stay with it.',
   pick: 'Select this ship.',
+  fleet: 'Select these ships.',
+  follow: 'See this ship close up.',
   torps: 'Ships fire torpedoes when they can.',
   fire: 'Ships shoot when they can.',
   evade: 'Harder to hit. Uses fuel.',
@@ -812,7 +817,7 @@ function clickStrip(a, v) {
     case 'refit': if (ships.length === 1 && !S.cantRefit(game, ships[0], v)) { act({ t: 'refit', id: ships[0].id, key: v }); ui.refits = false; sfx('confirm'); } else sfx('deny'); break;
     case 'cut': order(null); break;
     case 'plot': ui.plotMode = !ui.plotMode; ui.plot = null; sfx('tap'); break;
-    case 'follow': if (ships[0]) view.watchShip(ships[0].id); break;
+    case 'follow': ui.armed = null; if (ships[0]) view.watchShip(ships[0].id); break;
     case 'formation': {
       const next = sh === 'wedge' ? 'column' : sh === 'column' ? 'loose' : 'wedge';
       act({ t: 'stance', ids, st: { shape: next } });
@@ -1292,7 +1297,7 @@ function titleNav() {
   const day = S.dailySeed().key.slice(5);
   const old = saved.load();
   $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="campaign">Campaign${campNote()}</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
-  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>`;
+  $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>${faults.count() ? `<button data-a="faults" title="${HINT.faults}">Copy error report</button>` : ''}`;
 }
 const SYS_LABEL = { vast: 'True scale', yellow: 'Yellow', red: 'Red', dust: 'Young', random: 'Random' };
 const systemPref = () => (SYS_LABEL[prefs.system] ? prefs.system : 'vast');
@@ -1534,7 +1539,7 @@ function pauseMenu() {
   if (!live()) return;
   saveGame();
   if (mode === 'solo') paused = true;
-  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button class="cta ghost" data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button><button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
+  showPanel(`<div class="ph"><h2>Paused</h2></div><button class="cta" data-a="resume">Resume</button><button class="cta ghost" data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button class="cta ghost" data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button class="cta ghost" data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button><button class="cta ghost" data-a="manual2">Manual</button>${faults.count() ? `<button class="cta ghost" data-a="faults" title="${HINT.faults}">Copy error report</button>` : ''}<button class="cta ghost" data-a="quit">${canSave() ? 'Save and quit' : mode === 'solo' ? 'Quit' : 'Leave'}</button>`);
   panel.dataset.screen = 'pause';
   refreshUI();
 }
@@ -1631,6 +1636,8 @@ function clickPanel(a, v) {
     case 'leaveLobby': closeRoom(); mode = 'demo'; mpPanel(); break;
     case 'titleMP': closeRoom(); mode = 'demo'; hidePanel(); break;
     case 'resume': paused = false; hidePanel(); break;
+    case 'reload': faults.reload(lostSlot); break;
+    case 'faults': copyFaults(); break;
     case 'again': if (scn) startScenario(scn.key); else if (mode === 'solo') launch(game.daily ? S.dailySeed().seed : (Math.random() * 1e9) | 0, !!game.daily); else { closeRoom(); demo(); } break;
     case 'continue': resumeSaved(); break;
     case 'quit': saveGame(); closeRoom(); hidePanel(); demo(); titleNav(); break;
@@ -1881,8 +1888,22 @@ function frame(nowMs) {
   if (nowMs - uiT > 220) { uiT = nowMs; refreshUI(); }
   if (nowMs - audioT > 120) { audioT = nowMs; audio.update({ menu: !inGame() || ended, burn: inGame() ? rep.burn : 0, battle: inGame() ? rep.battle : rep.battle * 0.4, zoom: rep.zoom, paused: hold }); }
 }
+/** Hands over the error report and forgets it once it is copied. */
+async function copyFaults() {
+  const b = (panel.hidden ? $('fine') : panel).querySelector('[data-a="faults"]');
+  try { await navigator.clipboard.writeText(faults.report()); faults.clear(); b.textContent = 'Copied'; } catch { b.textContent = 'Could not copy'; }
+}
+let lostSlot = null; // where the match was saved when the graphics went
+faults.guard($('scene'), () => {
+  if (mode === 'demo') return lostSlot = 'title';
+  return lostSlot = canSave() && saved.store(game, ais, seats) ? (game.campaign ? 'war' : 'solo') : null;
+}, () => {
+  if (mode === 'solo') paused = true;
+  showPanel('<div class="ph"><h2>Graphics stopped</h2></div><button class="cta" data-a="reload">Reload</button>');
+});
 titleNav();
 demo();
+{ const back = faults.comeBack(); if (back === 'solo' || back === 'war') resumeSaved(saved.load(back === 'war')); }
 requestAnimationFrame(frame);
 // ?px: a small readout of the screen numbers, to check why something looks soft on a given phone.
 if (new URLSearchParams(location.search).has('px')) {
