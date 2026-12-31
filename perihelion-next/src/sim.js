@@ -1152,7 +1152,7 @@ export const strength = (s) => (s.out.reactor > 0 ? 0 : s.st.power * (0.4 + 0.6 
 /** order: { type: 'orbit', body, profile, via?, side? } | { type: 'attack', ship, mode: 'pass'|'match', profile } |
  *  { type: 'strike', body, profile } | { type: 'burn', x, y, z, left } | null (cut the drive and coast). */
 function giveOrder(game, s, o, g) {
-  s.order = o; s.setT = game.time;
+  s.order = o;
   s.grp = g; s.tau = 0; s.coast = false; s.inSoi = false; s.term = false; s.av = 0;
   if (s.at !== null && o) { s.depart = planetOf(game, game.bodies[s.at]).id; s.at = null; }
 }
@@ -1209,7 +1209,7 @@ export function setOrder(game, owner, ids, order) {
   if (order && !order.loose && list.length > 1 && order.type !== 'burn') {
     // In formation: the slowest ship leads at a pace the rest can hold, and the others keep station on it.
     const lead = list.reduce((a, b) => (b.st.accel < a.st.accel ? b : a));
-    set(lead, { ...order, amax: amax * 0.85 });
+    set(lead, { ...order, amax: amax * IN_STEP, full: amax });
     list.filter((x) => x !== lead).sort(byCover).forEach((x, i) => set(x, { type: 'form', lead: lead.id, profile: 'hard', then: { ...order, amax }, ...slot(i, !lead.st.power) }));
     return true;
   }
@@ -1333,12 +1333,12 @@ export function push(game, s, G) {
 }
 /**
  * Keeping a formation together. The drive builds up with distance from a planet, so whoever is ahead would run away from
- * the rest: ships in formation have the drive of the one that leads (`tow`). And the leader holds back at the start
- * until the others are beside it (`trail`: how far off the furthest is).
+ * the rest: ships in formation have the drive of the one that leads (`tow`). The leader flies at IN_STEP of the pace all
+ * of them could make, so the rest can keep up; not close to a planet, where a weak drive needs everything to climb out.
  */
-const CLOSE_UP = 6, CLOSE_FOR = 150;
+const IN_STEP = 0.85;
 function gather(game, G) {
-  for (const s of game.ships) { s.tow = 0; s.trail = 0; s.was = null; }
+  for (const s of game.ships) { s.tow = 0; s.was = null; }
   for (const s of game.ships) {
     const L = s.at === null && s.order && s.order.type === 'form' ? shipById(game, s.order.lead) : null;
     if (!L || L.at !== null || L.owner !== s.owner || s.out.drive > 0 || s.out.reactor > 0 || s.dv <= 0) continue;
@@ -1346,7 +1346,6 @@ function gather(game, G) {
     if (d > 4000) continue; // (coming from another world: it catches up on its own)
     s.tow = push(game, L, G);
     L.was = { t: game.time, x: L.x, y: L.y, z: L.z, vx: L.vx, vy: L.vy, vz: L.vz }; // (before anyone moves: see guide)
-    L.trail = Math.max(L.trail, d);
   }
 }
 /** The League's lasers: how much harder its ships are pushed here (1: no help). Not in the shadow of anything: kept simple. */
@@ -1382,14 +1381,13 @@ function guide(game, s, t, G, lookup) {
     return;
   }
   const prof = PROFILES[o.profile] || PROFILES.cruise;
-  let A = Math.min(o.amax || 1, st.accel * prof.a * (o.profile === 'hard' ? st.flash : 1));
+  let A = Math.min((o.full && starOf(game).vast && push(game, s, G) < 1.5 ? o.full : o.amax) || 1, st.accel * prof.a * (o.profile === 'hard' ? st.flash : 1));
   // Where a white dwarf out-pulls a gentle burn, the drive runs full: it is that or fall in.
   if (starOf(game).heat && prof.a < 1 && s.x * s.x + s.z * s.z < starOf(game).gm / (PULL * A)) A = Math.min((o.amax || 1) / prof.a, st.accel);
   const VS = starOf(game).vast, lift = beam(game, s, G), boost = (VS ? push(game, s, G) : 1) * lift;
   let A0 = A, dock = null;
   // Docking at a moon or station: it swings round its planet about as hard as a gentle burn can turn, so the last stretch is flown on full drive.
   if (VS && s.term && o.type === 'orbit') { const b = game.bodies[o.body], p = posAt(game, b, t); if (b.parent !== null && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 400) { A = Math.max(A, st.accel); A0 = A; dock = b; } }
-  if (s.trail > CLOSE_UP && o.type === 'orbit' && game.time - (s.setT || 0) < CLOSE_FOR) A *= 0.7;
   A *= boost;
   const Ab = 0.7 * A;
   let cap = prof.cap * (o.profile === 'cruise' ? st.cruise || 1 : o.profile === 'dark' ? st.hush || 1 : 1) * (1 + 2.5 * (boost - 1)), brake = true, d0 = 0, skip = -2, tau = s.tau > 0 ? s.tau : 0;
@@ -1494,7 +1492,10 @@ function guide(game, s, t, G, lookup) {
     const px = -rz / d, pz = rx / d;
     if (!s.av || s.avId !== hit.id) { s.avId = hit.id; s.av = hx * px + hz * pz >= 0 ? 1 : -1; }
     const k = hitClear * 1.3 * s.av;
+    const tx = rx / d, ty = ry / d, tz = rz / d;
     rx = hit.x - s.x + px * k; ry = hit.y - s.y; rz = hit.z - s.z + pz * k;
+    // At that point, go on toward the target: a ship that only made for the point stopped there, and hung over the planet for minutes.
+    if (VS) { const on = hitClear * 1.6 * clamp(1.3 - Math.hypot(rx, ry, rz) / hitClear, 0, 1); rx += tx * on; ry += ty * on; rz += tz * on; }
   } else s.av = 0;
   const rl = Math.hypot(rx, ry, rz) || 1e-6;
   const ux = rx / rl, uy = ry / rl, uz = rz / rl;
@@ -1791,8 +1792,9 @@ export function routes(game, ids, bodyId, last) {
   const tank = Math.min(...list.map((s) => s.dv));
   const out = [];
   const amaxOf = (p) => Math.min(...list.map((s) => s.st.accel * PROFILES[p].a * (p === 'hard' ? s.st.flash : 1)));
+  const inStep = list.length > 1 && starOf(game).vast && !list.some((s) => s.shape === 'loose') ? IN_STEP : 1;
   for (const profile of ['hard', 'cruise', 'dark']) {
-    const r = dryRun(game, lead, { type: 'orbit', body: bodyId, profile, amax: amaxOf(profile) });
+    const r = dryRun(game, lead, { type: 'orbit', body: bodyId, profile, amax: amaxOf(profile) * inStep, full: amaxOf(profile) });
     out.push({ key: profile, profile, time: r.time, dv: r.dv, ok: r.ok && r.dv <= tank, reach: r.ok, path: r.path });
   }
   // Slingshots: any heavy world roughly on the way, either side, flown at cruise.

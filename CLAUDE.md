@@ -474,7 +474,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   nobody owns it, and anything that goes through all worlds must leave it out. Only `b.ice` is saved and sent. Up close
   it is two dark lumps joined at a neck, with ice in the pits, jets on the warm side and drifting grains.
 - Formations close up at once and stay together (the owner found them slow): the main drive builds up with distance from
-  a planet, so ships in a formation use their leader's (`tow`), the leader holds back until they are beside it (`trail`),
+  a planet, so ships in a formation use their leader's (`tow`), the leader flies at 85% of what all could do except close to a planet (`IN_STEP`, and plans count on it),
   and they steer by where it was at the start of the step (`was`: at speed, half a step is 200 units). `check-sim.mjs` times it.
   Docking at a moon or station uses full drive and turns with it, or a gentle course circled it until the fuel ran out.
 - Explosions (`gfx/fx.js`) are what a vacuum allows: a short white flash, a thin hollow shell of gas, fine sparks. No
