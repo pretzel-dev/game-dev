@@ -49,7 +49,8 @@ export function createFx(scene, max = 4096) {
         // Debris and sparks slow a little (a tidy look, not physics).
         float drag = aKind.x == ${SPARK}.0 ? 0.25 : 0.0;
         float travel = drag > 0.0 ? (1.0 - exp(-drag * t)) / drag : t;
-        vec3 p = aP0 + aVel * travel + aDrift * (uG - aTime.z); // drift: carried along with the ship or world it is at, by the game's clock (which can run fast, or stop)
+        bool beam = aKind.x == ${BEAM}.0; // (a beam does not travel: its aVel is how fast its far end moves against the near one)
+        vec3 p = aP0 + (beam ? vec3(0.0) : aVel * travel) + aDrift * (uG - aTime.z); // drift: carried along with the ship or world it is at, by the game's clock (which can run fast, or stop)
         float size = mix(aSize.x, aSize.y, age);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         // Far away, a flash only a pixel or two across fades rather than sparkles.
@@ -58,6 +59,7 @@ export function createFx(scene, max = 4096) {
         if (aKind.x == ${SPARK}.0 || aKind.x == ${BOLT}.0 || aKind.x == ${BEAM}.0) size = max(size, uPx * -mv.z * (aKind.x == ${BEAM}.0 ? 2.0 : 1.3));
         vec3 dirW = aDir;
         if (aKind.x == ${SPARK}.0) dirW = -aVel * 0.035;
+        if (beam) dirW += aVel * (uG - aTime.z);
         float len = length(dirW);
         vLen = len;
         if (len > 1e-5) {
@@ -207,10 +209,10 @@ export function createFx(scene, max = 4096) {
       const dir = d.clone().normalize().multiplyScalar(-tail);
       emit(BOLT, a, vel, dir, color, life, width, width, delay, 1.6);
     },
-    /** A railgun shot: the whole line at once, fading. */
-    beam(a, b, color, life = 0.3, k = 1) {
+    /** A railgun shot: the whole line at once, fading. `from` is the shooter's speed: each end stays with its own ship. */
+    beam(a, b, color, life, k, from) {
       d.subVectors(b, a);
-      emit(BEAM, b, null, d.clone().negate(), color, life, 0.03 * k, 0.014 * k, 0, 1.4);
+      emit(BEAM, b, v.copy(from).sub(drift), d.clone().negate(), color, life, 0.03 * k, 0.014 * k, 0, 1.4);
     },
     /** Gas or fire streaming out of a hole in a hull: p on the hull, dir (unit) out of it, size about the ship's width. */
     vent(p, dir, size, hot) {

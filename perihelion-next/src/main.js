@@ -421,6 +421,8 @@ const gee = (a) => (a * AU_KM * 1000) / au() / SEC ** 2 / 9.81;
 const speedTxt = (v) => { const k = kms(v); return `${k < 10 ? k.toFixed(2) : k < 100 ? k.toFixed(1) : Math.round(k)} km/s`; };
 const geeTxt = (a) => { const g = gee(a); return g <= 0 ? '0 g' : `${g < 0.1 ? g.toFixed(3) : g.toFixed(2)} g`; };
 const distTxt = (d) => { const a = d / au(); return a >= 0.1 ? `${a.toFixed(2)} AU` : `${((a * AU_KM) / 1e6).toFixed(1)} Mkm`; };
+/** When a ship of yours gets where it is going: worked out by flying the rest of its course, so it stays true as it slows down. */
+const etaOf = (s) => ui.eta?.get(s.order?.type === 'form' ? s.order.lead : s.id) || null;
 const thrustOf = (s) => (s.tx != null ? Math.hypot(s.tx, s.ty, s.tz) : s.burn ? s.st.accel : 0);
 const dayTxt = (t) => `Day ${Math.floor(t / S.DAY) % 365 + 1}`;
 /** A gauge on the name plate: a small label, the value, and eight segments when there is a fraction to show. */
@@ -775,9 +777,9 @@ const RANKS = ['', 'Seasoned', 'Veteran', 'Elite'];
 /** A freighter, in a few words: whose, where from, where to, what she carries, when she's due. */
 function freighterHTML(T) {
   const to = T.order && T.order.body != null ? game.bodies[T.order.body].name : '', from = T.src != null && game.bodies[T.src] ? game.bodies[T.src].name : '';
-  if (T.courier != null && T.owner === me) return `${plate('Courier', 'Yours', ui.colors[me])}<div class="sub">${icon('agent')} ${esc(game.bodies[T.courier].name)}<span class="num">${T.tau ? mmss(Math.ceil(T.tau / 5) * 5) : ''}</span></div>`;
+  if (T.courier != null && T.owner === me) return `${plate('Courier', 'Yours', ui.colors[me])}<div class="sub">${icon('agent')} ${esc(game.bodies[T.courier].name)}<span class="num">${etaOf(T) ? mmss(Math.max(8, Math.ceil((etaOf(T) - game.time) / 8) * 8)) : ''}</span></div>`;
   let h = plate(T.owner < 0 ? 'Convoy' : T.courier != null && T.seen[me] === 2 ? 'Courier' : 'Freighter', T.owner < 0 ? 'Independent' : esc(game.names[T.owner]), T.owner < 0 ? AMBER : ui.colors[T.owner], T.cargo != null && (T.owner === me || T.owner < 0) ? gauge('Cargo', Math.round(T.cargo)) : '');
-  if (to && (T.owner === me || T.owner < 0)) h += `<div class="sub">${icon('freight')} ${from ? `${esc(from)} to ` : ''}${esc(to)}<span class="num">${T.owner === me && T.tau ? mmss(Math.ceil(T.tau / 5) * 5) : ''}</span></div>`;
+  if (to && (T.owner === me || T.owner < 0)) h += `<div class="sub">${icon('freight')} ${from ? `${esc(from)} to ` : ''}${esc(to)}<span class="num">${T.owner === me && etaOf(T) ? mmss(Math.max(8, Math.ceil((etaOf(T) - game.time) / 8) * 8)) : ''}</span></div>`;
   return h;
 }
 function clickStrip(a, v) {
@@ -1222,7 +1224,7 @@ function hudCallouts() {
     else if (o && o.type !== 'burn') {
       const to = o.body != null ? game.bodies[o.body].name : o.type === 'attack' ? (S.shipById(game, o.ship)?.seen?.[me] === 2 ? S.shipById(game, o.ship).name : 'Contact') : '';
       if (to) rows.push(['To', to]);
-      if (ld.tau) rows.push(['Arrives', dayTxt(game.time + ld.tau)]);
+      if (etaOf(ld)) rows.push(['Arrives', dayTxt(etaOf(ld))]);
     }
     out.push({ ship: ld.id, tag: ships.length > 1 ? 'Fleet' : 'Ship', name: ships.length > 1 ? `${ships.length} ships` : ld.name, rows });
     const T = ui.target != null ? game.bodies[ui.target] : null, TS = ui.targetShip != null ? S.shipById(game, ui.targetShip) : null;
@@ -1918,8 +1920,8 @@ canvas.addEventListener('pointermove', (e) => {
     // Two fingers drag the map and zoom toward themselves. While locked onto a world or ship,
     // a pinch just zooms about it, however fast or lopsided, until both fingers drag the map away together.
     gesture.spread = Math.max(gesture.spread, Math.abs(d - gesture.d0));
-    if (view.following() && !draggedAway(gesture, a, b)) view.zoomBy(gesture.d / Math.max(1, d));
-    else { view.pan(mx - gesture.mx, my - gesture.my); view.zoomAt(mx, my, gesture.d / Math.max(1, d)); }
+    if (view.following() && !draggedAway(gesture, a, b)) view.zoomHeld(mx, my, gesture.d / Math.max(1, d));
+    else { view.pan(mx - gesture.mx, my - gesture.my); view.zoomAt(mx, my, gesture.d / Math.max(1, d), d > gesture.d0 * 1.2); } // (a drag with a little spread in it is still a drag)
     gesture.d = d; gesture.mx = mx; gesture.my = my;
     return;
   }
@@ -1994,6 +1996,7 @@ function keyNav(dt) {
 
 // ---- The loop ---------------------------------------------------------------------------------
 let last = performance.now(), uiT = 0, pathT = 0, routeT = 0, audioT = 0;
+let lastRep = null, restT = 0;
 function frame(nowMs) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (nowMs - last) / 1000);
@@ -2024,7 +2027,9 @@ function frame(nowMs) {
   if (!inGame()) view.orbit.az += dt * 0.015;
   ui.warp = warp;
   if (ui.showcase) ui.panelTop = $('title').hidden ? window.innerHeight : $('nav').getBoundingClientRect().top;
-  const rep = view.render(game, ui, gdt, t);
+  // Behind the end screen the system stands still, and the film needs the phone more: a picture a second is enough.
+  if (!ended || !lastRep || nowMs - restT > 1000) { restT = nowMs; lastRep = view.render(game, ui, gdt, t); }
+  const rep = lastRep;
   ui.fight = inGame() ? rep.fight : null; ui.fighting = view.fighting;
   drainEvents();
   watchComet();
@@ -2033,8 +2038,17 @@ function frame(nowMs) {
     if (nowMs - pathT > 900) {
       pathT = nowMs;
       ui.paths = new Map();
-      for (const s of selShips().slice(0, 6)) if (s.order && s.order.type !== 'form' && s.at === null) ui.paths.set(s.id, S.dryRun(game, s, s.order, { maxT: 2400, h: 2, every: 3, coast: s.order.type === 'burn' ? 600 : 0 }).path);
-      for (const s of selShips().slice(0, 6)) if (!s.order && s.at === null) ui.paths.set(s.id, S.dryRun(game, s, { type: 'burn', x: 1, y: 0, z: 0, left: 0 }, { maxT: 700, h: 3, every: 2, coast: 660 }).path);
+      ui.eta = new Map();
+      const own = ui.targetShip != null ? S.shipById(game, ui.targetShip) : null, leads = new Set();
+      for (const s of [...selShips(), ...(own && own.owner === me ? [own] : [])]) {
+        const L = s.order && s.order.type === 'form' ? S.shipById(game, s.order.lead) || s : s;
+        if (L.at !== null || leads.has(L.id) || leads.size >= 6) continue;
+        leads.add(L.id);
+        const f = S.flight(game, L);
+        if (!f) continue;
+        ui.paths.set(L.id, f.path);
+        if (f.time !== null) ui.eta.set(L.id, game.time + f.time);
+      }
     }
     if (ui.target != null && nowMs - routeT > 3000) { routeT = nowMs; refreshRoutes(); }
     if (scn) { const st = scn.state(game, me); if (st.done) endPanel(st.done === 'win', st.why); }
@@ -2049,11 +2063,14 @@ async function copyFaults() {
   const b = (panel.hidden ? $('fine') : panel).querySelector('[data-a="faults"]');
   try { await navigator.clipboard.writeText(faults.report()); faults.clear(); b.textContent = 'Copied'; } catch { b.textContent = 'Could not copy'; }
 }
+let noPicture = false; // (the graphics went while the end screen was up)
+addEventListener('click', (e) => { if (noPicture && e.target.closest?.('[data-a="again"], [data-a="quit"], [data-a^="c"]')) { e.stopImmediatePropagation(); location.reload(); } }, true);
 let lostSlot = null; // where the match was saved when the graphics went
 faults.guard($('scene'), () => {
   if (mode === 'demo') return lostSlot = 'title';
   return lostSlot = canSave() && saved.store(game, ais, seats) ? (game.campaign ? 'war' : 'solo') : null;
 }, () => {
+  if (ended) { noPicture = true; return; } // (the result and the film are drawn without them: leave those up, and load the page again on the way out)
   if (mode === 'solo') paused = true;
   showPanel('<div class="ph"><h2>Graphics stopped</h2></div><button class="cta" data-a="reload">Reload</button>');
 });

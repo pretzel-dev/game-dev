@@ -1029,5 +1029,48 @@ for (const k of SCENARIO_KEYS) {
   ok(c.stage === 'over' && c.won && c.path.length === 5, 'five wars won is the campaign');
   ok(C.unpackCamp('nonsense') === null && C.unpackCamp('{"v":0}') === null, 'an unreadable campaign is refused');
 }
+// Flying at true scale: what the owner saw go wrong (December 2026).
+{
+  const V = (a, b, seed) => { const g = S.createGame({ seed, players: [{ faction: a }, { faction: b }], system: 'vast' }); g.noEvents = g.noFilm = true; g.ships = []; return g; };
+  const fleet = (g, o, list) => list.map((c) => S.spawnShip(g, o, c, g.homes[o]));
+  const near = (g, list, p, v, d) => list.forEach((s, i) => Object.assign(s, { at: null, x: p.x + d + i * 3, y: p.y + i, z: p.z + d * 0.2, vx: v.x, vy: v.y, vz: v.z }));
+  const off = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  // A Dark run coasts, and gets there when it said.
+  {
+    const g = V('vigil', 'deep', 14), L = fleet(g, 0, ['frigate', 'frigate', 'corvette']), h = g.homes[0]; run(g, 30);
+    const to = g.planets.filter((b) => b.owner < 0).sort((a, b) => Math.abs(a.r - h.r) - Math.abs(b.r - h.r))[0], ids = L.map((s) => s.id);
+    const plan = S.routes(g, ids, to.id).find((r) => r.key === 'dark'); S.setOrder(g, 0, ids, { type: 'orbit', body: to.id, profile: 'dark' });
+    const t0 = g.time, ld = L.find((s) => s.order.type === 'orbit'); let on = 0, n = 0; const said = [];
+    while (g.time - t0 < plan.time * 1.2 && L.some((s) => s.at !== to.id)) { S.step(g, S.DT); if (ld.at === null) { n++; on += ld.burn; } if (n % 500 === 0 && ld.at === null) said.push(S.flight(g, L[1]).time + g.time - t0); }
+    ok(on / n < 0.65, `a Dark run has its drive on for ${Math.round((on / n) * 100)}% of the way`);
+    ok(L.every((s) => s.at === to.id) && Math.abs(g.time - t0 - plan.time) < plan.time * 0.05, `Dark: planned ${Math.round(plan.time)} s, took ${Math.round(g.time - t0)}`);
+    ok(said.length > 2 && said.every((t) => Math.abs(t - plan.time) < plan.time * 0.06), `the arrival shown on the way holds (${said.map(Math.round)} against ${Math.round(plan.time)})`);
+  }
+  // A fleet attacking a world: nobody flies into the ground, nobody is left behind, and a formation that loses its leader's drive goes on.
+  for (const lame of [false, true]) {
+    const g = V('vigil', 'mirror', 45), L = fleet(g, 0, ['frigate', 'frigate', 'escort', 'corvette', 'battleship']); fleet(g, 1, ['frigate', 'corvette']);
+    const to = g.homes[1]; near(g, L, g.bp[to.id], g.bv[to.id], 900); S.setOrder(g, 0, L.map((s) => s.id), { type: 'orbit', body: to.id, profile: 'hard' });
+    const t0 = g.time; let low = 9, shots = 0, loose = 0; run(g, 20);
+    const ld = L.find((s) => s.order.type === 'orbit');
+    if (lame) ld.out.drive = 1e4;
+    while (g.time - t0 < 260 && !g.over) { S.step(g, S.DT); for (const s of L) if (g.ships.includes(s)) low = Math.min(low, off(s, g.bp[to.id]) / to.size); for (const e of g.fx.splice(0)) if (e.type === 'rail') { shots++; if (!e.v) loose++; } }
+    ok(low > 1.03, `a ship went ${low.toFixed(2)} of the way out from a planet's middle`);
+    ok(shots > 5 && !loose, `${loose} of ${shots} rail shots are not carried along with what they are fired at`);
+    ok(L.filter((s) => s !== ld && g.ships.includes(s)).every((s) => off(s, g.bp[to.id]) < 80), `the fleet reaches the world it was sent to${lame ? ' without its leader' : ''}`);
+  }
+  // A ship that is taken joins those that took it: nobody goes on chasing it.
+  {
+    const g = V('vigil', 'deep', 7), L = fleet(g, 0, ['corvette', 'frigate']), [D] = [S.spawnShip(g, -1, 'escort', null)], h = g.homes[0], v = g.bv[h.id];
+    Object.assign(D, { x: g.bp[h.id].x + 4000, y: 0, z: g.bp[h.id].z, vx: v.x, vy: 0, vz: v.z, derelict: true, beacon: true, dv: 1 }); for (const k in D.out) D.out[k] = 1e9;
+    near(g, L, D, { x: v.x, y: 0, z: v.z }, 60); run(g, 1);
+    ok(S.setOrder(g, 0, L.map((s) => s.id), { type: 'attack', ship: D.id, mode: 'board', profile: 'hard' }), 'a derelict can be boarded');
+    for (let i = 0; i < 300 && D.owner !== 0; i++) S.step(g, 1);
+    S.step(g, S.DT);
+    ok(D.owner === 0 && L.every((s) => !s.order || s.order.type !== 'attack') && D.order?.type === 'form', 'the prize flies with the ships that took it');
+    ok(D.dv > D.st.dv * 0.5, 'and has the fuel to get home');
+  }
+  // Parked ships go round slowly.
+  { const g = V('deep', 'vigil', 3), G = g.planets.find((b) => b.giant), s = S.spawnShip(g, 0, 'corvette', G), at = (t) => { const p = S.parkedAt(g, s, t), q = S.posAt(g, G, t); return { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z }; }; ok(off(at(0), at(30)) > 0.5 && off(at(0), at(120)) < 0.2, 'once round a giant takes two minutes'); }
+}
 console.log(failed ? `${failed} check(s) failed` : 'All checks passed');
 process.exit(failed ? 1 : 0);

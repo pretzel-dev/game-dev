@@ -484,6 +484,8 @@ float eclipse(vec3 p, vec3 L, float lightDist) {
 /** Fine relief on the ground close up (1), or only its colour (0, on low graphics: it costs a phone most). */
 export const fineRelief = { value: 1 };
 
+// Everything in these shaders is measured from the world's own centre (vWorld, uEye, uOcc). At true scale a planet is
+// 200,000 units out, where a graphics card's numbers are 0.02 apart: in plain world places the thin air at its edge came out as grain.
 export function surfaceMaterial(b, look, maps, ring) {
   const giant = look.kind === 3;
   const uniforms = {
@@ -500,21 +502,21 @@ export function surfaceMaterial(b, look, maps, ring) {
     uT: { value: 0 }, uFlow: { value: giant ? 1 : look.kind === 1 && look.type === 2 ? 0.4 : 0 },
     uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
     uRingN: { value: new THREE.Vector3(0, 1, 0) }, uRingIn: { value: 0 }, uRingOut: { value: 0 }, tRing: { value: ring ? ring.tex : null },
-    uCenter: { value: new THREE.Vector3() }, uRadius: { value: b.size },
+    uCenter: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uRadius: { value: b.size },
   };
   addShadowUniforms(uniforms);
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `${LD_VERT_PARS}
-      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
+      varying vec3 vShW; varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
       void main() {
         vUv = uv;
         // Tangent frame on the sphere (east, north, up), in world space.
         vec3 n = normalize(position);
         vDir = n;
         vec3 t = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0));
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
+        vWorld = mat3(modelMatrix) * position;
+        vShW = (modelViewMatrix * vec4(position, 1.0)).xyz;
         vWN = normalize(mat3(modelMatrix) * n);
         vWT = normalize(mat3(modelMatrix) * t);
         vWB = cross(vWN, vWT);
@@ -530,8 +532,8 @@ export function surfaceMaterial(b, look, maps, ring) {
       uniform sampler2D tAlb, tAux, tRing;
       uniform vec3 uStarPos[2], uStarCol[2];
       uniform float uCity, uCloudShift, uCloudK, uOcean, uAirless, uAtmoK, uT, uFlow, uRingIn, uRingOut, uRadius;
-      uniform vec3 uCityCol, uAtmo, uRingN, uCenter;
-      varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
+      uniform vec3 uCityCol, uAtmo, uRingN, uCenter, uEye;
+      varying vec3 vShW; varying vec2 vUv; varying vec3 vWorld; varying vec3 vWT; varying vec3 vWB; varying vec3 vWN; varying vec3 vDir;
       vec3 fromS(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
       void main() {
         ${LD_FRAG}
@@ -551,7 +553,7 @@ export function surfaceMaterial(b, look, maps, ring) {
           aux = texture2D(tAux, uv);
         } else {
           // Low over the ground: the map is nudged by fine noise, so its texels never show as steps.
-          fine = groundNear(length(cameraPosition - vWorld));
+          fine = groundNear(length(uEye - vWorld));
           gp = vDir * uRadius;
           if (fine > 0.0) uv += vec2(snoise(gp * 34.0), snoise(gp * 34.0 + 5.0)) * fine * 0.0005;
           alb = texture2D(tAlb, uv);
@@ -574,7 +576,7 @@ export function surfaceMaterial(b, look, maps, ring) {
         }
         vec3 Ng = normalize(vWN);
         vec3 N = normalize(normalize(vWT) * nxy.x + normalize(vWB) * nxy.y + Ng * sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
-        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 V = normalize(uEye - vWorld);
         float water = sea;
         float clouds = uCloudK > 0.0 ? texture2D(tAux, uv + vec2(uCloudShift, 0.0)).a : 0.0;
         vec3 col = vec3(0.0);
@@ -582,7 +584,7 @@ export function surfaceMaterial(b, look, maps, ring) {
         for (int i = 0; i < 2; i++) {
           vec3 sc = uStarCol[i];
           if (sc.r + sc.g + sc.b <= 0.0) continue;
-          vec3 Lv = uStarPos[i] - vWorld;
+          vec3 Lv = uStarPos[i] - uCenter - vWorld;
           float ld = length(Lv);
           vec3 L = Lv / ld;
           float ndl = dot(N, L);
@@ -599,14 +601,14 @@ export function surfaceMaterial(b, look, maps, ring) {
           // Only the lit hemisphere (the normal map can't light the night side).
           diff *= smoothstep(-0.06, 0.08, ngl);
           float sh = eclipse(vWorld, L, ld);
-          if (i == 0) sh *= mix(1.0, sunShadow(vWorld, 0.0015), 1.0 - 0.4 * clamp(uAtmoK, 0.0, 1.0)); // buildings' shadows on the ground (air scatters light into them)
+          if (i == 0) sh *= mix(1.0, sunShadow(vShW, 0.0015), 1.0 - 0.4 * clamp(uAtmoK, 0.0, 1.0)); // buildings' shadows on the ground (air scatters light into them)
           // Ring shadow on the planet.
           if (uRingOut > 0.0) {
             float dn = dot(L, uRingN);
             if (abs(dn) > 1e-3) {
-              float t = dot(uCenter - vWorld, uRingN) / dn;
+              float t = dot(-vWorld, uRingN) / dn;
               if (t > 0.0) {
-                float rr = length(vWorld + L * t - uCenter) / uRadius;
+                float rr = length(vWorld + L * t) / uRadius;
                 if (rr > uRingIn && rr < uRingOut) sh *= 1.0 - texture2D(tRing, vec2((rr - uRingIn) / (uRingOut - uRingIn), 0.5)).a * 0.85;
               }
             }
@@ -647,14 +649,13 @@ export function cloudMaterial(maps) {
   return new THREE.ShaderMaterial({
     // uHoles: clear sky over the buildings on this world (xyz: direction in
     // the cloud shell's own frame, w: cos of the clearing's radius; w > 1 off).
-    uniforms: { tAux: { value: maps.aux }, uStarPos: starLights.pos, uStarCol: starLights.col, uBolt: { value: new THREE.Vector4() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uHoles: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 1, 0, 2)) } },
+    uniforms: { tAux: { value: maps.aux }, uCenter: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uStarPos: starLights.pos, uStarCol: starLights.col, uBolt: { value: new THREE.Vector4() }, uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uHoles: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 1, 0, 2)) } },
     vertexShader: /* glsl */ `${LD_VERT_PARS}
       varying vec2 vUv; varying vec3 vWorld; varying vec3 vWN; varying vec3 vDir;
       void main() {
         vUv = uv;
         vDir = normalize(position);
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
+        vWorld = mat3(modelMatrix) * position;
         vWN = normalize(mat3(modelMatrix) * normal);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         ${LD_VERT}
@@ -663,7 +664,7 @@ export function cloudMaterial(maps) {
       ${ECLIPSE}
       ${NOISE}
       uniform vec4 uBolt;
-      uniform sampler2D tAux; uniform vec3 uStarPos[2], uStarCol[2]; uniform vec4 uHoles[6];
+      uniform sampler2D tAux; uniform vec3 uCenter, uEye; uniform vec3 uStarPos[2], uStarCol[2]; uniform vec4 uHoles[6];
       varying vec2 vUv; varying vec3 vWorld; varying vec3 vWN; varying vec3 vDir;
       void main() {
         ${LD_FRAG}
@@ -672,12 +673,12 @@ export function cloudMaterial(maps) {
         for (int i = 0; i < 6; i++) a *= 1.0 - 0.92 * smoothstep(uHoles[i].w - 0.004, uHoles[i].w + 0.002, dot(vDir, uHoles[i].xyz));
         if (a < 0.01) discard;
         vec3 N = normalize(vWN);
-        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 V = normalize(uEye - vWorld);
         vec3 col = vec3(0.0);
         for (int i = 0; i < 2; i++) {
           vec3 sc = uStarCol[i];
           if (sc.r + sc.g + sc.b <= 0.0) continue;
-          vec3 Lv = uStarPos[i] - vWorld;
+          vec3 Lv = uStarPos[i] - uCenter - vWorld;
           float ld = length(Lv);
           vec3 L = Lv / ld;
           float ndl = dot(N, L);
@@ -691,7 +692,7 @@ export function cloudMaterial(maps) {
         // Lightning inside the cloud: uBolt is where (in the world's own frame) and how bright.
         if (uBolt.w > 0.01) {
           vec3 o = (vDir - uBolt.xyz) * vec3(1.0, 1.6, 1.0); float d = length(o) * (1.0 + 0.35 * snoise(vDir * 15.0)), puff = 0.6 + 0.4 * snoise(vDir * vec3(40.0, 62.0, 40.0));
-          float night = 1.0 - smoothstep(-0.1, 0.1, dot(N, normalize(uStarPos[0] - vWorld)));
+          float night = 1.0 - smoothstep(-0.1, 0.1, dot(N, normalize(uStarPos[0] - uCenter - vWorld)));
           col += vec3(0.62, 0.72, 1.0) * uBolt.w * night * a * puff * (exp(-d * d * 2600.0) * 0.9 + exp(-d * d * 420.0) * 0.22);
         }
         // Thin at the limb as seen from above, so the edge stays crisp.
@@ -724,28 +725,27 @@ export function atmosphereMesh(b, look, quality = 'high') {
     new THREE.SphereGeometry(Ra, 64, 40),
     new THREE.ShaderMaterial({
       uniforms: {
-        uCenter: { value: new THREE.Vector3() }, uRp: { value: b.size * 0.998 }, uRa: { value: Ra },
+        uCenter: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uRp: { value: b.size * 0.998 }, uRa: { value: Ra },
         uStarPos: starLights.pos, uStarCol: starLights.col, uBeta: { value: beta }, uK: { value: look.atmoK },
         uOcc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) },
       },
       vertexShader: /* glsl */ `${LD_VERT_PARS}
         varying vec3 vWorld;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorld = wp.xyz;
+          vWorld = mat3(modelMatrix) * position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           ${LD_VERT}
         }`,
       fragmentShader: /* glsl */ `${LD_FRAG_PARS}
         ${ECLIPSE}
-        uniform vec3 uCenter, uBeta; uniform float uRp, uRa, uK;
+        uniform vec3 uCenter, uEye, uBeta; uniform float uRp, uRa, uK;
         uniform vec3 uStarPos[2], uStarCol[2];
         varying vec3 vWorld;
         void main() {
           ${LD_FRAG}
-          vec3 ro = cameraPosition;
+          vec3 ro = uEye;
           vec3 rd = normalize(vWorld - ro);
-          vec3 oc = ro - uCenter;
+          vec3 oc = ro;
           float b = dot(oc, rd);
           float c = dot(oc, oc) - uRa * uRa;
           float h = b * b - c;
@@ -763,18 +763,18 @@ export function atmosphereMesh(b, look, quality = 'high') {
           vec3 mie = vec3(0.0);
           float odV = 0.0;
           vec3 ext = uBeta * 0.5 + 0.12; // extinction: blue goes first
-          ext = vec3(0.10, 0.22, 0.48) + (vec3(1.0) - uBeta) * 0.25;
+          ext = vec3(0.10, 0.17, 0.30) + (vec3(1.0) - uBeta) * 0.2; // (more blue lost than this and white worlds get a yellow edge)
           for (int i = 0; i < N; i++) {
             float t = t0 + (t1 - t0) * (float(i) + 0.5) / float(N);
             vec3 p = ro + rd * t;
-            float alt = clamp((length(p - uCenter) - uRp) / H, 0.0, 1.0);
+            float alt = clamp((length(p) - uRp) / H, 0.0, 1.0);
             float dens = exp(-alt * 4.0);
             odV += dens * dt;
-            vec3 up = normalize(p - uCenter);
+            vec3 up = normalize(p);
             for (int s = 0; s < 2; s++) {
               vec3 sc = uStarCol[s];
               if (sc.r + sc.g + sc.b <= 0.0) continue;
-              vec3 Lv = uStarPos[s] - p;
+              vec3 Lv = uStarPos[s] - uCenter - p;
               float ld = length(Lv);
               vec3 L = Lv / ld;
               float mu = dot(up, L);
@@ -846,19 +846,18 @@ export function ringMesh(b) {
   tex.needsUpdate = true;
   const geo = new THREE.RingGeometry(b.size * inner, b.size * outer, 160, 1);
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    uniforms: { tRing: { value: tex }, uIn: { value: inner }, uOut: { value: outer }, uR: { value: b.size }, uCenter: { value: new THREE.Vector3() }, uStarPos: starLights.pos, uStarCol: starLights.col },
+    uniforms: { tRing: { value: tex }, uIn: { value: inner }, uOut: { value: outer }, uR: { value: b.size }, uCenter: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uStarPos: starLights.pos, uStarCol: starLights.col },
     vertexShader: /* glsl */ `${LD_VERT_PARS}
       varying vec3 vWorld; varying vec3 vN; varying vec3 vLocal;
       void main() {
         vLocal = position;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
+        vWorld = mat3(modelMatrix) * position;
         vN = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         ${LD_VERT}
       }`,
     fragmentShader: /* glsl */ `${LD_FRAG_PARS}
-      uniform sampler2D tRing; uniform float uIn, uOut, uR; uniform vec3 uCenter;
+      uniform sampler2D tRing; uniform float uIn, uOut, uR; uniform vec3 uCenter, uEye;
       uniform vec3 uStarPos[2], uStarCol[2];
       varying vec3 vWorld; varying vec3 vN; varying vec3 vLocal;
       void main() {
@@ -866,14 +865,14 @@ export function ringMesh(b) {
         float rr = length(vLocal.xy) / uR;
         vec4 tx = texture2D(tRing, vec2((rr - uIn) / (uOut - uIn), 0.5));
         if (tx.a < 0.01) discard;
-        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 V = normalize(uEye - vWorld);
         vec3 col = vec3(0.0);
         for (int i = 0; i < 2; i++) {
           vec3 sc = uStarCol[i];
           if (sc.r + sc.g + sc.b <= 0.0) continue;
-          vec3 L = normalize(uStarPos[i] - vWorld);
+          vec3 L = normalize(uStarPos[i] - uCenter - vWorld);
           // Planet's shadow across the rings.
-          vec3 oc = uCenter - vWorld;
+          vec3 oc = -vWorld;
           float t = dot(oc, L);
           float m = length(oc - L * t);
           float sh = t > 0.0 ? smoothstep(uR * 0.97, uR * 1.03, m) : 1.0;
