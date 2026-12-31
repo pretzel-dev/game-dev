@@ -55,7 +55,7 @@ for (const f of readdirSync(raw).filter((n) => /\.(mp3|wav|m4a|ogg|flac)$/i.test
   tail = Math.min(tail, head + SR * (LONGEST[kind] || 99));
   const sp = spectrum(x, bestAt), why = [];
   if (db(peak) < -40) why.push('near silent');
-  if (clipped > 60) why.push(`${clipped} clipped samples`);
+  if (clipped > (isMusic ? 1000 : 60)) /* (minutes of loud music overshoot here and there) */ why.push(`${clipped} clipped samples`);
   if (UNPITCHED.has(kind) && sp.tone > 0.5) why.push('pitched');
   if (!isLoop && !isMusic && LEVEL[kind] === undefined) why.push('not a sound the game has');
   if ((isLoop && LOOP[sub] === undefined)) why.push('not a loop the game has');

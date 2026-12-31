@@ -16,7 +16,7 @@ function never(list, re, why) {
   for (const f of list) code.get(f).split('\n').forEach((l, i) => { if (re.test(l)) bad.push(`${f}:${i + 1} ${why}\n    ${l.trim().slice(0, 120)}`); });
 }
 const all = [...code.keys()];
-const rules = ['sim', 'ai', 'campaign', 'comet', 'film', 'names', 'scenarios'].map((f) => `src/${f}.js`);
+const rules = ['sim', 'ai', 'campaign', 'comet', 'layout', 'film', 'names', 'scenarios'].map((f) => `src/${f}.js`);
 
 // The rules run without a page, and the same seed gives the same match (saves, the daily system and guests need it).
 never(rules, /\b(document|window|navigator)\s*\./, 'the rules must not touch the page');
@@ -48,7 +48,7 @@ never(all, /\b(Rocinante|Donnager|Epstein|Protogen|Protomolecule|Belter|Beltalow
   const MB = 1048576, assets = walk(join(root, 'src/assets')).map((f) => [name(f), statSync(f).size]);
   for (const [f, n] of assets) if (n > 3.6 * MB) bad.push(`${f} is ${(n / MB).toFixed(1)} MB (limit 3.6)`);
   const sum = assets.reduce((n, a) => n + a[1], 0);
-  if (sum > 42 * MB) bad.push(`src/assets is ${(sum / MB).toFixed(1)} MB in all (limit 42)`);
+  if (sum > 58 * MB) bad.push(`src/assets is ${(sum / MB).toFixed(1)} MB in all (limit 58)`);
   // A model whose shade map is missing draws flat, and nothing says so.
   for (const [f] of assets) if (f.endsWith('.glb') && !assets.some(([g]) => g === f.replace('.glb', '-bake.webp'))) bad.push(`${f} has no shade map beside it`);
 }

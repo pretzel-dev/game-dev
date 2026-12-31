@@ -348,6 +348,45 @@ const free = (g, owner, cls, x, z, vx = 0, vz = 0) => { const s = S.spawnShip(g,
   ok(paid > 20 && up > 5, 'and earns when others take it on');
   ok(!S.cantSendAgent(g, 2, h) && S.agentCap(g, 2) === 1 && g.spies[2].length === 1 && S.cantSendAgent(g, 0, g.homes[2]), 'the Vigil starts with an agent');
 }
+// How true-scale systems are laid out: many shapes, always fair, and the same for the same seed.
+{
+  const pair = [{ faction: 'mirror' }, { faction: 'deep' }], shapes = new Set(), counts = [], far = { near: 0, far: 0 }, many = { few: 0, many: 0 };
+  let good = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = S.createGame({ seed, players: pair, system: 'vast' }); shapes.add(g.layout); counts.push(g.bodies.length);
+    good = good && g.homes.every((h) => h) && S.cometOf(g) === g.bodies.at(-1) && new Set(g.bodies.map((b) => b.name)).size === g.bodies.length;
+    for (const k of ['near', 'far']) { const h = S.createGame({ seed, players: pair, system: 'vast', map: { worlds: 'any', spread: k } }); far[k] += Math.max(...h.bodies.filter((b) => b.kind === 'planet').map((b) => b.r)); }
+    for (const k of ['few', 'many']) many[k] += S.createGame({ seed, players: pair, system: 'vast', map: { worlds: k, spread: 'any' } }).bodies.length;
+  }
+  ok(good && shapes.size === Object.keys(S.SHAPES).length, 'every shape of system turns up, with its capitals and a comet');
+  ok(Math.max(...counts) > Math.min(...counts) * 1.6, 'and they differ in size');
+  ok(far.far > far.near * 1.3 && many.many > many.few * 1.2, 'the menu settings lean on the map');
+  const m = { worlds: 'many', spread: 'far' }, look = (g) => JSON.stringify(g.bodies.map((b) => [b.name, b.r, b.size, b.phase]));
+  ok(look(S.createGame({ seed: 8, players: pair, system: 'vast', map: m })) === look(S.createGame({ seed: 8, players: pair, system: 'vast', map: m })), 'the same seed and settings give the same map (guests need it)');
+}
+// The comet's ice: ships there load it, nobody does while two powers are there, and it runs out.
+{
+  const g = S.createGame({ seed: 4, players: [{ faction: 'mirror' }, { faction: 'deep' }], system: 'vast', empty: true }), c = S.cometOf(g); g.noEvents = true;
+  let t = 0; while (!S.cometPays(g, c, t) && t < 1e4) t += 20;
+  g.time = t + 40; S.step(g, 1);
+  const a = S.spawnShip(g, 0, 'corvette', c); a.dv *= 0.5; const d0 = a.dv, c0 = g.credits[0], i0 = c.ice, plain = S.incomeBreakdown(g, 0);
+  run(g, 20); ok(c.ice < i0 && a.dv > d0 && g.credits[0] > c0 && plain.ice > 0, 'a ship at the comet loads ice, for credits and fuel');
+  const b = S.spawnShip(g, 1, 'corvette', c); b.fireFree = a.fireFree = false; const i1 = c.ice; S.step(g, 1); ok(c.ice === i1 && S.incomeBreakdown(g, 0).ice === 0, 'nobody loads while two powers are there');
+  ok(Math.abs(S.snapshot(g, 0).bodies.at(-1).ice - c.ice) < 1, 'guests see how much is left');
+  g.ships = g.ships.filter((s) => s !== b); c.ice = 1; run(g, 6); ok(c.ice === 0 && !S.cometPays(g, c), 'and it runs out');
+}
+// Formations: ships that leave from all round a world close up at once, and stay together the whole way.
+for (const [seed, cls] of [[3, ['frigate', 'frigate', 'corvette', 'escort']], [5, ['battleship', 'corvette', 'corvette', 'frigate', 'escort', 'frigate']], [11, ['corvette', 'corvette', 'corvette']]]) {
+  const g = S.createGame({ seed, players: [{ faction: 'mirror' }, { faction: 'deep' }], system: 'vast', empty: true }), foe = g.homes[1]; g.noEvents = true;
+  const ss = cls.map((c) => S.spawnShip(g, 0, c, g.homes[0])); run(g, 20);
+  const plan = S.routes(g, ss.map((s) => s.id), foe.id).find((r) => r.key === 'hard'), t0 = g.time;
+  S.setOrder(g, 0, ss.map((s) => s.id), { type: 'orbit', body: foe.id, profile: 'hard' });
+  const L = ss.find((s) => s.order.type === 'orbit'), gap = () => Math.max(...ss.filter((s) => s !== L).map((s) => Math.hypot(s.x - L.x, s.y - L.y, s.z - L.z)));
+  let formed = 0, widest = 0;
+  while (L.at === null && g.time - t0 < plan.time * 1.4) { S.step(g, 1); const d = gap(), t = g.time - t0; if (!formed && d < 8) formed = t; if (t > 60 && t < plan.time * 0.9) widest = Math.max(widest, d); }
+  ok(formed > 0 && formed < 60 && widest < 12, `${cls.length} ships form up within a minute (${formed.toFixed(0)} s) and stay together (${widest.toFixed(1)})`);
+  ok(L.at !== null && g.time - t0 < plan.time * 1.15, `and arrive about when the plan said (${(g.time - t0).toFixed(0)} of ${plan.time.toFixed(0)})`);
+}
 // Beacons: three worlds give a point a day each.
 {
   for (const system of ['yellow', 'red', 'dust', 'vast', 'white']) for (let seed = 1; seed < 8; seed++) { const g = S.createGame({ seed, players: two, system, winBy: 'beacons' }); if (new Set(g.beacons).size !== 3 || !g.beacons.every((id) => g.bodies[id].owner === S.NEUTRAL)) ok(false, `${system} ${seed} has three free beacons`); }
@@ -874,7 +913,7 @@ for (const k of SCENARIO_KEYS) {
   ok(flat(plain) === flat(none) && plain.rand() === none.rand() && !('extra' in plain), 'a match with nothing carried is the plain match');
   for (let seed = 1; seed <= 60; seed++) {
     const c = C.newCampaign({ seed, faction: ['mirror', 'deep', 'vigil', 'concord', 'boreal', 'holds'][seed % 6], ladder: C.LADDER_KEYS[seed % 3] }), all = c.wars.flat();
-    ok(c.wars.length === 5 && all.every((o) => S.LISTED.includes(o.system) && !o.rivals.includes(c.faction)) && all.filter((o) => o.system === 'vast').length === 8, `campaign ${seed}: systems and rivals are fair, most at true scale`);
+    ok(c.wars.length === 5 && all.every((o) => S.LISTED.includes(o.system) && !o.rivals.includes(c.faction)) && all.filter((o) => o.system === 'vast').length === 10, `campaign ${seed}: systems and rivals are fair, all at true scale`);
     ok(new Set(all.map((o) => o.name)).size === 10 && c.wars.every((p, i) => p.every((o) => (i < 4) === !!o.prize)), `campaign ${seed}: ten names, a prize in every war but the last`);
     ok(new Set(all.filter((o) => o.prize?.kind === 'tech').map((o) => o.prize.line)).size === 2, `campaign ${seed}: no research prize twice`);
   }
