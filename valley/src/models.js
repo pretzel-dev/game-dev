@@ -1,5 +1,5 @@
 // Shapes and textures, all made here.
-import * as T from './three.module.min.js';
+import * as T from 'three';
 import { rng, clamp } from './land.js';
 export const C = { thatch: 0, daub: 1, frame: 2, door: 3, stone: 4, lancet: 5, tile: 6, plank: 7, slate: 8, straw: 9, plain: 10, arch: 11, cloth: 12, window: 13, dark: 14, logs: 15 };
 export function atlas() {

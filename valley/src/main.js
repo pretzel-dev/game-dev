@@ -1,4 +1,4 @@
-import * as T from './three.module.min.js';
+import * as T from 'three';
 import * as L from './land.js';
 import * as Mo from './models.js';
 import * as F from './folk.js';

@@ -49,5 +49,5 @@ input::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;backgr
 <div id="wait"><div>An ordinary day in late August<small id="step">Laying out the valley</small></div></div>
 <script type="module">
 const step=document.getElementById('step');
-try{await new Promise(r=>setTimeout(r,40));await import('./main.js')}catch(e){console.error(e);step.textContent='This could not start: '+e.message}
+try{await new Promise(r=>setTimeout(r,40));await import('./src/main.js')}catch(e){console.error(e);step.textContent='This could not start: '+e.message}
 </script></body></html>
