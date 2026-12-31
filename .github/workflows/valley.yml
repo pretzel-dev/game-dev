@@ -1,0 +1,24 @@
+# The valley's browser test on GitHub's slower machine, before a change is merged: a failure after merging holds up every game's release.
+name: Valley check
+on:
+  pull_request:
+    paths: ['valley/**', '.github/workflows/valley.yml']
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: valley
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: valley/package-lock.json
+      - run: npm ci && npm run check && npm run build
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: timeout 300 node tools/smoke.mjs
