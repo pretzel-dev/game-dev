@@ -356,7 +356,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   correct way to play", then "only one type of map for now" with far more variety). The other systems are in cold
   storage: keep them working (saves, tests), unlisted. Its layouts are `src/layout.js`: seven shapes (`SHAPES`), and two
   menu settings (`MAP_OPTS`, passed as `map` to `createGame`, to guests in `start` and `rejoin`, and saved). Homes keep
-  their order from the star (League, Union, Vigil). A change there changes every seed, so measure balance again. Judge balance and new features here first. Capital
+  their order from the star (League, Union, Vigil). On the first new layouts the League won 2 to 4 of
+  18 and more income did not help: rivals were further out than its lasers reach, and its ships hung over home. With both
+  put right 24 matches gave League 5, Union 7, Vigil 11 of 18 each, and the Vigil's `vastIncome` was then cut to 1.25. A change there changes every seed, so measure balance again. Judge balance and new features here first. Capital
   income there is `vastIncome`. How it works: distances times 220 (`unitOf(game)`; scale any fixed distance by
   it), worlds the same size. `push(game, s, G)` multiplies the main drive by how
   far the ship is from any planet, so near a planet everything plays as usual.
@@ -476,6 +478,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Formations close up at once and stay together (the owner found them slow): the main drive builds up with distance from
   a planet, so ships in a formation use their leader's (`tow`), the leader flies at 85% of what all could do except close to a planet (`IN_STEP`, and plans count on it),
   and they steer by where it was at the start of the step (`was`: at speed, half a step is 200 units). `check-sim.mjs` times it.
+  A ship going round its own planet used to stop at the turning point and hang there for minutes (`on` in `guide`).
   Docking at a moon or station uses full drive and turns with it, or a gentle course circled it until the fuel ran out.
 - Explosions (`gfx/fx.js`) are what a vacuum allows: a short white flash, a thin hollow shell of gas, fine sparks. No
   orange fireballs, no shock rings, no fat streaks: they looked like a cartoon beside these ships.
