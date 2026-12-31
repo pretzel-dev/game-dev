@@ -359,7 +359,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   menu settings (`MAP_OPTS`, passed as `map` to `createGame`, to guests in `start` and `rejoin`, and saved). Homes keep
   their order from the star (League, Union, Vigil). On the first new layouts the League won 2 to 4 of
   18 and more income did not help: rivals were further out than its lasers reach, and its ships hung over home. With both
-  put right 24 matches gave League 5, Union 7, Vigil 11 of 18 each, and the Vigil's `vastIncome` was then cut to 1.25. A change there changes every seed, so measure balance again. Judge balance and new features here first. Capital
+  put right 24 matches gave League 5, Union 7, Vigil 11 of 18 each, and the Vigil's `vastIncome` was then cut to 1.25 (see the AI's moons, below). A change there changes every seed, so measure balance again. Judge balance and new features here first. Capital
   income there is `vastIncome`. How it works: distances times 220 (`unitOf(game)`; scale any fixed distance by
   it), worlds the same size. `push(game, s, G)` multiplies the main drive by how
   far the ship is from any planet, so near a planet everything plays as usual.
@@ -376,6 +376,13 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   them on the game's clock (`e.v` on the event, `fx.drift`, `fx.clock`), or it
   looks as if it flies off (the owner saw this). Attackers brake for the drive
   shutting down near an enemy (`HELD`), and torpedoes wait until they could reach (`canReach`).
+- Surprises (`src/surprises.js`, December 2026, the owner asked for more mid match): nine kinds, listed in the README. One
+  every 4 to 6 minutes, three at most, never one of the last three kinds; the first only gives. They are in
+  `game.surprises`, saved and in `snapshot()`; ships carry `s.ev`, worlds `b.open` and `b.rich`. Places are chosen about as
+  far from every capital (`even`, `drift`). A new kind needs `SURPRISE`, `START`, its step, `NEWS` and `newsText` in `main.js`,
+  the AI's list in `ai.js` and a check. Each shows as a button with its time left until it ends (`#news`), since a notice fades.
+- Ships move one after another within a step, and at true scale a step is several ship lengths: anything that follows a
+  ship must aim at `was`, where it was before anyone moved. Without it a ship sent to a convoy or derelict stopped just out of reach.
 - Powers come in two sets (`POWERS` in `sim.js`): `new` (mirror, deep, vigil) and
   `old` (concord, boreal, holds). The owner found the old ones too close to The
   Expanse but **asked for them to be kept in case they go back**: `prefs.powers`
