@@ -1,14 +1,14 @@
 {
   "name": "valley",
   "version": "0.1.0",
-  "description": "Concept for a medieval life game: one living valley on an ordinary day.",
+  "description": "A medieval life game in one living valley.",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs && node tools/check-game.mjs"
   },
   "dependencies": {
     "three": "0.170.0"

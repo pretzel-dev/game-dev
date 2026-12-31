@@ -103,3 +103,6 @@ function rowOf(b, S, name, walk, clock, ph, rush) { const C = H.clips[name]; let
 function put(k, l, r0, r1, mix, b) { let B = parts[k][l]; while (B.n >= B.cap && l < 2) B = parts[k][++l]; if (B.n >= B.cap) return; const i = B.n++; B.m.setMatrixAt(i, m4); B.at.row.setXYZW(i, r0, r1, mix, b.fat); B.at.cols.setXYZW(i, ...b.cols); B.at.more.setXYZW(i, ...b.more); }
 export function end() { for (const k in parts) for (const B of parts[k]) { B.m.count = B.n; B.m.visible = B.n > 0; if (!B.n) continue; for (const a of [B.m.instanceMatrix, B.at.row, B.at.cols, B.at.more]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * a.itemSize); a.needsUpdate = true; } } for (const k in tools) { tools[k].visible = tools[k].count > 0; tools[k].instanceMatrix.needsUpdate = true; } }
 export const info = () => ({ H, parts, tools, tex });
+
+/** Makes every mesh ready to draw for one frame, for the first picture. */
+export function warm() { for (const k in parts) for (const b of parts[k]) { b.m.visible = true; b.m.count = Math.max(1, b.m.count); } for (const k in tools) { tools[k].visible = true; tools[k].count = Math.max(1, tools[k].count); } }
