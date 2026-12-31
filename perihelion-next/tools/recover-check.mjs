@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-page.setDefaultTimeout(60000);
+page.setDefaultTimeout(150000); // (the release machine draws in software and has taken over a minute to load)
 const click = async (a) => { await page.waitForSelector(`[data-a="${a}"]`); await page.$eval(`[data-a="${a}"]`, (e) => e.click()); };
 const lose = () => page.evaluate(() => { const c = document.getElementById('scene'); (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext(); });
 const playing = () => page.waitForFunction(() => window.__perihelion?.game?.time > 0 && window.__perihelion.me === 0);
@@ -20,6 +20,8 @@ await page.waitForFunction(() => !window.old && document.querySelector('[data-a=
 const now = await page.evaluate(() => { const { game } = window.__perihelion; return { seed: game.seed, t: game.time, cr: game.credits[0] }; });
 say('the match comes back, paused, where it was', now.seed === was.seed && now.t >= was.t - 1 && now.cr >= 4321, JSON.stringify(now));
 await page.waitForTimeout(1500);
+// As if the load had taken two minutes: the wait must count from when the match was back, or a slow phone reloads for ever.
+await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 120000; });
 await lose();
 await page.waitForSelector('[data-a="reload"]');
 say('a second loss straight away asks instead of going round in circles', true);
