@@ -147,9 +147,9 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2.4, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
   deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
-  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.6, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
+  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.4, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
 export const POWERS = { new: ['mirror', 'deep', 'vigil'], old: ['concord', 'boreal', 'holds'] };
 export const artOf = (key) => (FACTIONS[key] && FACTIONS[key].art) || key;
