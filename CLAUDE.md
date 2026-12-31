@@ -376,6 +376,11 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   them on the game's clock (`e.v` on the event, `fx.drift`, `fx.clock`), or it
   looks as if it flies off (the owner saw this). Attackers brake for the drive
   shutting down near an enemy (`HELD`), and torpedoes wait until they could reach (`canReach`).
+- The AI's moons (December 2026): with varied maps the League won only 2 of 18 because the AI ranked a moon next door about
+  the same as a planet half a year away. It now settles undefended moons round its own planet first (`ai.js`), and with
+  incomes set again (`vastIncome`: League 1.9, Union 1.1, Vigil 1.38) 24 matches gave League 6, Union 9, Vigil 8 of 18
+  each, median 65 min, one unfinished. When a power looks weak, watch what its AI does in the first 15 minutes before
+  changing its numbers.
 - Surprises (`src/surprises.js`, December 2026, the owner asked for more mid match): nine kinds, listed in the README. One
   every 4 to 6 minutes, three at most, never one of the last three kinds; the first only gives. They are in
   `game.surprises`, saved and in `snapshot()`; ships carry `s.ev`, worlds `b.open` and `b.rich`. Places are chosen about as
