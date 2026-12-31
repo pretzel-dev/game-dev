@@ -3,7 +3,7 @@
 // plotted routes, contact markers and the few words the game shows.
 // Reads game state every frame; owns the camera.
 import * as THREE from 'three';
-import { cometOf, starOf, arrayReach, reportOn, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
+import { boardTime, cometOf, starOf, arrayReach, reportOn, artOf, unitOf, plotted, looksLike, NEUTRAL, RULES, DT, parkedAt, posAt, velAt, orbitOffset, parkRadius, crippled, yieldTime, batteryMax, worldSight, rankOf, strikePos, megaName, MEGA, sightOf, worldVeil } from './sim.js';
 import { megaMesh, megaProgress } from './gfx/megastructures.js';
 import { createPost } from './gfx/post.js';
 import { createSky } from './gfx/sky.js';
@@ -26,6 +26,7 @@ export const INK = '#eceff0'; // the plot's white
 export const AMBER = '#ff7a2e';
 export const DIM = '#868d8f';
 export const HOSTILE = '#ff4a3d';
+const ROCK_SIZE = 0.42;
 export const NEUTRAL_COLOR = '#8b8776';
 export const FACTION_COLORS = { concord: '#7fb6ff', boreal: '#ff8757', holds: '#d8d36a', mirror: '#ffd76a', deep: '#5fd0c0', vigil: '#b9a4ff' };
 const ALT_COLORS = ['#9be0c8', '#d59bff', '#ffd1a1'];
@@ -405,6 +406,12 @@ export function createView(canvas, plot, opts = {}) {
   }
   // What the view remembers between frames.
   const heads = new Map(); // ship id -> facing (unit vector), turned smoothly
+  // A rock on its way to someone's world (surprises.js): the same stone as the asteroids, turning end over end.
+  const stone = { id: -1, mesh: null };
+  function fallen(s, p, t) {
+    if (stone.id !== s.id || !stone.mesh) { if (stone.mesh) { scene.remove(stone.mesh); stone.mesh.geometry.dispose(); } stone.id = s.id; stone.mesh = asteroidMesh({ id: s.id, size: ROCK_SIZE }); scene.add(stone.mesh); }
+    stone.mesh.position.copy(p); stone.mesh.rotation.set(t * 0.05, t * 0.13, 0.4);
+  }
   const ghosts = new Map(); // enemy ship id -> last known { x, y, z, vx, vy, vz, t, owner, cls, known }
   const trails = new Map(); // torpedo id -> recent screen points
   const shipScreen = new Map(); // ship id -> { x, y, r } this frame, for picking
@@ -929,6 +936,11 @@ export function createView(canvas, plot, opts = {}) {
         for (let i = 0; i < 3; i++) { const an = -Math.PI / 2 + (i * Math.PI * 2) / 3; ctx.beginPath(); ctx.moveTo(v.sx + Math.cos(an) * (R + 6), v.sy + Math.sin(an) * (R + 6)); ctx.lineTo(v.sx + Math.cos(an) * (R + 14), v.sy + Math.sin(an) * (R + 14)); ctx.stroke(); }
         label('BEACON', v.sx, v.sy - R - 20, b.owner === NEUTRAL ? INK : c, 0.9, 9);
       }
+      // Asking to join, or a rich find: a dashed gold ring, and the word when there is room.
+      if (b.open || b.rich > now) {
+        ctx.strokeStyle = AMBER; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.9; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.arc(v.sx, v.sy, R + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+        label(b.open ? 'Asks to join' : 'Rich find', v.sx, v.sy - R - 14, AMBER, 0.9, 9);
+      }
       // A special world carries a small gold diamond; a world with one of your agents on it, a small eye.
       if (b.trait && !far) { ctx.fillStyle = AMBER; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(v.sx + R + 6, v.sy - 3); ctx.lineTo(v.sx + R + 9, v.sy); ctx.lineTo(v.sx + R + 6, v.sy + 3); ctx.lineTo(v.sx + R + 3, v.sy); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; }
       if (game.agents && game.agents.some((a) => a.owner === me && a.body === b.id)) { ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(v.sx - R - 7, v.sy, 4, 2.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = INK; ctx.fillRect(v.sx - R - 8, v.sy - 1, 2, 2); }
@@ -969,9 +981,10 @@ export function createView(canvas, plot, opts = {}) {
       const ppu = ppuAt(p);
       const scale = SHIP_SCALE * (CLASS_SCALE[s.cls] || 1);
       const hullPx = scale * ppu;
-      const c = known ? colorOf(s.owner) : looksLike(s, me) === NEUTRAL ? NEUTRAL_COLOR : AMBER;
+      const c = s.ev === 'raider' ? HOSTILE : s.ev ? AMBER : known ? colorOf(s.owner) : looksLike(s, me) === NEUTRAL ? NEUTRAL_COLOR : AMBER;
       if (s.owner === me && s.burn) burnSum += thrust / s.st.accel;
-      if (drawn < MAX_SHIPS && known) {
+      if (s.ev === 'rock') fallen(s, p, t);
+      else if (drawn < MAX_SHIPS && known) {
         drawn++;
         const fade = 1 - THREE.MathUtils.smoothstep(hullPx, 4, 16);
         const glint = fade <= 0 ? null : [s.burn ? 7 : 4.5, (s.burn ? 0.9 : 0.5) * fade, !!s.burn];
@@ -998,6 +1011,7 @@ export function createView(canvas, plot, opts = {}) {
       const q2 = proj(p.x + h.x, p.y + h.y, p.z + h.z);
       drawShipMark(s, sx, sy, Math.atan2(q2.y - sy, q2.x - sx), hullPx, known, c, ppu);
     }
+    if (stone.mesh && !live.has(stone.id)) { scene.remove(stone.mesh); stone.mesh.geometry.dispose(); stone.mesh = null; }
     for (const [bid, list] of rows) {
       const v = views[bid];
       // Just outside whatever is drawn round the world at this zoom, so the marks never drift away from it.
@@ -1012,11 +1026,11 @@ export function createView(canvas, plot, opts = {}) {
       const mine = s.owner === me, picked = sel.has(s.id), aimed = ui.targetShip === s.id;
       const cls = known && !s.unknown ? s.cls : null;
       const gs = cls === 'battleship' ? 6.5 : cls === 'corvette' ? 4.5 : 5.5;
-      if (far && cls === 'freighter' && !picked && !aimed) return; // freighters are left off the far view (and what is not drawn cannot be tapped)
-      shipScreen.set(s.id, { x: sx, y: sy, r: Math.max(16, hullPx * 0.6), civil: cls === 'freighter', at: s.at, park: mine && s.at !== null && !s.st.civil ? `p${s.at}` : null });
+      if (far && cls === 'freighter' && !picked && !aimed && !s.ev) return; // freighters are left off the far view (and what is not drawn cannot be tapped)
+      shipScreen.set(s.id, { x: sx, y: sy, r: Math.max(16, hullPx * 0.6), civil: cls === 'freighter' && !s.ev, at: s.at, park: mine && s.at !== null && !s.st.civil ? `p${s.at}` : null });
       // The mark fades as the real hull grows on screen.
       const ga = docked ? 1 : 1 - THREE.MathUtils.smoothstep(hullPx, 18, 40);
-      if (ga > 0.02) glyph(cls, sx, sy, ang, far ? gs * 0.75 : gs, c, !mine && !known, ga * (crippled(s) ? 0.6 : 1));
+      if (ga > 0.02) glyph(s.ev === 'rock' ? 'tender' : cls, sx, sy, ang, far ? gs * 0.75 : gs, c, !mine && !known, ga * (crippled(s) ? 0.6 : 1));
       // Rank: a short gold bar per step, over the mark.
       const rk = known && !far ? rankOf(s) : 0;
       for (let k = 0; k < rk; k++) { ctx.fillStyle = AMBER; ctx.fillRect(sx - (rk * 4 - 1) / 2 + k * 4, sy - gs - 5, 3, 1.5); }
@@ -1050,8 +1064,9 @@ export function createView(canvas, plot, opts = {}) {
         }
         if (crippled(s)) { ctx.strokeStyle = HOSTILE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 9, sy - 9); ctx.lineTo(sx - 4, sy - 4); ctx.moveTo(sx - 4, sy - 9); ctx.lineTo(sx - 9, sy - 4); ctx.stroke(); }
       }
-      if (s.board > 0) { ctx.strokeStyle = colorOf(s.boardBy); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 14, -Math.PI / 2, -Math.PI / 2 + Math.min(1, s.board / (s.st.civil ? RULES.board.freighter : RULES.board.warship)) * Math.PI * 2); ctx.stroke(); }
-      if ((picked || aimed) && known && cls !== 'freighter') names.push([s.name || '', sx, sy - (docked ? 22 : Math.max(16, hullPx * 0.7) + 8), aimed && !mine ? HOSTILE : INK]);
+      if (s.board > 0) { ctx.strokeStyle = colorOf(s.boardBy); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 14, -Math.PI / 2, -Math.PI / 2 + Math.min(1, s.board / boardTime(s)) * Math.PI * 2); ctx.stroke(); }
+      if (s.ev && !picked && !aimed && !watch && s.name) names.push([s.name, sx, sy - (docked ? 22 : Math.max(16, hullPx * 0.7) + 2), c]);
+      if ((picked || aimed) && known && (cls !== 'freighter' || s.ev)) names.push([s.name || '', sx, sy - (docked ? 22 : Math.max(16, hullPx * 0.7) + 8), aimed && !mine ? HOSTILE : INK]);
     }
     report.burn = Math.min(1, burnSum / 2);
 

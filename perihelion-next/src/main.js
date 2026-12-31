@@ -195,6 +195,7 @@ function apply(owner, c) {
     case 'search': return b && S.startSearch(game, b);
     case 'arrest': return b && S.arrestAgent(game, b);
     case 'feed': return b && S.feedAgent(game, b, c.what === 'weak' || c.what === 'strong' ? c.what : null);
+    case 'offer': return S.takeOffer(game, owner, c.id);
     case 'embargo': return S.setEmbargo(game, owner, !!c.on);
     case 'recall': { const w = game.bodies[c.at]; return w && S.recallAgent(game, owner, w); }
     case 'op': { const w = game.bodies[c.at]; return w && S.setAgentOp(game, owner, w, c.op); }
@@ -540,6 +541,7 @@ function selStats() {
     if (wait > 0) out.push(stat(ships.some((s) => s.pending || s.pend !== undefined) ? 'Leaves in' : 'Ready in', mmss(Math.ceil(wait / 4) * 4)));
   } else if (ui.selBody != null) {
     const b = game.bodies[ui.selBody], bm = S.batteryMax(b);
+    out.push(...newsStats(S.surpriseAt(game, b)));
     if (b.kind === 'comet') { out.push(...cometStats(b)); return `<div class="sts">${out.join('')}</div>`; }
     if (b.owner === me && b.blockaded) out.push(stat('Income', 'blockaded', 'bad'));
     else if (b.owner === me && (b.stun || 0) > game.time) out.push(stat('Income', 'stopped', 'bad'));
@@ -551,7 +553,8 @@ function selStats() {
     if (b.trait) out.push(`<button class="st gold" data-a="trait" data-v="${b.trait}">${icon('star')}${TRAITS[b.trait].name}</button>`);
   } else if (ui.targetShip != null) {
     const T = S.shipById(game, ui.targetShip);
-    if (T && T.st.civil && T.cargo != null && (T.owner === me || T.owner < 0)) out.push(stat('Cargo', Math.round(T.cargo)));
+    if (T && T.ev && T.ev !== 'convoy') out.push(...newsStats(S.surpriseShip(game, T)));
+    else if (T && T.st.civil && T.cargo != null && (T.owner === me || T.owner < 0)) out.push(stat('Cargo', Math.round(T.cargo)));
   }
   return out.length ? `<div class="sts">${out.join('')}</div>` : '';
 }
@@ -630,6 +633,9 @@ function stripHTML() {
   if (ui.targetShip != null) {
     const T = S.shipById(game, ui.targetShip);
     if (!T || !(ui.dev || T.seen[me])) { ui.targetShip = null; return ''; }
+    if (T.ev === 'rock') { const x = S.surpriseShip(game, T), w = x && game.bodies[x.at]; return `${plate('Rock', T.missed ? 'Pushed off' : w ? `On course for ${esc(w.name)}` : '', AMBER)}${T.missed ? '' : '<div class="sub">Get a warship beside it to push it off.</div>'}`; }
+    if (T.ev === 'liner') return `${plate(esc(T.name), 'Adrift', AMBER)}<div class="sub">Get a warship beside it to take the passengers.</div>`;
+    if (T.ev === 'raider') return plate('Raider', CLASSES[T.cls].name, HOSTILE, gauge('Hull', Math.round(T.hull), T.hull / T.st.hull));
     if (T.st.civil) return freighterHTML(T);
     if (S.looksLike(T, me) === NEUTRAL && !T.derelict) return `${plate('Freighter', 'Independent', AMBER, gauge('Speed', speedTxt(Math.round(Math.hypot(T.vx, T.vy, T.vz) * 20) / 20)))}${seenHTML(T)}`;
     if (T.derelict) return `${plate(esc(T.name), `Derelict ${CLASSES[T.cls].name.toLowerCase()}`, '')}<div class="sub">No power. Match it to board. It joins your fleet.</div>`;
@@ -935,6 +941,7 @@ function agentsHTML() {
 function sheetHTML() {
   if (ui.sheet === 'income') return incomeHTML();
   if (ui.sheet === 'agents') return agentsHTML();
+  if (ui.sheet === 'offer') return offerHTML();
   const tech = game.tech[me], sp = S.researchSpeed(game, me), pr = tech.project;
   let h = `<div class="head"><b>Research</b><small>${sp > 1 ? `Speed ${Math.round(sp * 100)}%` : ''}</small><button class="x" data-a="closeSheet">${icon('close')}</button></div><div class="tree">`;
   const state = (line, i, o) => (tech.picks[o.key] ? 'done' : pr && pr.key === o.key ? 'now' : i < tech[line] || (pr && pr.line === line && i === tech[line]) ? 'skip' : i === tech[line] ? (game.credits[me] < TECH_COST[i] ? 'open poor' : 'open') : 'lock');
@@ -958,10 +965,70 @@ function sheetHTML() {
 delegate($('sheet'), (a, v) => {
   if (a === 'closeSheet') { $('sheet').hidden = true; sfx('close'); }
   if (a === 'goAgent') { if (v === '') sfx('tap'); else { const b = game.bodies[+v]; $('sheet').hidden = true; clearSel(); ui.selBody = b.id; if (b.owner === me && S.has(b, 'agency')) { ui.wtabFor = b.id; ui.wtab = 'spies'; } view.focus(game, b.id, false); sfx('select'); } }
+  if (a === 'takeOffer') { if (S.cantTake(game, me, S.surpriseOf(game, +v))) sfx('deny'); else { act({ t: 'offer', id: +v }); sfx('confirm'); $('sheet').hidden = true; } }
   if (a === 'node') { ui.techSel = v; sfx('tap'); }
   if (a === 'research') { const [line, key] = v.split(':'); if (!S.cantResearch(game, me, line, key)) { act({ t: 'research', line, key }); sfx('confirm'); } else sfx('deny'); }
   refreshUI();
 });
+
+// ---- Things that turn up ------------------------------------------------------------
+// An icon and a word or two for the button that stays on screen while each one lasts.
+const NEWS = {
+  derelict: ['star', 'Derelict'], convoy: ['freight', 'Convoy'], liner: ['people', 'Liner'], rock: ['rock', 'Rock'], raiders: ['skull', 'Raiders'],
+  plea: ['flag', 'Asks to join'], vein: ['mine', 'Rich find'], ship: ['yard', 'For sale'], minds: ['lab', 'Scientists'],
+};
+/** What the notice says when it turns up. */
+function newsText(e) {
+  const b = e.at != null ? game.bodies[e.at].name : '';
+  if (e.kind === 'derelict') { const s = S.shipById(game, e.ship); return `Derelict ${s ? CLASSES[s.cls].name.toLowerCase() : ''}`; }
+  return { convoy: 'Convoy', liner: 'Liner adrift', rock: `Rock on course for ${b}`, raiders: `Raiders heading for ${b}`, plea: `${b} asks to join`, vein: `Rich find at ${b}`, ship: 'Ship for sale', minds: 'Scientists for hire' }[e.kind];
+}
+const newsLeft = (e) => mmss(Math.max(8, Math.ceil((e.until - game.time) / 8) * 8));
+/** Its button: with ships picked it becomes their target, else the view goes there. Offers open their sheet. */
+function goNews(e) {
+  if (!S.surpriseOf(game, e.id)) return;
+  if (S.forSale(e)) { const open = !$('sheet').hidden && ui.sheet === 'offer' && ui.offer === e.id; ui.sheet = 'offer'; ui.offer = e.id; $('sheet').hidden = open; sfx(open ? 'close' : 'open'); return; }
+  $('sheet').hidden = true;
+  const s = e.ship != null ? S.shipById(game, e.ship) : null;
+  if (s) {
+    if (!ui.sel.size) { clearSel(); ui.selBody = null; }
+    ui.targetShip = s.id; ui.target = null; ui.routes = null; sfx('tap');
+    if (!ui.sel.size) view.followShip(s.id);
+  } else if (e.at != null) {
+    const b = game.bodies[e.at];
+    if (ui.sel.size && !selShips().every((x) => x.at === b.id)) { setTarget(b.id); return; }
+    clearSel(); ui.selBody = b.id; sfx('select'); view.focus(game, b.id, false);
+  }
+}
+function newsHTML() {
+  return (game.surprises || []).map((e) => {
+    const on = e.ship != null ? ui.targetShip === e.ship : e.at != null ? (ui.sel.size ? ui.target : ui.selBody) === e.at : ui.sheet === 'offer' && ui.offer === e.id && !$('sheet').hidden;
+    const bad = e.at != null && game.bodies[e.at].owner === me && (e.kind === 'rock' || e.kind === 'raiders');
+    return `<button class="nw ${on ? 'on' : ''}" data-a="news" data-v="${e.id}" style="--c:${bad ? HOSTILE : AMBER}">${icon(NEWS[e.kind][0])}${NEWS[e.kind][1]}<b>${newsLeft(e)}</b></button>`;
+  }).join('');
+}
+delegate($('news'), (a, v) => { const e = S.surpriseOf(game, +v); if (e) goNews(e); refreshUI(); });
+/** An offer: what it is, its numbers and the button. */
+function offerHTML() {
+  const e = S.surpriseOf(game, ui.offer);
+  if (!e) { $('sheet').hidden = true; return ''; }
+  const why = S.cantTake(game, me, e), ship = e.kind === 'ship', pr = game.tech[me].project;
+  return `<div class="head"><b>${ship ? `${CLASSES[e.cls].name} for sale` : 'Scientists for hire'}</b><small>${newsLeft(e)}</small><button class="x" data-a="closeSheet">${icon('close')}</button></div>
+    <div class="sub">${ship ? 'It comes with its crew. The first to pay gets it.' : 'They finish your current research. The first to pay gets them.'}</div>
+    <div class="sts pad">${ship ? stat('Rank', RANKS[2]) + stat('Hull', S.statsFor(game, me, e.cls).hull) + stat('Fleet', `${S.fleetSize(game, me)}/${S.fleetCap(game, me)}`) : stat('Research', pr ? esc(S.techOption(pr.key).name) : 'None')}</div>
+    <button class="cta" data-a="takeOffer" data-v="${e.id}" ${why ? 'disabled' : ''}>${why && why !== 'Not enough credits' ? why : `${ship ? 'Buy' : 'Hire'} · ${e.price}`}</button>`;
+}
+/** What the panel says of a world or ship that is part of one. */
+function newsStats(e) {
+  if (!e) return [];
+  const left = newsLeft(e);
+  if (e.kind === 'plea') return [stat('Joins', 'first warship'), stat('Time left', left)];
+  if (e.kind === 'vein') return [stat('Rich find', rate(S.SURPRISE.vein.income * game.eco[me])), stat('Time left', left)];
+  if (e.kind === 'rock') return [stat('Lands in', left, 'bad'), stat('Push off', mmss(S.SURPRISE.rock.hold))];
+  if (e.kind === 'raiders') return [stat('Raiders', game.ships.filter((s) => s.ev === 'raider').length, 'bad'), stat('Bounty', S.SURPRISE.raiders.bounty)];
+  if (e.kind === 'liner') return [stat('Ship limit', '+1'), stat('Air for', left)];
+  return [];
+}
 
 // ---- Notices (icons under the top bar) -----------------------------------------------
 function notice(ic, color, text, jump) {
@@ -1037,7 +1104,7 @@ function drainEvents() {
     const toPoint = e.x !== undefined ? () => { view.endWatch(); view.orbit.comet = false; view.orbit.follow = null; view.orbit.ship = null; view.orbit.target.set(e.x, e.y, e.z); } : null;
     const mineC = ui.colors[me];
     switch (e.type) {
-      case 'contact': if (e.owner === me && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Ship sighted', toShip); sfx('contact'); } break;
+      case 'contact': if (e.owner === me && !(s && s.ev) && game.time - lastContact > 20) { lastContact = game.time; notice('contact', AMBER, 'Ship sighted', toShip); sfx('contact'); } break;
       case 'salvo': if (e.owner !== me && e.to === me && s && game.time - lastAlarm > 6) { lastAlarm = game.time; notice('torp', HOSTILE, 'Torpedoes', toShip); sfx('alarm'); } break;
       case 'system': if (e.owner === me && s) { notice('bolt', HOSTILE, `${s.name}: ${e.sys} out`, toShip); sfx('system'); } break;
       case 'repaired': if (e.owner === me) sfx('repaired'); break;
@@ -1049,7 +1116,25 @@ function drainEvents() {
       case 'built': if (e.owner === me) { notice(e.what, mineC, b.name, toBody); sfx('built'); } break;
       case 'launched': if (e.owner === me && s) { notice('yard', mineC, `${s.name} launched`, toShip); sfx('launched'); } break;
       case 'research': if (e.owner === me) { notice(e.line, AMBER, S.techOption(e.key).name, null); sfx('research'); } break;
-      case 'event': if (s) { notice(e.kind === 'derelict' ? 'star' : 'freight', AMBER, e.kind === 'derelict' ? `Derelict ${CLASSES[s.cls].name.toLowerCase()}` : 'Convoy', toShip); sfx('contact'); } break;
+      case 'event': {
+        // Your own world in danger is an alarm; anything else is news.
+        const x = S.surpriseOf(game, e.id), bad = b && b.owner === me && (e.kind === 'rock' || e.kind === 'raiders');
+        if (x) { notice(NEWS[e.kind][0], bad ? HOSTILE : AMBER, newsText(x), () => { goNews(x); refreshUI(); }); sfx(bad ? 'alarm' : 'contact'); }
+        break;
+      }
+      case 'surpriseWon': {
+        const won = e.owner === me, who = won ? '' : e.owner >= 0 ? game.names[e.owner] : '';
+        if (e.kind === 'plea') { notice('captured', ui.colors[e.owner], won ? `${b.name} joined you` : `${b.name} joined ${who}`, toBody); }
+        else if (e.kind === 'liner') notice('people', ui.colors[e.owner], won ? 'Passengers aboard: ship limit +1' : `${who} reached the liner`, toPoint);
+        else if (e.kind === 'rock') { if (e.owner !== undefined) notice('rock', won ? mineC : INK, 'Rock pushed off', toShip); }
+        else if (e.kind === 'raiders') { if (won) notice('credits', mineC, `Bounty +${e.n}`, toPoint); }
+        else if (e.kind === 'ship') notice('yard', ui.colors[e.owner], won && s ? `${s.name} joined you` : `${who} bought the ship`, won ? toShip : null);
+        else if (e.kind === 'minds' && !won) notice('lab', ui.colors[e.owner], `${who} hired the scientists`, null);
+        if (won) sfx('captured');
+        break;
+      }
+      case 'surpriseLost': notice('people', INK, 'Liner lost', null); break;
+      case 'rockHit': notice('rock', e.owner === me ? HOSTILE : INK, `Rock hit ${b.name}`, toBody); if (e.owner === me) sfx('lostWorld'); break;
       case 'agentCaught': if (e.owner === me) { notice('agent', HOSTILE, `Agent caught at ${b.name}`, toBody); sfx('lost'); } else if (e.by === me) { notice('agent', mineC, `Caught an agent at ${b.name}`, toBody); sfx('repaired'); } break;
       case 'comet': notice('sun', e.owner === me ? mineC : INK, `${b.name}: no ice left`, toBody); break;
       case 'score': notice('flag', e.owner === me ? mineC : ui.colors[e.owner], `${game.names[e.owner]} at ${e.n} of ${S.BEACON.win}`, null); break;
@@ -1091,6 +1176,7 @@ function worldFacts(b) {
   const out = [];
   if (b.kind === 'comet') return [['Ice', `${Math.ceil((b.ice / S.COMET.ice) * 20) * 5}%`]];
   if (b.trait) out.push(['Special', TRAITS[b.trait].name]);
+  { const e = S.surpriseAt(game, b); if (e) out.push([NEWS[e.kind][1], newsLeft(e)]); }
   if (S.isBeacon(game, b)) out.push(['Beacon', '+1/d']);
   if (b.home && b.owner !== me && b.owner >= 0) out.push(['Ships needed', `${S.CAPITAL_SHIPS}`]);
   if (b.mega) out.push([S.megaName(game, b.owner, b.mega.key), b.mega.done ? 'Done' : `${Math.floor((1 - b.mega.left / b.mega.total) * 10) * 10}%`]);
@@ -1100,6 +1186,7 @@ function worldFacts(b) {
 function shipFacts(s) {
   const rank = s.derelict || s.st.civil ? '' : RANKS[S.rankOf(s)];
   if (rank) return [['Rank', rank]];
+  if (s.ev === 'rock' || s.ev === 'liner') return [];
   return s.st.civil && s.cargo != null && (s.owner === me || s.owner < 0) ? [['Cargo', `${Math.round(s.cargo)}`]] : [];
 }
 /**
@@ -1146,7 +1233,7 @@ function hudCallouts() {
       if (T) { const bm = S.batteryMax(T); if (T.kind !== 'comet') trows.push(['Battery', bm ? `${Math.round(hpOf(T))}/${bm}` : 'None']); trows.push(...worldFacts(T)); }
       if (TS) trows.push(['Closing', speedTxt(Math.max(0, -((tp.x - ld.x) * (tp.vx - ld.vx) + (tp.y - ld.y) * (tp.vy - ld.vy) + (tp.z - ld.z) * (tp.vz - ld.vz)) / Math.max(1e-6, Math.hypot(tp.x - ld.x, tp.y - ld.y, tp.z - ld.z))))]);
       const known = T || TS.seen[me] === 2 || ui.dev;
-      if (TS) trows.unshift(['Class', TS.derelict ? `Derelict ${(CLASSES[TS.cls]?.name || '').toLowerCase()}` : S.looksLike(TS, me) === NEUTRAL ? 'Convoy' : known ? CLASSES[TS.cls].name : 'Unknown'], ...(known ? shipFacts(TS) : []));
+      if (TS) trows.unshift(['Class', TS.derelict ? `Derelict ${(CLASSES[TS.cls]?.name || '').toLowerCase()}` : TS.ev === 'rock' ? 'Rock' : TS.ev === 'liner' ? 'Liner' : TS.ev === 'raider' ? CLASSES[TS.cls].name : S.looksLike(TS, me) === NEUTRAL ? 'Convoy' : known ? CLASSES[TS.cls].name : 'Unknown'], ...(known ? shipFacts(TS) : []));
       out.push({ ...(T ? { body: T.id } : { ship: TS.id }), tag: 'Target', name: T ? T.name : known ? TS.name : 'Contact', rows: trows, accent: true });
     }
   } else if (ui.selBody != null && game.bodies[ui.selBody].kind === 'comet') {
@@ -1194,6 +1281,7 @@ function refreshUI() {
     el.hidden = !ac && !all;
     if (!el.hidden) setHTML(el, `<i>Agents</i><b>${all}/${ac}</b><span class="pips">${Array.from({ length: Math.max(ac, all) }, (_, i) => `<i class="${i < all - out ? 'on' : i < all ? 'out' : ''}"></i>`).join('')}</span>`);
   }
+  setHTML($('news'), newsHTML());
   const tech = game.tech[me];
   const rnd = $('rnd');
   rnd.querySelector('.bar').style.width = tech.project ? `${(1 - tech.project.left / tech.project.total) * 100}%` : '0';
@@ -1225,7 +1313,7 @@ function refreshUI() {
   hudCallouts();
   // The word on the panel's tab.
   $('strip').dataset.code = ui.sel.size > 1 ? 'Fleet' : ui.sel.size ? 'Ship' : ui.selBody != null ? (game.bodies[ui.selBody].kind === 'comet' ? 'Comet' : 'World') : 'Target';
-  $('sheet').dataset.code = ui.sheet === 'income' ? 'Income' : ui.sheet === 'agents' ? 'Agents' : 'Research';
+  $('sheet').dataset.code = ui.sheet === 'income' ? 'Income' : ui.sheet === 'agents' ? 'Agents' : ui.sheet === 'offer' ? 'Offer' : 'Research';
   if (!$('sheet').hidden) setHTML($('sheet'), sheetHTML());
   if (scn) setHTML($('brief'), briefHTML());
   syncTutorial();
@@ -1243,7 +1331,7 @@ $('brief').onclick = (e) => {
 
 // ---- Tutorial (the steps are in tutorial.js; the card and the outlines are here, as in the first game) ---------
 function startTutorial() {
-  game.credits[me] += 800;
+  game.credits[me] += 800; game.evT = 1200; // (nothing turns up while the steps are being learnt)
   tut = { i: 0, free: false, did: new Set(), target: firstTarget(game, me), held0: game.bodies.filter((b) => b.owner === me).length };
   tutCamera();
   $('brief').hidden = false;
@@ -1254,7 +1342,7 @@ function tutContext() {
   const o = view.orbit, c0 = tut.cam;
   const moved = 2 * (Math.abs(o.az - c0.az) + Math.abs(o.pol - c0.pol) + Math.abs(Math.log(o.dist / c0.dist))) + (3 * Math.hypot(o.target.x - c0.x, o.target.y - c0.y, o.target.z - c0.z)) / c0.dist;
   if (!tut.target || (tut.target.owner !== NEUTRAL && tut.target.owner !== me)) tut.target = firstTarget(game, me) || tut.target;
-  return { game, ui, me, warp: ui.warp, moved, touch: touchInput, target: tut.target, home: game.homes[me], gained: game.bodies.filter((b) => b.owner === me).length - tut.held0, sheet: !$('sheet').hidden && ui.sheet !== 'income' };
+  return { game, ui, me, warp: ui.warp, moved, touch: touchInput, target: tut.target, home: game.homes[me], gained: game.bodies.filter((b) => b.owner === me).length - tut.held0, sheet: !$('sheet').hidden && ui.sheet === 'research' };
 }
 function endTutorial(quiet = false) {
   if (!tut) return;

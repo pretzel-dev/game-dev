@@ -410,19 +410,72 @@ for (const [seed, cls] of [[3, ['frigate', 'frigate', 'corvette', 'escort']], [5
   ok(v.seen[0] === 1 && v.fix[0], 'a far contact is plotted'); v.vx = -300; S.step(g, 4);
   ok(Math.abs(S.plotted(v, 0, g.time).vx - 40) < 0.1, 'on the course it was last seen on');
 }
-// Derelicts and convoys turn up, and a derelict can be boarded.
+// Things that turn up (surprises.js): each kind, on the true-scale map.
 {
-  const g = S.createGame({ seed: 14, players: two, empty: true });
-  run(g, 400);
-  const d = g.ships.find((x) => x.derelict);
-  ok(d && d.seen[0] === 2 && d.seen[1] === 2, 'a derelict turns up and everyone sees her');
-  if (d) {
-    const b = free(g, 0, 'frigate', d.x + 1, d.z, d.vx, d.vz);
-    for (let i = 0; i < 25; i++) { b.x = d.x + 1; b.y = d.y; b.z = d.z; b.vx = d.vx; b.vy = d.vy; b.vz = d.vz; S.step(g, 1); }
-    ok(d.owner === 0 && !d.derelict && S.rankOf(d) >= 2, 'boarding a derelict makes her yours, a veteran');
+  const kinds = Object.keys(S.SURPRISE).filter((k) => S.SURPRISE[k].name);
+  /** A game in which this kind has just turned up. */
+  const with_ = (kind, seed = 14, prep = () => {}) => {
+    const g = S.createGame({ seed, players: [{ faction: 'mirror' }, { faction: 'deep' }], system: 'vast' });
+    prep(g); g.evT = 0; g.evLast = kinds.filter((k) => k !== kind); S.step(g, 0.25); g.evT = 1e9; S.step(g, 1);
+    return [g, (g.surprises || [])[0]];
+  };
+  const colony = (g) => { const b = g.bodies.find((x) => x.owner < 0 && x.kind === 'planet' && !x.giant); b.owner = 0; b.structures = [{ type: 'mine', level: 2, left: 0 }, { type: 'yard', level: 1, left: 0 }]; return b; };
+  /** A warship held beside another ship until `done`. */
+  const beside = (g, T, done, n = 240) => { const b = S.spawnShip(g, 0, 'frigate', null); while (n-- > 0 && !done()) { Object.assign(b, { x: T.x + 1, y: T.y, z: T.z, vx: T.vx, vy: T.vy, vz: T.vz, at: null }); S.step(g, 0.25); } return b; };
+  const all = kinds.map((k) => with_(k, 14, colony)[1]);
+  ok(all.every((e, i) => e && e.kind === kinds[i]), `all ${kinds.length} kinds of surprise can turn up`, all.map((e) => e && e.kind).join());
+  {
+    const [g, e] = with_('derelict'), d = S.shipById(g, e.ship);
+    ok(d.derelict && d.seen[0] === 2 && d.seen[1] === 2, 'a derelict turns up and everyone sees it');
+    beside(g, d, () => d.owner === 0, 200);
+    ok(d.owner === 0 && !d.derelict && S.rankOf(d) >= 2, 'boarding a derelict makes it yours, a veteran');
+    S.step(g, 1); ok(!g.surprises.length, 'and it is over');
   }
-  run(g, 700);
-  ok(g.events.some((e) => e.type === 'event' && e.kind === 'convoy'), 'an independent convoy sails');
+  {
+    const [g, e] = with_('liner'), T = S.shipById(g, e.ship), cap = S.fleetCap(g, 0);
+    beside(g, T, () => T.dead); ok(S.fleetCap(g, 0) === cap + 1, 'passengers from a liner raise the ship limit');
+  }
+  {
+    let b; const [g, e] = with_('rock', 14, (x) => { b = colony(x); }), T = S.shipById(g, e.ship);
+    run(g, S.SURPRISE.rock.last + 5);
+    ok(b.structures.length === 2 && b.structures[0].level === 1 && T.dead && !g.surprises.length, 'a rock lands: buildings lose a level, a yard stays');
+    const [g2, e2] = with_('rock', 14, colony), T2 = S.shipById(g2, e2.ship), b2 = g2.bodies[e2.at];
+    run(g2, 300); beside(g2, T2, () => T2.missed); run(g2, S.SURPRISE.rock.last);
+    ok(T2.missed && b2.structures[0].level === 2 && !g2.surprises.length, 'pushed off, it goes past');
+  }
+  {
+    const [g, e] = with_('plea'), b = g.bodies[e.at], f = S.spawnShip(g, 1, 'corvette', b), hp = b.bhp;
+    run(g, 12); ok(b.owner === 1 && !b.open && b.bhp >= hp && f.hull === f.st.hull, 'a world that asks to join does, without a shot');
+  }
+  {
+    const [g, e] = with_('vein'), b = g.bodies[e.at], was = S.incomeOf(b, g);
+    ok(was > S.SURPRISE.vein.income, 'a rich find pays'); run(g, S.SURPRISE.vein.last + 5); ok(S.incomeOf(b, g) < was, 'for a while');
+  }
+  {
+    const [g, e] = with_('raiders', 14, colony), b = g.bodies[e.at], r = e.ships.map((id) => S.shipById(g, id));
+    let shut = false; for (let i = 0; i < 1000 && !shut; i += 5) { run(g, 5); shut = b.blockaded; }
+    ok(shut && b.owner === 0, 'raiders stop a world\'s trade'); const c = g.credits[0];
+    for (let i = 0; i < 4; i++) S.spawnShip(g, 0, 'frigate', b);
+    const hurt = g.ships.filter((s) => s.owner === 0 && s.at === b.id); run(g, 150);
+    ok(r.every((s) => s.dead || s.owner === 0) && g.credits[0] > c + S.SURPRISE.raiders.bounty, 'and pay a bounty when they are shot down'); ok(hurt.some((s) => s.hurtT), 'they shoot back');
+  }
+  {
+    const [g, e] = with_('ship'); g.credits[0] = 0; ok(!S.takeOffer(g, 0, e.id), 'an offer needs the money'); g.credits[0] = 5000;
+    const n = S.warshipsOf(g, 0).length; ok(S.takeOffer(g, 0, e.id) && S.warshipsOf(g, 0).length === n + 1 && !S.takeOffer(g, 0, e.id), 'a ship is bought once');
+    const [h, m] = with_('minds'); h.credits[0] = 5000; ok(S.cantTake(h, 0, m), 'scientists need something to work on'); S.research(h, 0, 'drives', 'nozzles'); h.credits[0] = 5000; S.takeOffer(h, 0, m.id); S.step(h, 1); ok(S.knows(h, 0, 'nozzles'), 'and finish it');
+  }
+  // Flown for real: a ship sent the way a player sends one gets close enough, and stays (at world speed it once stopped just out of reach).
+  for (const [kind, seed] of [['rock', 20], ['liner', 21], ['derelict', 22]]) {
+    let b; const [g, e] = with_(kind, seed, (x) => { b = colony(x); }), T = S.shipById(g, e.ship), s = S.spawnShip(g, 0, 'frigate', kind === 'rock' ? b : g.homes[0]);
+    run(g, 25); S.setOrder(g, 0, [s.id], { type: 'attack', ship: T.id, mode: 'match', d0: 1.2, profile: 'hard' });
+    let n = 0; while (n++ < 600 && !T.missed && !T.dead && T.owner < 0) S.step(g, 1);
+    ok(n < 600 && (T.missed || T.dead || T.owner === 0), `a ship sent to a ${kind} gets alongside`);
+  }
+  // Saved and sent as they are.
+  {
+    const [g, e] = with_('rock', 14, colony), snap = JSON.parse(JSON.stringify(S.snapshot(g, 1)));
+    ok(snap.surprises[0].id === e.id && snap.ships.some((s) => s.ev === 'rock'), 'guests are told of them');
+  }
 }
 // Multiplayer: a snapshot hides what the player cannot see and survives a round trip.
 {

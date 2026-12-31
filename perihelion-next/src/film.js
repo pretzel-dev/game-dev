@@ -72,6 +72,7 @@ export function filmNote(game, e) {
     case 'megaDone': keep('mega', e.owner, { b: e.at, key: e.key }); break;
     case 'strike': { const k = game.strikes[game.strikes.length - 1]; keep('strike', e.owner, { b: e.at, t1: r1(k.t1), p: [k.x0, k.z0, k.cx, k.cz, k.x1, k.z1].map(Math.round) }); break; }
     case 'struck': keep('hit', e.owner, { b: e.at }); break;
+    case 'rockHit': keep('hit', e.owner, { b: e.at, rock: 1 }); break;
     case 'strikeDown': keep('down', e.owner, { b: e.at }); break;
     // Shots and damage: where a battle is going on. One every few seconds in a place is enough.
     case 'system': case 'salvo': {

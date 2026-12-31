@@ -5,7 +5,7 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  cometOf, cometPays, isBeacon, NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  shipById, cantTake, takeOffer, cometOf, cometPays, isBeacon, NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
   tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, unitOf, facOf, looksLike, plotted, shownDest, agentReport, readiness, suspicious, startSearch, foundAgent, arrestAgent, feedAgent, setEmbargo, warshipsOf, worldsOf,
 } from './sim.js';
@@ -187,6 +187,22 @@ function think(game, ai) {
     if (ai.siege != null && !cantBlackout(game, o) && fleet.some((s) => s.order && s.order.body === ai.siege && s.at === null)) startBlackout(game, o);
   }
   const mustering = t > 900 && !!foeHome && (arkThreat || mine.length >= 2 * worldsOf(game, foeHome.owner).length || (fleetSize(game, o) >= fleetCap(game, o) - 1 && game.credits[o] > 3000));
+  // Things that turn up. One ship goes for each, the nearest that can be there in time.
+  for (const e of game.surprises || []) {
+    if ((e.kind === 'ship' || e.kind === 'minds') && t > e.t0 + 60 && game.credits[o] > e.price + 250 && !cantTake(game, o, e) && will()) { takeOffer(game, o, e.id); continue; }
+    const own = e.at != null && game.bodies[e.at].owner === o;
+    const T = e.kind === 'liner' || e.kind === 'derelict' || (e.kind === 'rock' && own) ? shipById(game, e.ship) : null, w = e.kind === 'plea' ? game.bodies[e.at] : null;
+    if (!T && !w || T && (T.missed || !T.seen[o]) || (mustering || ai.siege != null) && e.kind !== 'rock' || d.skill < 0.5 || !will()) continue;
+    if (fleet.some((s) => s.order && (T ? s.order.type === 'attack' && s.order.ship === T.id : s.order.body === w.id) || w && s.at === w.id)) continue;
+    const p = T || game.bp[w.id];
+    for (const s of free.filter((s) => !s.order || !(s.order.type === 'attack' || s.order.type === 'form')).sort((x, y) => dist2(x, p) - dist2(y, p) || x.id - y.id).slice(0, 3)) {
+      const q = (T ? intercepts(game, [s.id], T.id) : routes(game, [s.id], w.id)).filter((x) => x.ok && x.reach && x.dv < s.dv * 0.6 && t + x.time + 20 < e.until).sort((x, y) => x.time - y.time)[0];
+      if (!q) continue;
+      setOrder(game, o, [s.id], T ? { type: 'attack', ship: T.id, mode: 'match', d0: 1.2, profile: q.profile } : { type: 'orbit', body: w.id, profile: q.profile });
+      free.splice(free.indexOf(s), 1);
+      break;
+    }
+  }
   const raiders = mustering || ai.siege != null ? [] : free.filter((s) => s.cls === 'corvette');
   const line = free.filter((s) => !raiders.includes(s) || raiders.length === free.length);
   // The comet: ships there come home when it is spent, or when the fleet is called together.
@@ -201,11 +217,11 @@ function think(game, ai) {
         const dd = dist2(f, s) * (f.owner < 0 ? 3 : 1); // an independent convoy is only worth a short chase
         if (dd < pd) { pd = dd; prey = f; }
       }
-      // A derelict warship is a free veteran: one ship goes for each, if the tanks reach it with fuel to spare.
-      const wreck = game.ships.find((f) => f.derelict && !fleet.some((x) => x.order && x.order.type === 'attack' && x.order.ship === f.id));
-      if (wreck && ai.d.skill > 0.5) {
-        const r = intercepts(game, [s.id], wreck.id).filter((x) => x.reach && x.dv < s.dv * 0.6).sort((x, y) => x.time - y.time)[0];
-        if (r && r.time < 900) { setOrder(game, o, [s.id], { type: 'attack', ship: wreck.id, mode: 'match', d0: 1.2, profile: r.profile }); continue; }
+      // At true scale: the undefended moons of its own planet before anything far away.
+      if (U > 1 && !s.order && s.at !== null && game.bodies[s.at].owner === o) {
+        const w = game.bodies.filter((b) => b.owner === NEUTRAL && b.kind !== 'comet' && batteryMax(b) <= 0 && dist2(game.bp[b.id], s) < U && !game.ships.some((x) => x.owner === o && (x.at === b.id || x.order?.body === b.id)))
+          .sort((x, y) => dist2(game.bp[x.id], s) - dist2(game.bp[y.id], s))[0];
+        if (w) { setOrder(game, o, [s.id], { type: 'orbit', body: w.id, profile: 'cruise' }); continue; }
       }
       // The comet, while it pays: one or two ships load ice there.
       if (comet && s.at === comet.id) continue;
@@ -345,8 +361,9 @@ function think(game, ai) {
       continue;
     }
     if (str < def * margin + 0.5) continue;
-    const worth = incomeOf(b) + (b.kind === 'planet' ? 1.2 : b.kind === 'station' ? 0.8 : 0.3) + (enemy ? 0.4 : 0) + (structure(b, 'yard') ? 1 : 0) + (isBeacon(game, b) ? 8 : 0);
-    const v = worth / (1 + dist2(p, here) / (220 * U) + def * 0.6);
+    const worth = incomeOf(b) + (b.kind === 'planet' ? 1.2 : b.kind === 'station' ? 0.8 : 0.3) + (enemy ? 0.4 : 0) + (structure(b, 'yard') ? 1 : 0) + (isBeacon(game, b) ? 8 : 0) + (b.rich > t + 300 ? 2 : 0);
+    // At true scale a moon next door is minutes away and the next planet the best part of a year: what is close comes first.
+    const v = worth / ((U > 1 ? 0.2 : 1) + dist2(p, here) / (220 * U) + def * 0.6);
     if (v > bestV) { bestV = v; best = b; }
   }
   if (!best) return;

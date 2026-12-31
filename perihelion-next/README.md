@@ -279,10 +279,21 @@ timed events) are still there to lift back if testing asks for them.
   calls it off and pays it back. A new module replaces the old one.
 - **Continue.** A solo match is saved in the browser as you play (one save) and
   Continue on the title screen goes on with it. The tutorial never replaces it.
-- **Derelicts and convoys.** Every several minutes a derelict warship turns up
-  adrift, or an independent convoy crosses the system, and everyone is told.
-  Match a derelict to board her: she joins you as a veteran. Match a convoy to
-  take its cargo.
+- **Surprises** (`src/surprises.js`). Every four to six minutes something turns up, and everyone is told at once. A
+  button under the top bar shows what it is and how long is left; tap it to go there, or to aim the ships you have
+  picked. Rivals go after them too. At most three at a time.
+
+  | What | What to do | What you get |
+  |---|---|---|
+  | Derelict | Get a warship beside it | A veteran ship |
+  | Convoy | Get a warship beside it | Its cargo |
+  | Liner adrift | Get a warship beside it | Ship limit +1 |
+  | Rock on course for a world | Hold a warship beside it, or shoot it | The world is spared: else every building loses a level |
+  | Raiders | Shoot them down at the world they are blockading | A bounty for each, and trade again |
+  | World asks to join | Be the first with a warship there | The world, without a fight |
+  | Rich find | Hold that world | More income for a while |
+  | Ship for sale | Pay first | A crewed warship |
+  | Scientists for hire | Pay first | Your current research, finished |
 - **Campaign.** Five wars in a row. Before each, pick one of two systems; the map shows the rival, its fleet, how to
   win and the prize. Up to four ships that lived come along with their crews and modules, and every prize lasts for the
   rest of the campaign. Rivals start with more ships as it goes on. One lost war can be tried again.

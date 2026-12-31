@@ -42,7 +42,7 @@ jobs:
         working-directory: perihelion
         run: |
           if [ "${{ github.event_name }}" != "push" ] || ! git cat-file -e "${{ github.event.before }}" 2>/dev/null \
-            || git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- src/sim.js src/ai.js tools/check-matches.mjs | grep -q .; then
+            || git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- src/sim.js src/ai.js src/surprises.js tools/check-matches.mjs | grep -q .; then
             npm run check:matches
           else
             echo "sim and AI unchanged: matches skipped"
@@ -69,7 +69,7 @@ jobs:
         working-directory: perihelion-next
         run: |
           if [ "${{ github.event_name }}" != "push" ] || ! git cat-file -e "${{ github.event.before }}" 2>/dev/null \
-            || git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- src/sim.js src/ai.js tools/check-matches.mjs | grep -q .; then
+            || git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- src/sim.js src/ai.js src/surprises.js tools/check-matches.mjs | grep -q .; then
             npm run check:matches
           else
             echo "sim and AI unchanged: matches skipped"
