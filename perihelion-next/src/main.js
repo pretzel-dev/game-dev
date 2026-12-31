@@ -62,7 +62,7 @@ window.addEventListener('pointerup', () => setTimeout(flush, 300), true);
 window.addEventListener('pointercancel', flush, true);
 
 const prefs = (() => {
-  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, music: true, ui: 1, gfx: 'high', conquest: false, winBy: null, system: 'vast', powers: 'new', dev: false, name: '', done: {} };
+  const d = { faction: 'concord', rivals: 1, level: 'normal', sound: true, music: true, ui: 1, gfx: 'high', conquest: false, winBy: null, worlds: 'any', spread: 'any', powers: 'new', dev: false, name: '', done: {} };
   try { return { ...d, ...JSON.parse(localStorage.getItem('perihelion2') || '{}') }; } catch { return d; }
 })();
 const save = () => { try { localStorage.setItem('perihelion2', JSON.stringify(prefs)); } catch { /* private mode */ } };
@@ -228,14 +228,19 @@ function rightClick(x, y) {
   if (!$('sheet').hidden) { $('sheet').hidden = true; sfx('close'); return; }
   if (!ui.sel.size) return;
   const ships = selShips();
-  let hit = view.pick(x, y);
+  // What can be a target there: not the ships being ordered, nor where they already are.
+  const all = view.pickAll(x, y), list = all.filter((h) => {
+    if (h.body != null) return !ships.every((k) => k.at === h.body);
+    const T = h.ship != null && S.shipById(game, h.ship);
+    return !!T && !(mine(T) && !T.st.civil && (ui.sel.has(T.id) || (T.at !== null && ships.every((k) => k.at === T.at))));
+  });
+  const i = list.findIndex((h) => (h.body != null ? ui.target === h.body : ui.targetShip === h.ship)), hit = list[(i + 1) % (list.length || 1)] || null; // (again: the next thing there)
   if (hit && hit.ship != null) {
     const T = S.shipById(game, hit.ship);
-    if (T && mine(T) && !T.st.civil && (ui.sel.has(T.id) || (T.at !== null && ships.every((k) => k.at === T.at)))) { const w = view.pick(x, y, false); hit = w && w.body != null ? w : null; }
-    else if (T) { ui.targetShip = T.id; ui.target = null; ui.routes = null; ui.sentKey = null; sfx('tap'); refreshUI(); return; }
+    if (T) { ui.targetShip = T.id; ui.target = null; ui.routes = null; ui.sentKey = null; sfx('tap'); refreshUI(); return; }
   }
-  if (hit && hit.body != null && !ships.every((k) => k.at === hit.body)) { setTarget(hit.body); refreshUI(); return; }
-  if (!hit) { ui.target = null; ui.targetShip = null; ui.routes = null; sfx('close'); refreshUI(); }
+  if (hit) { setTarget(hit.body); refreshUI(); return; }
+  if (!all.length) { ui.target = null; ui.targetShip = null; ui.routes = null; sfx('close'); refreshUI(); }
 }
 /** Mouse left-click: only ever selects (a world, a ship, or nothing). Shift-click adds or drops one of your ships. */
 function clickSelect(hit, double) {
@@ -258,7 +263,7 @@ function clickSelect(hit, double) {
   clearSel(); ui.selBody = null;
 }
 /** The comet is only to look at: its readout, and a second tap flies in on it. */
-function pickComet(double) { const again = ui.comet; clearSel(); ui.selBody = null; ui.comet = true; view.followComet(double || again); sfx('select'); }
+function pickComet(double) { const b = S.cometOf(game); if (b) { clearSel(); ui.selBody = b.id; sfx('select'); view.focus(game, b.id, double); return; } const again = ui.comet; clearSel(); ui.selBody = null; ui.comet = true; view.followComet(double || again); sfx('select'); }
 function setTarget(bodyId) { ui.target = bodyId; ui.targetShip = null; ui.routeKey = null; ui.sentKey = null; refreshRoutes(); sfx('tap'); }
 function refreshRoutes() {
   if (ui.target == null || !ui.sel.size) { ui.routes = null; return; }
@@ -269,17 +274,11 @@ function refreshRoutes() {
   if (!same) { ui.starKey = key; ui.starT = game.time; }
   ui.starPass = st ? { side: st.side, pass: st.pass } : same && ui.starPass ? undefined : null;
 }
-function tap(x, y, double) {
+function tap(hit, double) {
   if (!live()) return;
   // Clicking the map closes the research or income sheet.
   if (!$('sheet').hidden) { $('sheet').hidden = true; sfx('close'); return; }
-  let hit = view.pick(x, y);
   if (!touchInput) { clickSelect(hit, double); return; } // (a mouse selects with the left button and orders with the right)
-  // With ships selected, a tap on a world means "go there" even if one of your own ships is drawn over it.
-  if (hit && hit.ship != null && ui.sel.size) {
-    const s = S.shipById(game, hit.ship), w = view.pick(x, y, false);
-    if (s && mine(s) && w && !selShips().every((k) => k.at === w.body)) hit = w;
-  }
   if (hit && hit.ship != null) {
     const s = S.shipById(game, hit.ship);
     if (!s) return;
@@ -541,6 +540,7 @@ function selStats() {
     if (wait > 0) out.push(stat(ships.some((s) => s.pending || s.pend !== undefined) ? 'Leaves in' : 'Ready in', mmss(Math.ceil(wait / 4) * 4)));
   } else if (ui.selBody != null) {
     const b = game.bodies[ui.selBody], bm = S.batteryMax(b);
+    if (b.kind === 'comet') { out.push(...cometStats(b)); return `<div class="sts">${out.join('')}</div>`; }
     if (b.owner === me && b.blockaded) out.push(stat('Income', 'blockaded', 'bad'));
     else if (b.owner === me && (b.stun || 0) > game.time) out.push(stat('Income', 'stopped', 'bad'));
     if (b.mega && b.owner !== me) out.push(b.mega.done ? stat(S.megaName(game, b.owner, b.mega.key), b.mega.key === 'ark' ? `leaves in ${mmss(Math.ceil(b.mega.hold / 8) * 8)}` : 'done') : stat(S.megaName(game, b.owner, b.mega.key), `${Math.floor((1 - b.mega.left / b.mega.total) * 10) * 10}%`));
@@ -646,6 +646,7 @@ function stripHTML() {
     const bm = S.batteryMax(b);
     const inc = own && !b.blockaded && !((b.stun || 0) > game.time) ? S.incomeOf(b, game) * S.haulBonus(game, b) : null;
     const gg = (inc != null ? gauge('Income', rate(inc).replace('/d', '')) : '') + (bm ? gauge('Battery', `${Math.round(hpOf(b) / 10) * 10}`, hpOf(b) / bm, hpOf(b) <= 0 ? 'bad' : '') : '');
+    if (b.kind === 'comet') return plate(esc(b.name), 'Comet', '', gauge('Ice', `${Math.ceil((b.ice / S.COMET.ice) * 20) * 5}%`, b.ice / S.COMET.ice));
     let h = plate(esc(b.name), `${b.home ? 'Capital' : b.giant ? 'Gas giant' : b.kind} · ${own ? 'Yours' : esc(who)}`, b.owner === NEUTRAL ? '' : ui.colors[b.owner], gg);
     const here = game.ships.filter((s) => s.at === b.id && mine(s) && !s.st.civil);
     // Your world: tabs for what is built, the shipyard and the ships in orbit.
@@ -908,6 +909,7 @@ function incomeHTML() {
     const b = game.bodies[l.body];
     h += `<div class="line"><div class="what"><b>${esc(b.name)}</b><span${l.how === 'blockaded' ? ` style="color:${HOSTILE}"` : ''}>${how[l.how]}</span></div><span class="num">${l.how === 'blockaded' ? '0' : rate(l.rate)}</span></div>`;
   }
+  if (inc.ice) h += `<div class="line"><div class="what"><b>${esc(S.cometOf(game).name)}</b><span>Ice</span></div><span class="num">${rate(inc.ice)}</span></div>`;
   if (inc.upkeep) h += `<div class="line"><div class="what"><b>Ships</b><span>Upkeep</span></div><span class="num">${rate(-inc.upkeep)}</span></div>`;
   const fr = game.ships.filter((x) => x.owner === me && x.st.civil);
   const waiting = game.bodies.reduce((n, b) => n + (b.owner === me ? b.stock : 0), 0);
@@ -982,6 +984,21 @@ function watchComet() {
   const near = (x) => cometAt(game, x).r < cometPath(game).au * 1.25;
   if (near(t) && !near(was)) notice('sun', INK, cometPath(game).name, () => pickComet(false));
 }
+/** When the comet is near enough to the star for its ice to be loaded: from, to. */
+const iceDays = new WeakMap();
+function iceTimes(b) {
+  let d = iceDays.get(game);
+  if (!d) { const { T } = cometPath(game); let w = 0; while (w < T * 3 && cometAt(game, T + w).r < b.r * S.COMET.reach) w += 8; iceDays.set(game, (d = [T - w, T + w])); }
+  return d;
+}
+/** Its numbers: what it pays now, or when it will. */
+function cometStats(b) {
+  const [t0, t1] = iceTimes(b), c = S.cometCrew(game, b), one = `+${perDay(S.COMET.rate * game.eco[me])}/d`;
+  if (b.ice <= 0) return [stat('Ice', 'none left')];
+  if (game.time > t1) return [stat('Ice', 'frozen')];
+  if (game.time < t0) return [stat('Ice from', dayTxt(t0)), stat('A ship', one), stat('Most', '3 ships')];
+  return [c.fought ? stat('Loading', 'contested', 'bad') : c.owner === me ? stat('Loading', `+${perDay(S.COMET.rate * c.n * game.eco[me])}/d`) : c.owner >= 0 ? stat('Loading', esc(game.names[c.owner]), 'bad') : stat('A ship', one), stat('Ships', `${c.owner === me ? c.n : 0}/${S.COMET.most}`), stat('Until', dayTxt(t1))];
+}
 let lastContact = -99, lastAlarm = -99;
 // Enemy warships known to be making for your capital: one alert for each group as it is found out. It needs what
 // the game already asks for to know a course: the ship identified, and signals intercept or an Ansible array.
@@ -1034,6 +1051,7 @@ function drainEvents() {
       case 'research': if (e.owner === me) { notice(e.line, AMBER, S.techOption(e.key).name, null); sfx('research'); } break;
       case 'event': if (s) { notice(e.kind === 'derelict' ? 'star' : 'freight', AMBER, e.kind === 'derelict' ? `Derelict ${CLASSES[s.cls].name.toLowerCase()}` : 'Convoy', toShip); sfx('contact'); } break;
       case 'agentCaught': if (e.owner === me) { notice('agent', HOSTILE, `Agent caught at ${b.name}`, toBody); sfx('lost'); } else if (e.by === me) { notice('agent', mineC, `Caught an agent at ${b.name}`, toBody); sfx('repaired'); } break;
+      case 'comet': notice('sun', e.owner === me ? mineC : INK, `${b.name}: no ice left`, toBody); break;
       case 'score': notice('flag', e.owner === me ? mineC : ui.colors[e.owner], `${game.names[e.owner]} at ${e.n} of ${S.BEACON.win}`, null); break;
       case 'agentReady': if (e.owner === me) { notice('agent', mineC, `Agent ready at ${b.name}`, toBody); sfx('confirm'); } break;
       case 'agentIn': if (e.owner === me) { notice('agent', mineC, `Agent in place at ${b.name}`, toBody); sfx('confirm'); } break;
@@ -1071,6 +1089,7 @@ $('menuBtn').innerHTML = icon('menu');
 /** What sets a target world apart. (The panel is showing your ships by then, so it cannot say.) */
 function worldFacts(b) {
   const out = [];
+  if (b.kind === 'comet') return [['Ice', `${Math.ceil((b.ice / S.COMET.ice) * 20) * 5}%`]];
   if (b.trait) out.push(['Special', TRAITS[b.trait].name]);
   if (S.isBeacon(game, b)) out.push(['Beacon', '+1/d']);
   if (b.home && b.owner !== me && b.owner >= 0) out.push(['Ships needed', `${S.CAPITAL_SHIPS}`]);
@@ -1124,12 +1143,15 @@ function hudCallouts() {
     if (tp) {
       const trows = [['Range', distTxt(Math.hypot(tp.x - ld.x, tp.y - ld.y, tp.z - ld.z))]];
       if (chosen && T) trows.push(['Arrive', dayTxt(game.time + chosen.time)]);
-      if (T) { const bm = S.batteryMax(T); trows.push(['Battery', bm ? `${Math.round(hpOf(T))}/${bm}` : 'None']); trows.push(...worldFacts(T)); }
+      if (T) { const bm = S.batteryMax(T); if (T.kind !== 'comet') trows.push(['Battery', bm ? `${Math.round(hpOf(T))}/${bm}` : 'None']); trows.push(...worldFacts(T)); }
       if (TS) trows.push(['Closing', speedTxt(Math.max(0, -((tp.x - ld.x) * (tp.vx - ld.vx) + (tp.y - ld.y) * (tp.vy - ld.vy) + (tp.z - ld.z) * (tp.vz - ld.vz)) / Math.max(1e-6, Math.hypot(tp.x - ld.x, tp.y - ld.y, tp.z - ld.z))))]);
       const known = T || TS.seen[me] === 2 || ui.dev;
       if (TS) trows.unshift(['Class', TS.derelict ? `Derelict ${(CLASSES[TS.cls]?.name || '').toLowerCase()}` : S.looksLike(TS, me) === NEUTRAL ? 'Convoy' : known ? CLASSES[TS.cls].name : 'Unknown'], ...(known ? shipFacts(TS) : []));
       out.push({ ...(T ? { body: T.id } : { ship: TS.id }), tag: 'Target', name: T ? T.name : known ? TS.name : 'Contact', rows: trows, accent: true });
     }
+  } else if (ui.selBody != null && game.bodies[ui.selBody].kind === 'comet') {
+    const c = cometAt(game), p = cometPath(game), b = game.bodies[ui.selBody];
+    out.push({ body: b.id, tag: 'Comet', name: b.name.slice(6), rows: [['Speed', speedTxt(Math.hypot(c.vx, c.vy, c.vz))], ['From star', distTxt(c.r)], ['Closest', `${dayTxt(p.T)}, ${distTxt(p.q)}`]] });
   } else if (ui.selBody != null) {
     const b = game.bodies[ui.selBody];
     const root = b.parent !== null ? game.bodies[b.parent] : b, rp = S.posAt(game, root, game.time);
@@ -1202,7 +1224,7 @@ function refreshUI() {
   setHTML($('strip'), sh);
   hudCallouts();
   // The word on the panel's tab.
-  $('strip').dataset.code = ui.sel.size > 1 ? 'Fleet' : ui.sel.size ? 'Ship' : ui.selBody != null ? 'World' : 'Target';
+  $('strip').dataset.code = ui.sel.size > 1 ? 'Fleet' : ui.sel.size ? 'Ship' : ui.selBody != null ? (game.bodies[ui.selBody].kind === 'comet' ? 'Comet' : 'World') : 'Target';
   $('sheet').dataset.code = ui.sheet === 'income' ? 'Income' : ui.sheet === 'agents' ? 'Agents' : 'Research';
   if (!$('sheet').hidden) setHTML($('sheet'), sheetHTML());
   if (scn) setHTML($('brief'), briefHTML());
@@ -1299,29 +1321,54 @@ function titleNav() {
   $('nav').innerHTML = `${old ? `<button data-a="continue">Continue<small>${esc(old.game.names[0] === 'You' ? FACTIONS[old.game.factions[0]].name : old.game.names[0])} · ${mmss(old.game.time)}</small></button>` : ''}<button data-a="setup">New game</button><button data-a="campaign">Campaign${campNote()}</button><button data-a="tutorial">Tutorial</button><button data-a="daily">Daily<small>${day}</small></button><button data-a="mp">Multiplayer</button><button data-a="manual">Manual</button>`;
   $('fine').innerHTML = `<button data-a="sound">Sound ${prefs.sound ? 'on' : 'off'}</button>${audio.hasMusic ? `<button data-a="music" title="${HINT.music}">Music ${prefs.music ? 'on' : 'off'}</button>` : ''}<button data-a="text">Text ${prefs.ui === 1 ? 'standard' : prefs.ui > 1 ? 'large' : 'small'}</button><button data-a="gfx">Graphics ${prefs.gfx === 'low' ? 'low' : 'high'}</button>${faults.count() ? `<button data-a="faults" title="${HINT.faults}">Copy error report</button>` : ''}`;
 }
-const SYS_LABEL = { vast: 'True scale', yellow: 'Yellow', red: 'Red', dust: 'Young', random: 'Random' };
-const systemPref = () => (SYS_LABEL[prefs.system] ? prefs.system : 'vast');
-/** Which kind of system to play in, with the picked one's rule in a line under it. */
-function systemRow() {
-  const k = systemPref(), K = S.SYSTEMS[k];
-  return `<p class="lbl">System</p>${seg('system', Object.keys(SYS_LABEL), k, (x) => SYS_LABEL[x])}<p class="hint sysr">${K ? `<b>${K.name}</b> ${K.text}` : 'Yellow, red or young.'}</p>`;
-}
-function setupPanel(daily = false) {
-  showPanel(`${head(daily ? 'Daily system' : 'New game')}${factionOpts(side())}`
-    + `<p class="lbl">Rivals</p>${seg('rivals', [1, 2], prefs.rivals)}<p class="lbl">AI</p>${seg('level', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}`
-    + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}<p class="hint sysr">${WIN_TEXT[winBy()]}</p>`)
-    + (daily ? '' : systemRow())
-    + (saved.has() ? '<p class="hint">Replaces your saved game</p>' : '')
-    + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Start</button>`);
-  panel.dataset.screen = daily ? 'daily' : 'setup';
-}
-function launch(seed, daily = false) {
+/** How the map is made: two settings, and the one it has rolled, drawn small. Tap it for another. */
+const MAP_LABEL = { any: 'Any', few: 'Few', many: 'Many', near: 'Near', far: 'Far' };
+const mapPref = () => ({ worlds: S.MAP_OPTS.worlds.includes(prefs.worlds) ? prefs.worlds : 'any', spread: S.MAP_OPTS.spread.includes(prefs.spread) ? prefs.spread : 'any' });
+const newSeed = () => (Math.random() * 1e9) | 0;
+let rolled = newSeed(), rolledMap = { key: '', html: '' };
+function soloPlayers(seed) {
   const others = S.POWERS[powersPref()].filter((k) => k !== side());
   const r = S.rng(seed);
   if (r() < 0.5) others.reverse();
   const players = [{ faction: side(), name: prefs.name || 'You' }];
   for (let i = 0; i < prefs.rivals; i++) players.push({ faction: others[i], ai: prefs.level });
-  start(S.createGame({ seed, players, winBy: daily ? 'capital' : winBy(), system: daily ? 'vast' : systemPref() }), { players, mode: 'solo' });
+  return players;
+}
+function mapRow(seed, players) {
+  const m = mapPref();
+  return `<p class="lbl">Worlds</p>${seg('worlds', S.MAP_OPTS.worlds, m.worlds, (k) => MAP_LABEL[k])}<p class="lbl">Distances</p>${seg('spread', S.MAP_OPTS.spread, m.spread, (k) => MAP_LABEL[k])}${mapStrip(seed, players, m)}`;
+}
+/** The system from the star outward: worlds by size, moons over them, rock as dots, capitals in their colours. */
+function mapStrip(seed, players, map) {
+  const key = JSON.stringify([seed, players.map((p) => p.faction), map]);
+  if (rolledMap.key === key) return rolledMap.html;
+  const g = S.createGame({ seed, players, system: 'vast', map }), top = g.bodies.filter((b) => b.parent === null && b.kind !== 'comet'), planets = top.filter((b) => b.kind !== 'asteroid');
+  const W = 340, H = 62, far = Math.max(...top.map((b) => b.r)), x = (r) => 16 + 312 * Math.sqrt(r / far), n = (v) => v.toFixed(1), r = S.rng(seed + 5);
+  let d = `<circle cx="-4" cy="34" r="12" fill="#fff"/><path d="M10 34H${W}" stroke="rgba(255,255,255,.18)"/>`;
+  for (const b of g.belts) for (let i = 0; i < 44; i++) d += `<circle cx="${n(x(b.r + (r() - 0.5) * 2 * b.w))}" cy="${n(34 + (r() - 0.5) * 34)}" r=".6" fill="#9aa"/>`;
+  for (const b of top) if (b.kind === 'asteroid') d += `<circle cx="${n(x(b.r))}" cy="${n(34 + (r() - 0.5) * 24)}" r="1.1" fill="#cdd"/>`;
+  for (const b of planets) {
+    const R = 1.4 + b.size * 1.25, moons = g.bodies.filter((m) => m.parent === b.id && m.kind === 'moon'), home = g.homes.find((h) => h === b || h.parent === b.id), c = home ? FACTION_COLORS[g.factions[home.owner]] : '';
+    d += `<circle cx="${n(x(b.r))}" cy="34" r="${n(R)}" fill="${c || (b.giant ? '#a9b0b3' : '#e8eded')}"/>`;
+    moons.forEach((m, k) => { d += `<circle cx="${n(x(b.r))}" cy="${n(34 - R - 4 - k * 3.6)}" r="${n(0.7 + m.size * 0.6)}" fill="#cdd"/>`; });
+    if (c) d += `<path d="M${n(x(b.r) - 4)} 56h8" stroke="${c}" stroke-width="2"/>`;
+  }
+  const count = g.bodies.filter((b) => b.kind !== 'comet').length;
+  return (rolledMap = { key, html: `<button class="mapv" data-a="reroll" title="Another map"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${d}</svg><span class="sts">${stat('Map', S.SHAPES[g.layout].name)}${stat('Worlds', count)}<em>Another</em></span></button>` }).html;
+}
+function setupPanel(daily = false) {
+  showPanel(`${head(daily ? 'Daily system' : 'New game')}${factionOpts(side())}`
+    + `<p class="lbl">Rivals</p>${seg('rivals', [1, 2], prefs.rivals)}<p class="lbl">AI</p>${seg('level', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}`
+    + (daily ? '' : `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}<p class="hint sysr">${WIN_TEXT[winBy()]}</p>`)
+    + (daily ? '' : mapRow(rolled, soloPlayers(rolled)))
+    + (saved.has() ? '<p class="hint">Replaces your saved game</p>' : '')
+    + `<button class="cta" data-a="${daily ? 'launchDaily' : 'launch'}">Start</button>`);
+  panel.dataset.screen = daily ? 'daily' : 'setup';
+}
+function launch(seed, daily = false) {
+  const players = soloPlayers(seed);
+  start(S.createGame({ seed, players, winBy: daily ? 'capital' : winBy(), system: 'vast', map: daily ? null : mapPref() }), { players, mode: 'solo' });
+  rolled = newSeed(); // (the next New game shows a map of its own)
   game.daily = daily ? S.dailySeed().key : null;
 }
 /** Solo matches (not the tutorial or a scenario) are saved as you play, and picked up from the title. */
@@ -1410,7 +1457,8 @@ function manualPanel() {
     ${k('agent', 'An Agency trains agents. They travel by courier. The longer one is in place, the bigger the job it can do. Traces give it away. One can also guard a world of yours.')}
     ${k('array', 'A Sensor array shows ships over a very large area. Use Watch on another world to see what is really there.')}
     ${k('contact', 'With Signals intercept you can build decoys and send false signals.')}
-    ${S.LISTED.slice(1).map((x) => k('sun', `${S.SYSTEMS[x].name}: ${S.SYSTEMS[x].text}`)).join('')}
+    ${k('sun', 'A comet passes the star in every match. Keep ships at it to load ice for credits and fuel. Three ships load at once. Nobody loads while two powers are there.')}
+    ${k('sun', 'The main drive gets much stronger away from planets.')}
     <p>Mouse: drag to move, right-drag to turn, wheel to zoom. Keys: WASD move, Q/E turn, Space pause, 1 to 4 speed, H system, R research, F view ship, V fight, Esc back.</p></div>`);
 }
 const END_ROWS = [['Ships built', 'built'], ['Ships lost', 'lost'], ['Ships destroyed', 'killed'], ['Worlds taken', 'captured'], ['Worlds lost', 'worldsLost'], ['Freighters home', 'hauled'], ['Freighters raided', 'raided'], ['Research', 'research']];
@@ -1557,8 +1605,9 @@ function lobbyPanel() {
   const host = mode === 'hostLobby';
   showPanel(`${head('Lobby', 'leaveLobby')}<p class="lbl">Room code</p><div class="code">${lobby.code || '·····'}</div><div class="opts">`
     + lobby.seats.map((s, i) => `<div class="opt" style="--c:${FACTION_COLORS[s.faction] || '#888'}"><i class="sw"></i><div><b>${esc(s.name)}${i === lobby.you ? ' (you)' : ''}</b><span>${FACTIONS[s.faction]?.name || ''}${s.online ? '' : ' · away'}</span></div>${host && i > 0 ? `<button class="mark" style="visibility:visible" data-a="kick" data-v="${i}">${icon('close')}</button>` : ''}</div>`).join('')
-    + `</div>${host ? `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}${systemRow()}<p class="lbl">Add an AI</p>${seg('lobbyLevel', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}<button class="cta ghost" data-a="addAI">Add AI</button><button class="cta" data-a="startMP">Start</button>` : '<p class="hint">Waiting for the host to start</p>'}`);
+    + `</div>${host ? `<p class="lbl">Win by</p>${seg('winby', WIN_BY, winBy(), (k) => WIN_LABEL[k])}${mapRow(rolled, lobbyPlayers())}<p class="lbl">Add an AI</p>${seg('lobbyLevel', LEVEL_KEYS, prefs.level, (k) => LEVELS[k].name)}<button class="cta ghost" data-a="addAI">Add AI</button><button class="cta" data-a="startMP">Start</button>` : '<p class="hint">Waiting for the host to start</p>'}`);
 }
+const lobbyPlayers = () => (lobby.seats.length > 1 ? lobby.seats : [{ faction: side() }, { faction: S.POWERS[powersPref()].find((k) => k !== side()) }]).map((s) => ({ faction: s.faction }));
 function hostGame() {
   prefs.name = cleanName($('mpname').value); save();
   lobby = { code: '', seats: [], you: 0 };
@@ -1569,7 +1618,7 @@ function hostGame() {
     cmd: (i, cmd) => { if (mode === 'host' && !paused) apply(i, cmd); },
     error: (t) => { closeRoom(); mpPanel(t); },
     left: () => {},
-    rejoin: (i) => { filmSent.delete(i); room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i, winBy: game.winBy, system: game.system }); },
+    rejoin: (i) => { filmSent.delete(i); room.sendTo(i, { t: 'start', seed: game.seed, players: game.mpPlayers, you: i, winBy: game.winBy, system: game.system, map: game.map }); },
   }, side());
   lobbyPanel();
 }
@@ -1583,7 +1632,7 @@ function joinGame() {
     message: (m) => {
       if (m.t === 'lobby') { lobby.seats = m.seats; lobby.you = m.you; lobby.code = m.code; if (mode === 'guestLobby') lobbyPanel(); }
       else if (m.t === 'full' || m.t === 'kicked') { closeRoom(); mpPanel(m.why || 'Removed from the room'); }
-      else if (m.t === 'start') { start(S.createGame({ seed: m.seed, players: m.players, mp: true, winBy: m.winBy, system: m.system }), { players: m.players, mode: 'guest', me: m.you }); }
+      else if (m.t === 'start') { start(S.createGame({ seed: m.seed, players: m.players, mp: true, winBy: m.winBy, system: m.system, map: m.map }), { players: m.players, mode: 'guest', me: m.you }); }
       else if (m.t === 'snap' && mode === 'guest') { S.applySnapshot(game, m.s, me); game.acc = 0; if (m.fx) ui.pendingFx = (ui.pendingFx || []).concat(m.fx); }
       else if (m.t === 'film' && mode === 'guest') { game.film = JSON.parse(m.film); if (ended) showFilm(); }
       else if (m.t === 'paused') paused = m.paused;
@@ -1597,10 +1646,10 @@ function startMP() {
   const players = room.seats.map((s) => ({ faction: s.faction, name: s.name, ai: s.kind === 'ai' ? s.difficulty : null }));
   if (players.length < 2) return;
   room.start();
-  const seed = (Math.random() * 1e9) | 0;
-  const g = S.createGame({ seed, players, mp: true, winBy: winBy(), system: systemPref() });
+  const seed = rolled, map = mapPref(); rolled = newSeed();
+  const g = S.createGame({ seed, players, mp: true, winBy: winBy(), system: 'vast', map });
   g.mpPlayers = players;
-  room.seats.forEach((s, i) => { if (s.kind === 'human' && i > 0) room.sendTo(i, { t: 'start', seed, players, you: i, winBy: winBy(), system: g.system }); });
+  room.seats.forEach((s, i) => { if (s.kind === 'human' && i > 0) room.sendTo(i, { t: 'start', seed, players, you: i, winBy: winBy(), system: g.system, map }); });
   start(g, { players, mode: 'host', me: 0 });
 }
 const WIN_BY = ['capital', 'conquest', 'beacons', 'ark'];
@@ -1619,7 +1668,7 @@ function clickPanel(a, v) {
     case 'faction': prefs.faction = v; save(); if (panel.dataset.screen === 'campnew') campaignNew(); else if (panel.dataset.screen === 'mp') { const n = $('mpname').value, c = $('mpcode').value; prefs.name = cleanName(n); mpPanel(); $('mpcode').value = c; } else setupPanel(panel.dataset.screen === 'daily'); break;
     case 'rivals': prefs.rivals = +v; save(); setupPanel(panel.dataset.screen === 'daily'); break;
     case 'level': prefs.level = v; save(); setupPanel(panel.dataset.screen === 'daily'); break;
-    case 'launch': launch((Math.random() * 1e9) | 0); break;
+    case 'launch': launch(rolled); break;
     case 'launchDaily': launch(S.dailySeed().seed, true); break;
     case 'scenarios': scenariosPanel(); break;
     case 'scenario': startScenario(v); break;
@@ -1648,7 +1697,8 @@ function clickPanel(a, v) {
     case 'tutorial': { const players = [{ faction: 'concord', name: prefs.name || 'You' }, { faction: 'boreal', ai: LEVEL_KEYS[0] }]; start(S.createGame({ seed: 4, players }), { players, mode: 'solo', tutorial: true }); hidePanel(); break; }
     case 'winby': prefs.winBy = v; prefs.conquest = v === 'conquest'; save(); if (lobby) lobbyPanel(); else setupPanel(panel.dataset.screen === 'daily'); break;
     case 'powers': { const at = S.POWERS[powersPref()].indexOf(side()); prefs.powers = v; prefs.faction = S.POWERS[v][Math.max(0, at)]; save(); if (panel.dataset.screen === 'campnew') campaignNew(); else if (panel.dataset.screen === 'mp') mpPanel(); else setupPanel(panel.dataset.screen === 'daily'); break; }
-    case 'system': prefs.system = v; save(); if (lobby) lobbyPanel(); else setupPanel(false); break;
+    case 'reroll': rolled = newSeed(); if (lobby) lobbyPanel(); else setupPanel(false); break;
+    case 'worlds': case 'spread': prefs[a] = v; save(); if (lobby) lobbyPanel(); else setupPanel(false); break;
     case 'share': shareReport(); break;
     default:
   }
@@ -1662,7 +1712,7 @@ delegate($('title'), clickPanel);
 const canvas = $('scene');
 const pointers = new Map();
 let gesture = null;
-let lastTap = { t: 0, key: null };
+let lastTap = { t: 0, x: -99, y: -99, hit: null, list: [] };
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const plotBurn = () => {
   const s = S.shipById(game, ui.plot.ship);
@@ -1695,13 +1745,31 @@ const endPlot = (cancel) => {
   ui.plot = null; gesture = null; ui.dragging = false;
   refreshUI();
 };
-const doTap = (x, y) => {
-  const hit = view.pick(x, y);
-  const key = hit ? JSON.stringify(hit) : null;
-  const now = performance.now();
-  const dbl = key !== null && lastTap.key === key && now - lastTap.t < 350;
-  lastTap = dbl ? { t: 0, key: null } : { t: now, key };
-  tap(x, y, dbl);
+/** Is this what is picked now (or, on touch with ships selected, what they are aimed at)? */
+function picked(h) {
+  const aim = touchInput && ui.sel.size && (ui.target != null || ui.targetShip != null);
+  if (h.comet) return ui.comet;
+  if (h.body != null) return aim ? ui.target === h.body : !ui.sel.size && ui.selBody === h.body;
+  return ui.sel.size && !aim ? ui.sel.has(h.ship) : ui.targetShip === h.ship;
+}
+/**
+ * What a tap means where several things are drawn over each other: the first in the list (worlds, then ships, then
+ * freighters), and each tap in the same place after that the next one. The view may have glided to the first since.
+ */
+function choose(x, y, now) { // (now: when the finger did it, not when a busy phone got round to it)
+  const L = lastTap, near = Math.hypot(x - L.x, y - L.y) < 30;
+  if (L.hit && near && now - L.t < 350) { lastTap = { t: 0, x: -99, y: -99, hit: null, list: [] }; return { hit: L.hit, double: true }; }
+  let list = view.pickAll(x, y), i = list.findIndex(picked), hit = list[0] || null;
+  if (i < 0 && !list.length && near && now - L.t < 4000 && L.list.length > 1 && L.hit && picked(L.hit)) { list = L.list; i = list.indexOf(L.hit); hit = null; }
+  // With ships selected, a world means "go there", even with one of your own ships drawn over it.
+  else if (i < 0 && touchInput && ui.sel.size && hit && hit.ship != null && mine(S.shipById(game, hit.ship) || {})) hit = list.find((h) => h.body != null && !selShips().every((s) => s.at === h.body)) || hit;
+  if (shiftDown && !touchInput) hit = list.find((h) => h.ship != null && mine(S.shipById(game, h.ship) || {})) || hit; // (adding to a fleet)
+  else if (i === 0 || (i > 0 && near)) hit = list[(i + 1) % list.length];
+  lastTap = { t: now, x, y, hit, list };
+  return { hit, double: false };
+}
+const doTap = (x, y, t) => {
+  if (live() && $('sheet').hidden) { const c = choose(x, y, t); tap(c.hit, c.double); } else tap(null, false);
   refreshUI();
 };
 /** Two fingers moving the map, not zooming: both have gone well over the same way, and stayed about as far apart. */
@@ -1779,13 +1847,13 @@ function endPointer(e) {
   if (gesture?.mouse) {
     const g = gesture;
     gesture = null; ui.dragging = false;
-    if (g.kind === 'click' && e.type !== 'pointercancel') doTap(e.clientX, e.clientY);
+    if (g.kind === 'click' && e.type !== 'pointercancel') doTap(e.clientX, e.clientY, e.timeStamp);
     // A right-click that did not drag: target what is under the cursor (as in the first game).
     if (g.kind === 'turn' && g.right && !g.moved && e.type !== 'pointercancel') rightClick(e.clientX, e.clientY);
     return;
   }
   if (!pointers.delete(e.pointerId)) return;
-  if (gesture?.kind === 'tap' && pointers.size === 0 && e.type !== 'pointercancel') doTap(e.clientX, e.clientY);
+  if (gesture?.kind === 'tap' && pointers.size === 0 && e.type !== 'pointercancel') doTap(e.clientX, e.clientY, e.timeStamp);
   if (pointers.size === 0) { gesture = null; ui.dragging = false; } else gesture = { kind: 'orbit' };
 }
 canvas.addEventListener('pointerup', endPointer);

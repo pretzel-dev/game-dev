@@ -8,6 +8,9 @@
 // speed, torpedoes against point defence and who saw whom first.
 import { PLANET_NAMES, MOON_NAMES, STATION_NAMES, ROCK_NAMES, SHIP_NAMES, AGENT_NAMES } from './names.js';
 import { record, filmNote } from './film.js';
+import { layOut } from './layout.js';
+export { MAP_OPTS, SHAPES } from './layout.js';
+import { cometAt, cometPath } from './comet.js';
 
 export const NEUTRAL = -1;
 export const DT = 0.2; // the sim advances in fixed steps of this many seconds
@@ -43,6 +46,8 @@ export const unitOf = (game) => (starOf(game).vast ? starOf(game).spread : 1);
 export const pickSystem = (kind, seed) => (SYSTEMS[kind] ? kind : kind === 'random' ? RANDOM[Math.floor(rng(seed ^ 0x2545f491)() * RANDOM.length)] : 'yellow');
 /** Game seconds in a day. The calendar is only how time is shown: a living world's year comes out near 365 days. */
 export const DAY = 8;
+/** The comet at true scale: ships beside it load ice, which sells at once and fills their tanks. rate: credits a second for each ship; reach: how far out it still pays, against the second world's distance. */
+export const COMET = { ice: 3000, rate: 1.5, most: 3, fuel: 0.006, reach: 2.3 };
 
 export const RULES = {
   startCredits: 300,
@@ -142,9 +147,9 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2.2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
   deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
-  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.6, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
+  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.25, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
 export const POWERS = { new: ['mirror', 'deep', 'vigil'], old: ['concord', 'boreal', 'holds'] };
 export const artOf = (key) => (FACTIONS[key] && FACTIONS[key].art) || key;
@@ -316,6 +321,7 @@ export function orbitOffset(b, th) {
 }
 /** A body's position at time t (moons ride along with their planet). */
 export function posAt(game, b, t) {
+  if (b.kind === 'comet') { const c = cometAt(game, t); return { x: c.x, y: c.y, z: c.z }; }
   const p = orbitOffset(b, b.phase + (2 * Math.PI * t) / b.period);
   if (b.parent !== null) {
     const q = posAt(game, game.bodies[b.parent], t);
@@ -339,7 +345,7 @@ const parkRate = (b) => (b.gm ? Math.sqrt(b.gm / parkRadius(b)) / parkRadius(b) 
  * players: [{ faction, name, ai }] (ai: a level name, or falsy for a human).
  * Every game rolls a fresh system from the seed.
  */
-export function createGame({ seed = Date.now(), players = [{ faction: 'concord' }, { faction: 'boreal', ai: 'normal' }], mp = false, empty = false, conquest = false, winBy = null, system = 'yellow', carry = null } = {}) {
+export function createGame({ seed = Date.now(), players = [{ faction: 'concord' }, { faction: 'boreal', ai: 'normal' }], mp = false, empty = false, conquest = false, winBy = null, system = 'yellow', carry = null, map = null } = {}) {
   system = pickSystem(system, seed);
   const star = SYSTEMS[system], young = !!star.dust, U = star.vast ? star.spread : 1, periodAt = (r) => kepler(r, star.gm);
   winBy = winBy || (conquest ? 'conquest' : 'capital'); conquest = winBy === 'conquest';
@@ -384,10 +390,13 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
   const farHomes = facs.map((f, i) => (placeOf(f) === 'far' ? i : -1)).filter((i) => i >= 0);
   const rockyHomes = facs.map((f, i) => (['rocky', 'inner'].includes(placeOf(f)) ? i : -1)).filter((i) => i >= 0);
   const newPowers = facs.some((f) => FACTIONS[f].home);
+  const plan = star.vast ? layOut(rand, { inner: rockyHomes.filter((i) => placeOf(facs[i]) === 'inner'), rocky: rockyHomes.filter((i) => placeOf(facs[i]) !== 'inner'), giant: stationHomes, far: farHomes }, U, 31 * SPREAD, map || {}) : null;
+  const specs = plan ? plan.specs : [];
+  let beltR = 0, beltW = 0;
+  if (plan) { for (const sp of specs) sp.stationR = sp.size * 3 + 3; if (plan.belts.length) ({ r: beltR, w: beltW } = plan.belts[0]); } else {
   const nInner = Math.max(2, Math.min(4, rockyHomes.length + 1 + (young ? 0 : Math.floor(rand() * 2))));
   const nGiant = Math.max(stationHomes.length, 1 + (young ? 0 : Math.floor(rand() * 2)));
   const court = rand() < 0.3; // one great giant with a crowd of moons
-  const specs = [];
   const moonsOf = (size, k) => Array.from({ length: k }, (_, m) => ({ r: (size * 4 + 9 + m * 10 + rand() * 2) * (star.vast ? (size > 3 ? 2.2 : 4) : 1), size: 0.5 + rand() * 0.5 }));
   const innerSlots = shuffle(Array.from({ length: nInner - 1 }, (_, i) => i + 1)); // the innermost world is nobody's home
   if (newPowers) rockyHomes.sort((a, b) => (placeOf(facs[b]) === 'inner') - (placeOf(facs[a]) === 'inner'));
@@ -412,8 +421,8 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     sp.stationR = sp.size * 3 + 3;
     sp.reach = Math.max(sp.size * 1.6, sp.station ? sp.stationR + 1 : 0, ...sp.moons.map((m) => m.r + m.size));
   }
-  let prev = null, beltR = 0;
-  const beltW = (8 + rand() * 12) * (young ? 7 : 3) * U;
+  let prev = null;
+  beltW = (8 + rand() * 12) * (young ? 7 : 3) * U;
   specs.forEach((sp, i) => {
     if (!prev) sp.r = (28 + rand() * 6) * SPREAD * star.spread;
     else if (i === nInner) { beltR = prev.r * (1.25 + rand() * 0.15); sp.r = (beltR + beltW) * (1.25 + rand() * 0.15); }
@@ -421,6 +430,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     prev = sp;
   });
   if (specs[specs.length - 1].dwarf && specs[specs.length - 1].r > 1900 * U) specs.pop(); // (too far out to matter)
+  }
   for (const sp of specs) {
     sp.gm = DENSITY[sp.giant ? 'gas' : 'rock'] * sp.size ** 3 * (star.vast ? 3 : 1);
     const out = Math.max(0, ...sp.moons.map((m) => m.r), sp.station ? sp.stationR : 0);
@@ -453,7 +463,13 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     }
     if (lanes.length === 1) lanes.unshift({ r0: specs[0].r * (1 + specs[0].e) + specs[0].reach + 12, r1: specs[1].r * (1 - specs[1].e) - specs[1].reach - 12 });
   }
-  const rocks = young ? 4 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 4);
+  const troop = []; // rocks that share a giant's path
+  for (const k of plan ? plan.rocks : []) {
+    const G = k.with != null ? bodies.filter((b) => b.kind === 'planet')[k.with] : null, R = G ? G.r : k.r;
+    const b = add({ kind: 'asteroid', name: pick(ROCK_NAMES, names), parent: null, r: R, e: G ? G.e : k.e, period: periodAt(R), phase: k.turn || 0, incl: G ? G.incl : k.incl, size: k.size, baseSize: k.size, gm: 0.04 * k.size ** 3, hue: rand() });
+    if (G) { b.node = G.node; troop.push([b, G, k.lead]); }
+  }
+  const rocks = plan ? 0 : young ? 4 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 4);
   for (let k = 0; k < rocks; k++) {
     const L = young && k % 3 === 2 ? lanes[Math.floor(k / 3) % lanes.length] : null; // (a young system has rocks in every lane)
     const r = L ? L.r0 + (L.r1 - L.r0) * (0.2 + rand() * 0.6) : beltR + rand() * beltW;
@@ -463,7 +479,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
 
   const game = {
     seed, system, mp, conquest, winBy, megaDone: {}, strikes: [], time: 0, acc: 0, players: n, bodies, ships: [], torps: [], events: [], fx: [], nextId: 1,
-    stars: [{ r: 0, period: 1, phase: 0, size: star.r / 6, gm: star.gm }], belt: { r: beltR, w: beltW },
+    stars: [{ r: 0, period: 1, phase: 0, size: star.r / 6, gm: star.gm }], belt: { r: beltR, w: beltW }, ...(plan ? { belts: plan.belts, layout: plan.shape, map } : {}),
     ...(young ? { lanes } : {}), ...(star.flare ? { flare: nextFlare(seed, star.flare, 0, 0) } : {}),
     factions: facs,
     names: players.map((p, i) => p.name || FACTIONS[p.faction || 'concord'].short || `Player ${i + 1}`),
@@ -486,6 +502,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     h.bhp = batteryMax(h);
     if (!empty) for (const cls of FACTIONS[game.factions[owner]].start.slice(0, star.start)) spawnShip(game, owner, cls, h);
   });
+  for (const [b, G, lead] of troop) b.phase = G.phase + lead;
   // Independents: the richer worlds keep a militia battery.
   for (const b of bodies) {
     if (b.owner !== NEUTRAL) continue;
@@ -499,7 +516,10 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     for (const b of bodies) if (b.kind === 'planet') b.zone = b.r < hab * 0.7 ? 'hot' : b.r > hab * 1.6 ? 'cold' : 'mild';
   }
   // Most independent worlds have something that makes them worth the trip.
-  for (const key of shuffle(Object.keys(TRAITS))) {
+  // (At true scale how many, and which, varies: some kinds are missing, and in a large system some turn up twice.)
+  let kinds = shuffle(Object.keys(TRAITS));
+  if (plan) { const n = Math.round(bodies.length * (0.26 + rand() * 0.14)); kinds = [...kinds, ...kinds].slice(0, Math.max(5, n)); }
+  for (const key of kinds) {
     const T = TRAITS[key];
     const spots = bodies.filter((b) => b.owner === NEUTRAL && !b.trait && T.kinds.includes(b.giant ? 'giant' : b.kind) && !(b.kind === 'planet' && !b.giant && T.kinds.includes('giant') && !T.kinds.includes('planet'))
       && (key !== 'forge' && key !== 'deut' || b.giant || (b.parent !== null && bodies[b.parent].giant)));
@@ -512,6 +532,7 @@ export function createGame({ seed = Date.now(), players = [{ faction: 'concord' 
     if (key === 'hulk') b.structures.push({ type: 'yard', level: 1, left: 0 });
   }
   if (winBy === 'beacons') { game.beacons = pickBeacons(game); game.score = players.map(() => 0); }
+  if (plan) { const c = cometPath(game); add({ kind: 'comet', name: c.name, parent: null, r: c.au, period: 1e9, phase: 0, incl: 0, size: 0.6, baseSize: 0.6, gm: 0.01, hue: 0.5, ice: COMET.ice }); }
   prepare(game);
   if (carry) bring(game, carry);
   return game;
@@ -566,6 +587,7 @@ export function watchOn(game, owner, b) {
 export const watching = (game, owner, b) => { const w = watchOn(game, owner, b); return !!w && w.at <= game.time; };
 const freeArray = (game, owner, b) => game.bodies.filter((w) => w.owner === owner && !w.blockaded && aimed(w).length < levelOf(w, 'array')).sort((x, y) => Math.abs(x.r - b.r) - Math.abs(y.r - b.r))[0] || null;
 export function cantWatch(game, owner, b) {
+  if (b.kind === 'comet') return 'Not here';
   if (b.owner === owner) return 'Your own world';
   if (!game.bodies.some((w) => w.owner === owner && levelOf(w, 'array'))) return 'Needs a sensor array';
   if (watchOn(game, owner, b)) return 'Already watched';
@@ -624,7 +646,8 @@ export const upkeepOf = (game, owner) => game.ships.reduce((n, x) => n + (x.owne
 export function incomeBreakdown(game, owner) {
   const lines = game.bodies.filter((b) => b.owner === owner).map((b) => ({ body: b.id, rate: incomeOf(b, game) * haulBonus(game, b) * (skimming(game, b) ? 1 - AGENT.skim : 1), how: b.blockaded ? 'blockaded' : b.home ? 'capital' : 'freight' }));
   const gross = lines.reduce((n, l) => n + (l.how === 'blockaded' ? 0 : l.rate), 0) * (game.eco[owner] || 1), upkeep = upkeepOf(game, owner);
-  return { lines, gross, upkeep, total: gross - upkeep };
+  const crew = cometPays(game) ? cometCrew(game) : null, ice = crew && crew.owner === owner ? COMET.rate * crew.n * (game.eco[owner] || 1) : 0;
+  return { lines, gross, upkeep, ice, total: gross + ice - upkeep };
 }
 export const homeOf = (game, owner) => game.homes[owner];
 export const worldsOf = (game, owner) => game.bodies.filter((b) => b.owner === owner);
@@ -789,6 +812,7 @@ export const cunning = (game, owner) => knows(game, owner, 'signals') || !!facOf
 export const agentAt = (game, owner, b) => game.agents.find((a) => a.owner === owner && a.body === b.id) || null;
 const agentIn = (game, owner, b) => { const a = agentAt(game, owner, b); return a && a.at <= game.time ? a : null; };
 export function cantSendAgent(game, owner, b) {
+  if (b.kind === 'comet') return 'Not here';
   if (b.owner === owner) return 'Your own world';
   if (agentAt(game, owner, b)) return 'Already there';
   if (!freeAgents(game, owner).length) return 'No agents free';
@@ -1185,7 +1209,7 @@ export function setOrder(game, owner, ids, order) {
   if (order && !order.loose && list.length > 1 && order.type !== 'burn') {
     // In formation: the slowest ship leads at a pace the rest can hold, and the others keep station on it.
     const lead = list.reduce((a, b) => (b.st.accel < a.st.accel ? b : a));
-    set(lead, { ...order, amax: amax * 0.85 });
+    set(lead, { ...order, amax: amax * IN_STEP, full: amax });
     list.filter((x) => x !== lead).sort(byCover).forEach((x, i) => set(x, { type: 'form', lead: lead.id, profile: 'hard', then: { ...order, amax }, ...slot(i, !lead.st.power) }));
     return true;
   }
@@ -1305,14 +1329,31 @@ export function push(game, s, G) {
   if (!V || s.held) return 1;
   let m = Infinity;
   for (const w of G) if (w.id >= 0 && w.soft !== 1) m = Math.min(m, Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) - w.size * V.well);
-  return Math.min(V.top, 1 + Math.max(0, m) / V.k);
+  return Math.min(V.top, Math.max(s.tow || 1, 1 + Math.max(0, m) / V.k));
+}
+/**
+ * Keeping a formation together. The drive builds up with distance from a planet, so whoever is ahead would run away from
+ * the rest: ships in formation have the drive of the one that leads (`tow`). The leader flies at IN_STEP of the pace all
+ * of them could make, so the rest can keep up; not close to a planet, where a weak drive needs everything to climb out.
+ */
+const IN_STEP = 0.85;
+function gather(game, G) {
+  for (const s of game.ships) { s.tow = 0; s.was = null; }
+  for (const s of game.ships) {
+    const L = s.at === null && s.order && s.order.type === 'form' ? shipById(game, s.order.lead) : null;
+    if (!L || L.at !== null || L.owner !== s.owner || s.out.drive > 0 || s.out.reactor > 0 || s.dv <= 0) continue;
+    const d = dist(s, L);
+    if (d > 4000) continue; // (coming from another world: it catches up on its own)
+    s.tow = push(game, L, G);
+    L.was = { t: game.time, x: L.x, y: L.y, z: L.z, vx: L.vx, vy: L.vy, vz: L.vz }; // (before anyone moves: see guide)
+  }
 }
 /** The League's lasers: how much harder its ships are pushed here (1: no help). Not in the shadow of anything: kept simple. */
 export function beam(game, s, G) {
   const L = s.owner >= 0 && facOf(game, s.owner).push, h = L && game.homes[s.owner];
   if (!h || (h.stun || 0) > game.time || h.blockaded) return 1;
   const w = (G && G.find((g) => g.id === h.id)) || game.bp[h.id];
-  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 150 : starOf(game).spread)));
+  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 215 : starOf(game).spread)));
 }
 /** The same distance in plain drive: what the drive can do between here and a world `dd` away, added up along the way. */
 function reachOf(V, dd, well) {
@@ -1340,10 +1381,13 @@ function guide(game, s, t, G, lookup) {
     return;
   }
   const prof = PROFILES[o.profile] || PROFILES.cruise;
-  let A = Math.min(o.amax || 1, st.accel * prof.a * (o.profile === 'hard' ? st.flash : 1));
+  let A = Math.min((o.full && starOf(game).vast && push(game, s, G) < 1.5 ? o.full : o.amax) || 1, st.accel * prof.a * (o.profile === 'hard' ? st.flash : 1));
   // Where a white dwarf out-pulls a gentle burn, the drive runs full: it is that or fall in.
   if (starOf(game).heat && prof.a < 1 && s.x * s.x + s.z * s.z < starOf(game).gm / (PULL * A)) A = Math.min((o.amax || 1) / prof.a, st.accel);
-  const VS = starOf(game).vast, lift = beam(game, s, G), boost = (VS ? push(game, s, G) : 1) * lift, A0 = A;
+  const VS = starOf(game).vast, lift = beam(game, s, G), boost = (VS ? push(game, s, G) : 1) * lift;
+  let A0 = A, dock = null;
+  // Docking at a moon or station: it swings round its planet about as hard as a gentle burn can turn, so the last stretch is flown on full drive.
+  if (VS && s.term && o.type === 'orbit') { const b = game.bodies[o.body], p = posAt(game, b, t); if (b.parent !== null && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 400) { A = Math.max(A, st.accel); A0 = A; dock = b; } }
   A *= boost;
   const Ab = 0.7 * A;
   let cap = prof.cap * (o.profile === 'cruise' ? st.cruise || 1 : o.profile === 'dark' ? st.hush || 1 : 1) * (1 + 2.5 * (boost - 1)), brake = true, d0 = 0, skip = -2, tau = s.tau > 0 ? s.tau : 0;
@@ -1405,8 +1449,10 @@ function guide(game, s, t, G, lookup) {
     { const q = T.fix ? plotted(T, s.owner, t) : T; P = { x: q.x, y: q.y, z: q.z }; V = { x: q.vx, y: q.vy, z: q.vz }; }
     if (o.mode === 'pass') { brake = false; if (cap === Infinity) cap = 1e9; } else { d0 = o.mode === 'board' ? 1.2 : o.d0 || 3; if (T.at === null) ff = T; }
   } else if (o.type === 'form') {
-    const Ld = lookup(o.lead);
-    if (!Ld || Ld.owner !== s.owner) { s.order = o.then || null; s.tau = 0; s.phase = 'coast'; return; }
+    const Lq = lookup(o.lead);
+    if (!Lq || Lq.owner !== s.owner) { s.order = o.then || null; s.tau = 0; s.phase = 'coast'; return; }
+    // Where it is at this same moment: it may have been moved already in this step, and at speed that is 200 units.
+    const Ld = Lq.was && Lq.was.t === t ? { ...Lq, ...Lq.was } : Lq;
     const sp = Math.hypot(Ld.vx, Ld.vz) || 1;
     const fx = Ld.vx / sp, fz = Ld.vz / sp;
     P = { x: Ld.x - fz * o.side - fx * o.back, y: Ld.y, z: Ld.z + fx * o.side - fz * o.back };
@@ -1446,7 +1492,10 @@ function guide(game, s, t, G, lookup) {
     const px = -rz / d, pz = rx / d;
     if (!s.av || s.avId !== hit.id) { s.avId = hit.id; s.av = hx * px + hz * pz >= 0 ? 1 : -1; }
     const k = hitClear * 1.3 * s.av;
+    const tx = rx / d, ty = ry / d, tz = rz / d;
     rx = hit.x - s.x + px * k; ry = hit.y - s.y; rz = hit.z - s.z + pz * k;
+    // At that point, go on toward the target: a ship that only made for the point stopped there, and hung over the planet for minutes.
+    if (VS) { const on = hitClear * 1.6 * clamp(1.3 - Math.hypot(rx, ry, rz) / hitClear, 0, 1); rx += tx * on; ry += ty * on; rz += tz * on; }
   } else s.av = 0;
   const rl = Math.hypot(rx, ry, rz) || 1e-6;
   const ux = rx / rl, uy = ry / rl, uz = rz / rl;
@@ -1466,9 +1515,15 @@ function guide(game, s, t, G, lookup) {
     else if (sdes - c < 0.04 && lat < prof.lat * 0.3) s.coast = true;
   } else s.coast = false;
   s.tau = clamp(tgo(dd, c, A, Ab, cap, brake), 0.4, 900);
-  if (s.coast && !(ff && ff.burn)) { s.phase = 'coast'; return; }
+  if (s.coast && !(ff && ff.burn) && !dock) { s.phase = 'coast'; return; }
   const a = Math.min(A, e / 1.2);
   if (e > 1e-6) { s.tx = (ex / e) * a; s.ty = (ey / e) * a; s.tz = (ez / e) * a; }
+  if (dock) { // (turn with it)
+    const p = velAt(game, dock, t - 1), q = velAt(game, dock, t + 1);
+    s.tx += (q.x - p.x) / 2; s.ty += (q.y - p.y) / 2; s.tz += (q.z - p.z) / 2;
+    const m = Math.hypot(s.tx, s.ty, s.tz), top = st.accel * st.flash * boost;
+    if (m > top) { s.tx *= top / m; s.ty *= top / m; s.tz *= top / m; }
+  }
   if (ff && ff.burn) {
     s.tx += ff.tx; s.ty += ff.ty; s.tz += ff.tz;
     const m = Math.hypot(s.tx, s.ty, s.tz), top = st.accel * st.flash * boost;
@@ -1737,8 +1792,9 @@ export function routes(game, ids, bodyId, last) {
   const tank = Math.min(...list.map((s) => s.dv));
   const out = [];
   const amaxOf = (p) => Math.min(...list.map((s) => s.st.accel * PROFILES[p].a * (p === 'hard' ? s.st.flash : 1)));
+  const inStep = list.length > 1 && starOf(game).vast && !list.some((s) => s.shape === 'loose') ? IN_STEP : 1;
   for (const profile of ['hard', 'cruise', 'dark']) {
-    const r = dryRun(game, lead, { type: 'orbit', body: bodyId, profile, amax: amaxOf(profile) });
+    const r = dryRun(game, lead, { type: 'orbit', body: bodyId, profile, amax: amaxOf(profile) * inStep, full: amaxOf(profile) });
     out.push({ key: profile, profile, time: r.time, dv: r.dv, ok: r.ok && r.dv <= tank, reach: r.ok, path: r.path });
   }
   // Slingshots: any heavy world roughly on the way, either side, flown at cruise.
@@ -2193,9 +2249,31 @@ function eliminate(game, owner, by) {
   const left = game.alive.map((a, i) => (a ? i : -1)).filter((i) => i >= 0);
   if (left.length === 1) { game.over = { winner: left[0], t: game.time }; note(game, { type: 'won', owner: left[0] }); }
 }
+/** The comet, when it is a place to go (true scale), or null. */
+export const cometOf = (game) => { const b = game.bodies[game.bodies.length - 1]; return b && b.kind === 'comet' ? b : null; };
+/** Still worth the trip: ice left, and not yet far out again. */
+export const cometPays = (game, b = cometOf(game), t = game.time) => !!b && b.ice > 0 && cometAt(game, t).r < b.r * COMET.reach;
+/** Who is loading ice, with how many ships: nobody while two powers are there. */
+export function cometCrew(game, b = cometOf(game)) {
+  let owner = NEUTRAL, n = 0;
+  for (const s of game.ships) if (b && s.at === b.id && s.owner >= 0 && !s.st.civil && !s.fake) { if (owner >= 0 && owner !== s.owner) return { owner: NEUTRAL, n: 0, fought: true }; owner = s.owner; n++; }
+  return { owner, n: Math.min(n, COMET.most) };
+}
+function stepComet(game, dt) {
+  const b = cometOf(game);
+  if (!cometPays(game, b)) return;
+  const { owner, n } = cometCrew(game, b);
+  if (owner < 0) return;
+  const got = Math.min(b.ice, COMET.rate * n * dt);
+  b.ice -= got;
+  game.credits[owner] += got * game.eco[owner]; game.stats[owner].earned += got * game.eco[owner];
+  for (const s of game.ships) if (s.at === b.id && s.owner === owner) s.dv = Math.min(s.st.dv, s.dv + s.st.dv * COMET.fuel * dt);
+  if (b.ice <= 0) { b.ice = 0; note(game, { type: 'comet', owner, at: b.id }); }
+}
 function stepWorlds(game, dt) {
   const nets = Array.from({ length: game.players }, (_, o) => !!megaOf(game, o, 'fuelnet'));
   for (const b of game.bodies) {
+    if (b.kind === 'comet') continue; // (nobody can hold it)
     // Building.
     for (const x of b.structures) {
       if (x.scrap) { x.scrap -= dt; if (x.scrap <= 0) { if (b.owner >= 0) game.credits[b.owner] += scrapValue(x); x.gone = true; } continue; }
@@ -2301,6 +2379,7 @@ export function capture(game, b, to) {
 
 function stepShips(game, dt) {
   const G = wells(game, game.time);
+  gather(game, G);
   const lookup = (id) => shipById(game, id);
   for (const s of game.ships) {
     if (s.refit) stepRefit(game, s, dt);
@@ -2317,7 +2396,7 @@ function stepShips(game, dt) {
       // The leader has made orbit: follow it in. The leader is gone: carry on with the fleet's orders.
       const Ld = lookup(s.order.lead);
       if (!Ld || Ld.owner !== s.owner) { s.order = s.order.then || null; s.tau = 0; }
-      else if (Ld.at !== null) { s.order = { type: 'orbit', body: Ld.at, profile: 'cruise', amax: s.st.accel * 0.7 }; s.tau = 0; s.term = false; }
+      else if (Ld.at !== null) { s.order = { type: 'orbit', body: Ld.at, profile: 'hard', amax: s.st.accel }; s.tau = 0; s.term = false; }
     }
     advance(game, s, game.time, dt, G, lookup);
     if (s.scorch) { s.hull -= s.scorch; s.scorch = 0; s.lit = game.time + 3; s.hurtT = game.time; if (s.hull <= 0) { destroy(game, s, NEUTRAL); continue; } }
@@ -2459,6 +2538,7 @@ function tick(game) {
   combat(game, DT);
   stepWorlds(game, DT);
   stepBeacons(game, DT);
+  stepComet(game, DT);
   stepResearch(game, DT);
   stepMegas(game, DT);
   for (const s of game.ships) if (s.pending && game.time >= (s.ready || 0)) { const p = s.pending; s.pending = null; if (s.at !== null) giveOrder(game, s, p.o, p.g); }
@@ -2610,7 +2690,7 @@ function stepEvents(game) {
     s.hull = s.st.hull * 0.5; s.dv = s.st.dv * 0.3; s.out.reactor = 1e9;
     note(game, { type: 'event', kind: 'derelict', ship: s.id });
   } else {
-    const ports = game.bodies.filter((b) => b.owner === NEUTRAL && b.parent === null);
+    const ports = game.bodies.filter((b) => b.owner === NEUTRAL && b.parent === null && b.kind !== 'comet');
     if (ports.length < 2) return;
     const from = ports[Math.floor(game.rand() * ports.length)];
     const to = ports.filter((b) => b !== from).sort((x, y) => Math.abs(y.r - from.r) - Math.abs(x.r - from.r))[0];
@@ -2629,7 +2709,7 @@ export function snapshot(game, owner) {
   const r2 = (v) => Math.round(v * 100) / 100;
   return {
     time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, score: game.score, spies: game.spies[owner], alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
-    bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
+    bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, ice: b.kind === 'comet' ? r2(b.ice) : undefined, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
     ships: game.ships.filter((s) => s.seen[owner]).map((s) => {
       const mine = s.owner === owner, id2 = s.seen[owner] === 2, q = plotted(s, owner, game.time), old = s.fix && s.fix[owner] ? Math.round(game.time - s.fix[owner].t) : 0;
       return {

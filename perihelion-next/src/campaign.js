@@ -41,7 +41,7 @@ const STARS = ['Almach', 'Mirach', 'Kaus', 'Sabik', 'Unuk', 'Zosma', 'Tureis', '
 export function newCampaign({ seed, faction, ladder = 'normal', name = 'You' }) {
   const r = rng(seed ^ 0x3c6ef372), pull = (list) => list.splice(Math.floor(r() * list.length), 1)[0];
   const set = Object.values(POWERS).find((p) => p.includes(faction)), foes = set.filter((f) => f !== faction);
-  const names = [...STARS], lines = [...TECH_KEYS], odd = ['red', 'dust'], levels = LADDERS[ladder] || LADDERS.normal;
+  const names = [...STARS], lines = [...TECH_KEYS], levels = LADDERS[ladder] || LADDERS.normal;
   const wars = levels.map((level, i) => {
     const last = i === WARS - 1, swap = r() < 0.5, flip = r() < 0.5 ? 1 : 0;
     const plain = { level, rivals: [foes[flip]], prize: r() < 0.5 ? { kind: 'credits' } : { kind: 'agent' } };
@@ -50,8 +50,7 @@ export function newCampaign({ seed, faction, ladder = 'normal', name = 'You' }) 
     const up = LEVEL_KEYS[LEVEL_KEYS.indexOf(level) + 1];
     if (up && i % 2 === 0) hard.level = up; else hard.rivals = [...foes];
     plain.winBy = i === 2 ? 'beacons' : 'capital'; hard.winBy = i === 3 ? 'beacons' : last ? 'ark' : 'capital';
-    plain.system = 'vast'; hard.system = 'vast';
-    if (i % 2) (r() < 0.5 ? plain : hard).system = pull(odd);
+    plain.system = 'vast'; hard.system = 'vast'; // (the kinds of system are in cold storage; how each is laid out comes from its seed)
     const pair = swap ? [hard, plain] : [plain, hard];
     return pair.map((o) => ({ ...o, prize: last ? null : o.prize, name: pull(names), seed: Math.floor(r() * 1e9) }));
   });

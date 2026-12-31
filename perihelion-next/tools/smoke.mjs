@@ -38,12 +38,21 @@ for (let last = 0, i = 0; i < 30; i++) { const d = await page.evaluate(() => win
 const P = () => page.evaluate(() => {
   const { game, view } = window.__perihelion;
   const home = game.homes[0], moon = game.bodies.find((b) => b.parent === home.id);
-  const s = game.ships.find((x) => x.owner === 0);
-  return { ship: view.screenOfShip(s.id), moon: view.screenOf(moon.id), home: view.screenOf(home.id), moonId: moon.id };
+  const on = (q) => q && q.x > 25 && q.x < 365 && q.y > 130 && q.y < 480, s = game.ships.find((x) => x.owner === 0 && !x.st.civil && on(view.screenOfShip(x.id))) || game.ships.find((x) => x.owner === 0);
+  return { shipOn: !!on(view.screenOfShip(s.id)), ship: view.screenOfShip(s.id), moon: view.screenOf(moon.id), home: view.screenOf(home.id), moonId: moon.id };
 });
+// (Every map is different: turn until one of the ships is well on the screen. Where a world is under the finger too, the
+// first tap picks the world and the next the ship.)
 let p = await P();
-await page.touchscreen.tap(p.ship.x, p.ship.y);
-await page.waitForTimeout(2000); // (the view glides to lock onto what was tapped)
+for (let i = 0; i < 8 && !p.shipOn; i++) { await page.evaluate(() => { window.__perihelion.view.orbit.az += 0.8; }); await page.waitForTimeout(500); p = await P(); }
+for (let i = 0; i < 4 && !(await page.evaluate(() => window.__perihelion.ui.sel.size)); i++) {
+  await page.touchscreen.tap(p.ship.x, p.ship.y);
+  await page.waitForTimeout(1500); // (the view glides to lock onto what was tapped)
+  p = await P();
+}
+// (far enough out for the moon to be on the screen as well)
+await page.evaluate(() => { const { view, game } = window.__perihelion, m = game.bodies.find((b) => b.parent === game.homes[0].id); view.orbit.goalDist = null; view.orbit.dist = m.r * 4; });
+await page.waitForTimeout(800);
 const selected = await page.evaluate(() => window.__perihelion.ui.sel.size);
 p = await P();
 await page.touchscreen.tap(p.moon.x, p.moon.y);
@@ -53,7 +62,7 @@ for (let i = 0; i < 6 && !(await page.evaluate(() => window.__perihelion.ui.targ
   await page.evaluate(() => { window.__perihelion.view.orbit.az += 1; });
   await page.waitForTimeout(700);
   p = await P();
-  if (p.moon.y < 480 && p.moon.y > 80) await page.touchscreen.tap(p.moon.x, p.moon.y);
+  if (p.moon.y < 480 && p.moon.y > 80 && p.moon.x > 10 && p.moon.x < 380) await page.touchscreen.tap(p.moon.x, p.moon.y);
   await page.waitForTimeout(400);
 }
 await page.waitForSelector('[data-a="go"]');

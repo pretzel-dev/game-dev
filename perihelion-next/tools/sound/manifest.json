@@ -380,5 +380,37 @@
   "prompt": "Heavy rocker switch pressed once with a firm deep click, solid, dry, close-mic, no beep",
   "generation": "H3I536twbd4WmevIi3Yj",
   "edit": "the take played twice, 115 ms apart, the second 1.1 times as fast"
+ },
+ "music-calm-2.m4a": {
+  "prompt": "Sparse, very slow instrumental score. One solo cello playing long, held, widely spaced notes over soft sustained violas and faint bowed glass, in a wide dark hall with long decays. Cold, patient and lonely, quiet throughout with no build. No drums, no synthesizer, no piano, no bright melody.",
+  "generation": "01VghpbsaJuGyBtxMv7e"
+ },
+ "music-calm-3.m4a": {
+  "prompt": "Slow ambient orchestral score. Very low, sustained organ pedal notes and bowed double basses with a distant, muted French horn playing single long notes far apart. Faint shimmer of bowed vibraphone. Vast, still and solemn, even quiet level throughout. No drums, no synthesizer, no choir, no bright melody.",
+  "generation": "tHea3fONffszGCQWO2cP"
+ },
+ "music-calm-4.m4a": {
+  "prompt": "Quiet minimal chamber score for string quartet and felt piano. Slow, soft repeated two-note piano figure with long gaps, warm sustained viola and cello lines that shift one note at a time. Calm, watchful, slightly melancholic, intimate dry recording. No drums, no synthesizer, no swelling climax.",
+  "generation": "ta7Y69cbSWnJFPBBwPQd"
+ },
+ "music-tense-2.m4a": {
+  "prompt": "Tense, restrained orchestral score. A quiet, uneven plucked pulse from double basses and cellos, thin sustained harmonics on high violins, short muted horn notes that swell and stop, scraped metal texture. Slow, uneasy, never resolving, dry and close recording. No drum kit, no synthesizer, no vocals, no climax.",
+  "generation": "zR4Kkh46hsv1babG8qHa"
+ },
+ "music-tense-3.m4a": {
+  "prompt": "Suspenseful, restrained orchestral score. A steady soft ticking pattern of col legno violas, a low sustained contrabassoon and bass drone that slowly bends in pitch, isolated high string harmonics and breathy bass flute notes. Watchful and cold, steady quiet level, never resolving. No drum kit, no synthesizer, no vocals, no climax.",
+  "generation": "bZjyAhJKq8yvLTFQhQ2r"
+ },
+ "music-battle-2.m4a": {
+  "prompt": "Relentless, dark orchestral battle score. Fast, tight, repeated spiccato violas and cellos around 125 bpm, deep trombones and tuba in slow heavy chords against them, large low concert drums used sparingly, scraping bowed cymbals. Severe and urgent, full intensity from the first seconds. No choir, no electric guitar, no synthesizer, no heroic melody.",
+  "generation": "xoM0ajogOJsj4u2treLB"
+ },
+ "music-battle-3.m4a": {
+  "prompt": "Heavy, menacing orchestral battle score in a slow lurching 7/8 around 90 bpm. Growling low brass clusters, col legno strings, bass clarinet and contrabassoon ostinato, struck steel plates and deep bass drum hits. Dissonant, massive and unrelenting from the first seconds. No choir, no guitar, no synthesizer, no heroic melody.",
+  "generation": "DCTaPeiq4LmolalbpKb9"
+ },
+ "music-menu-2.m4a": {
+  "prompt": "Grave, spacious instrumental theme for low strings and solo French horn. A simple slow falling four-note horn phrase answered by cellos, soft organ pedal underneath, wide dark hall with long decays. Solemn, vast and quietly hopeful, slow tempo. No drums, no synthesizer, no choir, no triumphant finish.",
+  "generation": "vWvIJyCRj3i1To3NTaBk"
  }
 }
