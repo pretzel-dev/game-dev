@@ -174,7 +174,7 @@ export function baseColour(x, z, h, sl) {
 }
 let base;
 export function makeBase(doc) {
-  const n = 800; base = doc.createElement('canvas'); base.width = base.height = n; const c = base.getContext('2d'), im = c.createImageData(n, n);
+  const n = 800; base = doc.createElement('canvas'); base.width = base.height = n; const c = base.getContext('2d', { willReadFrequently: true }), im = c.createImageData(n, n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (i + .5) / n * SIZE - HALF, z = (j + .5) / n * SIZE - HALF, q = baseColour(x, z, ground(x, z), slope(x, z)), k = (j * n + i) * 4; im.data[k] = q[0]; im.data[k + 1] = q[1]; im.data[k + 2] = q[2]; im.data[k + 3] = 255; }
   c.putImageData(im, 0, 0);
 }
