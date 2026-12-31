@@ -5,7 +5,7 @@ name: Deploy games to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['covewind/**', 'starfall/**', 'perihelion/**', 'perihelion-next/**', 'dustline/**', 'bellbrook/**', 'shellsong/**', 'site/**', '.github/workflows/pages.yml']
+    paths: ['covewind/**', 'starfall/**', 'perihelion/**', 'perihelion-next/**', 'dustline/**', 'bellbrook/**', 'shellsong/**', 'valley/**', 'site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -83,6 +83,9 @@ jobs:
       - name: Build Shellsong
         working-directory: shellsong
         run: npm ci && npm run check && npm run build
+      - name: Build Valley
+        working-directory: valley
+        run: npm ci && npm run check && npm run build
       - name: Assemble site
         run: |
           mkdir -p _site
@@ -94,6 +97,7 @@ jobs:
           cp -r dustline/dist _site/dustline
           cp -r bellbrook/dist _site/bellbrook
           cp -r shellsong/dist _site/shellsong
+          cp -r valley/dist _site/valley
       - name: Publish to gh-pages
         working-directory: _site
         run: |
