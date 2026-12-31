@@ -12,7 +12,7 @@ Small browser games, each in its own folder with its own `package.json`
 | `dustline/` | Toy rally car in a stunt canyon (no goal) | Active |
 | `bellbrook/` | Toy fire engine in a cute town: put out fires, everyone cheers (for small children, no lose state) | Active |
 | `shellsong/` | Charlotte's mermaid game: choose your colours, swim, find treasure, ride dolphins, the palace and your throne | Active |
-| `valley/` | Concept for a medieval life game: one valley on an ordinary day, every person with a day of their own | Concept |
+| `valley/` | Medieval life game in one valley: trade, work, hire, own property; every person has a day of their own | Active |
 | `site/` | Landing page linking the games | Static |
 
 Live site: https://pretzel-dev.github.io/game-dev/ (each game in its own path).
@@ -532,6 +532,17 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   `src/people.js` draws them as instances from one texture of bones. How to rebuild or add a movement: `tools/people/README.md`.
 - A place is a function of the time alone (`place`, `placeParty`, `settle`, `wander` in `src/folk.js`). Steps are matched to
   the distance walked, so feet do not slide: always pass metres walked to `draw` and `beast`.
+- It is a game now (December 2026, first playable). `src/game.js` is the rules (no DOM), `src/play.js` the screens;
+  **all orders go through `act()`**. Prices come only from what a place holds against what it likes to hold (`priceAt`).
+  Goods are really moved: the carts on the road carry them (`CARTS`), pedlars even things out at night. If a good is
+  short somewhere for ever, give it a way to get there, never a bigger number. `tools/check-game.mjs` runs the valley
+  120 days and plays six traders; keep it passing when changing any number. Raise `SAVE_V` when old saves would break.
+- Agreed with the owner: one person and 3 to 8 named companions, a long game with saves, no last boss, no magic, an heir
+  if you die (small), battles watched on the map with a few big calls, money always has a use. What is not in yet is in the README.
+- **Zooming must stay smooth** (the owner found it choppy; they love the number of people, so never cut it). Nothing big in one
+  frame: the close-up ground is painted a tile at a time (`paintSome`), grass a few rows at a time (`growSome`), shadows
+  are redrawn only when needed, and everything is drawn once behind the title. `tools/smoke.mjs` times a zoom.
+- Rows in a list never change places while the player is tapping (`order` in `play.js`).
 - `npm run check` walks everyone through a day and checks each movement (loops, feet, hands). Run it, and the build,
   without piping to `tail`: a pipe hid a failure once and a broken page was merged.
 - Look at new people or animals from 5 metres in the running page before merging.

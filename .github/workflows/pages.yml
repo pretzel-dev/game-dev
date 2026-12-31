@@ -86,6 +86,13 @@ jobs:
       - name: Build Valley
         working-directory: valley
         run: npm ci && npm run check && npm run build
+      # Played by touch, with the browser the Perihelion tests installed.
+      - name: Valley browser test
+        working-directory: valley
+        timeout-minutes: 12
+        env:
+          NODE_PATH: ${{ github.workspace }}/perihelion-next/node_modules
+        run: timeout 300 node tools/smoke.mjs || { echo "== again"; timeout 300 node tools/smoke.mjs; }
       - name: Assemble site
         run: |
           mkdir -p _site
