@@ -82,31 +82,16 @@ export const B = {
 export function curtain(L, h) { const g = G(); g.box(0, -5, 0, L + .4, h + 5, 1.8, C.stone); const n = Math.round(L / 2.2); for (let i = 0; i < n; i++) g.box(-L / 2 + (i + .5) * L / n, h, .6, L / n * .55, 1, .5, C.stone); return g; }
 export function gate() { const g = G(); for (const k of [-1, 1]) g.tube(k * 5.6, -4, 0, 2.9, 2.7, 15, 12, C.stone).tube(k * 5.6, 11, 0, 3.1, .1, 4, 12, C.slate); g.box(0, 5, 0, 7, 4.5, 3.4, C.stone); g.box(-2.8, -1, 0, 1.4, 6, 3, C.stone).box(2.8, -1, 0, 1.4, 6, 3, C.stone); for (let i = 0; i < 4; i++) g.box(-2.6 + i * 1.7, 9.5, 1.3, .9, 1, .5, C.stone); return g; }
 
-// --- people and animals: each vertex carries (colour slot, swing, hinge height)
+// --- carts (people and animals are in people.js): each vertex carries (colour slot, swing, hinge height)
 function merge(parts) {
   const p = [], n = [], a = [];
   for (const [g0, slot, sw = 0, hinge = 0] of parts) { const g = g0.toNonIndexed(), P = g.attributes.position, M = g.attributes.normal; for (let i = 0; i < P.count; i++) { p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(M.getX(i), M.getY(i), M.getZ(i)); a.push(slot, sw, hinge); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('part', new T.Float32BufferAttribute(a, 3)); return g;
 }
 const cyl = (r1, r0, h, x, y, z, rx = 0, rz = 0, n = 8, sz = 1) => new T.CylinderGeometry(r1, r0, h, n).scale(1, 1, sz).rotateX(rx).rotateZ(rz).translate(x, y, z), ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, q = 9) => new T.SphereGeometry(r, q, 7).scale(sx, sy, sz).translate(x, y, z), bx = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
-const arms = sl => [1, -1].flatMap(k => [[ball(.095, k * .2, 1.37, 0), sl, -.8 * k, 1.38], [cyl(.085, .068, .34, k * .235, 1.22, 0, 0, k * .13), sl, -.8 * k, 1.38], [cyl(.066, .055, .3, k * .262, .96, .05, -.28, k * .04), sl, -.8 * k, 1.38], [ball(.055, k * .266, .8, .1, .8, 1.2, 1), 3, -.8 * k, 1.38]]);
-const legs = [[cyl(.09, .065, .8, .1, .46, 0), 1, 1, .88], [cyl(.09, .065, .8, -.1, .46, 0), 1, -1, .88], [bx(.1, .1, .27, .1, .05, .05), 4, 1, .88], [bx(.1, .1, .27, -.1, .05, .05), 4, -1, .88]];
-const head = [[ball(.115, 0, 1.6, .01, .92, 1.15, 1, 10), 3], [cyl(.055, .06, .12, 0, 1.47, 0), 3]];
-const torso = [[cyl(.19, .17, .46, 0, 1.2, 0, 0, 0, 10, .72), 0], [ball(.19, 0, 1.41, 0, 1.05, .4, .7), 0], [cyl(.175, .175, .06, 0, .99, 0, 0, 0, 10, .76), 4]];
-const manBase = [...legs, ...arms(0), ...head, ...torso, [cyl(.17, .25, .42, 0, .79, 0, 0, 0, 10, .85), 0]];
 export const FIG = {
-  man: () => merge([...manBase, [ball(.13, 0, 1.63, -.02, 1, 1.1, 1.05), 2], [cyl(.12, .23, .16, 0, 1.44, -.01, 0, 0, 10, .8), 2]]),
-  hat: () => merge([...manBase, [ball(.12, 0, 1.66, 0, 1, .9, 1.05), 2], [cyl(.12, .26, .05, 0, 1.68, 0, 0, 0, 12), 2], [cyl(.09, .13, .11, 0, 1.75, 0, 0, 0, 10), 2]]),
-  woman: () => merge([...arms(0), ...head, [cyl(.17, .14, .42, 0, 1.22, 0, 0, 0, 10, .75), 0], [ball(.17, 0, 1.41, 0, 1.05, .4, .7), 0], [cyl(.145, .33, 1.0, 0, .54, 0, 0, 0, 12, .9), 0], [cyl(.12, .2, .7, 0, .72, .14, -.1, 0, 7, .35), 1], [ball(.13, 0, 1.63, -.02, 1.02, 1.1, 1.1), 2], [cyl(.12, .2, .24, 0, 1.46, -.04, 0, 0, 9, .8), 2], [bx(.1, .08, .2, .1, .04, .12), 4, .5, .6], [bx(.1, .08, .2, -.1, .04, .12), 4, -.5, .6]]),
-  horse: () => merge([...quad4(.2, .62, 1.0, .065, 1), [ball(.35, 0, 1.2, 0, .82, .86, 2.1, 12), 0], [ball(.34, 0, 1.24, -.5, .85, .95, 1.1, 11), 0], [ball(.3, 0, 1.22, .5, .85, 1.05, 1, 11), 0], [cyl(.12, .24, .8, 0, 1.5, .8, .95, 0, 9, 1), 0], [ball(.15, 0, 1.72, 1.12, .75, .95, 1.1), 0], [cyl(.075, .13, .42, 0, 1.6, 1.3, 2.0, 0, 8), 0], [ball(.085, 0, 1.52, 1.46, .95, .95, 1.1), 1], [cyl(.03, .06, .78, 0, 1.62, .72, .95, 0, 5), 1], [cyl(.04, .09, .75, 0, 1.02, -.9, .25, 0, 6), 1], [cyl(.01, .035, .13, .07, 1.9, 1.05, 0, 0, 5), 0], [cyl(.01, .035, .13, -.07, 1.9, 1.05, 0, 0, 5), 0]]),
-  ox: () => merge([...quad4(.26, .62, .85, .085, 1), [ball(.42, 0, 1.08, 0, .85, .88, 1.95, 11), 0], [ball(.38, 0, 1.18, .5, .8, .95, 1), 0], [ball(.17, 0, 1.18, 1.12, .85, .9, 1.7), 0], [ball(.1, 0, 1.08, 1.36, 1.1, .8, .8), 1], [cyl(.012, .035, .35, .22, 1.38, 1.05, 0, -1, 5), 2], [cyl(.012, .035, .35, -.22, 1.38, 1.05, 0, 1, 5), 2], [cyl(.02, .03, .7, 0, .95, -.86, .1, 0, 5), 1]]),
-  sheep: () => merge([...quad4(.13, .28, .42, .035, 1), [ball(.27, 0, .58, 0, .9, .85, 1.6, 10), 0], [ball(.2, 0, .66, .28, .9, .9, 1), 0], [ball(.09, 0, .74, .56, .85, .95, 1.6), 1]]),
-  dog: () => merge([...quad4(.085, .22, .36, .032, 0), [ball(.13, 0, .46, .1, .85, 1.05, 1.5), 0], [ball(.11, 0, .48, -.14, .85, .9, 1.7), 0], [cyl(.06, .09, .22, 0, .58, .3, .7), 0], [ball(.085, 0, .68, .4, .9, .9, 1.1), 0], [cyl(.03, .05, .15, 0, .655, .51, 1.6), 0], [ball(.022, 0, .665, .59), 4], [cyl(.008, .03, .1, .055, .76, .37, 0, -.2, 5), 0], [cyl(.008, .03, .1, -.055, .76, .37, 0, .2, 5), 0], [cyl(.01, .025, .3, 0, .58, -.42, -.75, 0, 5), 0]]),
   cart: () => merge([[bx(1.3, .08, 2.4, 0, .85, 0), 0], [bx(.06, .5, 2.4, .66, 1.12, 0), 0], [bx(.06, .5, 2.4, -.66, 1.12, 0), 0], [bx(1.3, .5, .06, 0, 1.12, -1.2), 0], [bx(.09, .09, 2.9, .42, .95, 2.4), 0], [bx(.09, .09, 2.9, -.42, .95, 2.4), 0], [new T.TorusGeometry(.62, .055, 5, 18).rotateY(Math.PI / 2).translate(.8, .67, 0), 0], [new T.TorusGeometry(.62, .055, 5, 18).rotateY(Math.PI / 2).translate(-.8, .67, 0), 0], ...[0, 1, 2, 3].flatMap(i => [.8, -.8].map(x => [new T.BoxGeometry(.05, 1.2, .06).rotateX(i * Math.PI / 4).translate(x, .67, 0), 0])), [ball(.55, .1, 1.35, -.45, 1, .75, 1.1), 1], [ball(.5, -.12, 1.4, .5, 1, .75, 1.1), 1], [ball(.42, .1, 1.72, .05, 1, .7, 1.2), 1]]),
-  packs: () => merge([[ball(.3, .4, 1.15, -.05, .7, 1, 1.2), 1], [ball(.3, -.4, 1.15, -.05, .7, 1, 1.2), 1], [ball(.26, 0, 1.55, -.1, 1.3, .6, 1.4), 1]]),
-  staff: () => merge([[cyl(.02, .025, 1.75, .34, .88, .16), 4, -.3, 1.3]]),
 };
-function quad4(x, z, h, r, sl) { return [[x, z, 1], [-x, z, -1], [x, -z, -1], [-x, -z, 1]].flatMap(([a, b, s]) => [[cyl(r * 1.35, r * .8, h, a, h / 2, b), sl, s * .8, h], [ball(r * 2.3, a * .86, h * 1.02, b * .95, .85, 1.5, 1.25), 0, s * .3, h]]); }
 export function figureMaterial(shared) {
   const m = new T.MeshLambertMaterial();
   m.onBeforeCompile = s => {

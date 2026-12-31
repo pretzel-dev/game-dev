@@ -51,7 +51,7 @@ for (let i = 0; i < 4; i++) solo(`${pick(i % 2 ? WOMEN : MEN)} Collier`, 'Charco
 for (let i = 0; i < 6; i++) solo(`${pick(MEN)} ${pick(BY)}`, 'Guard', { ...look('m'), kind: 'man', a: [.34, .05, .05], c: [.2, .21, .23] }, { x: 604, z: -60 }, [[5.5, i < 2 ? { x: 596 + i * 8, z: -44 } : i < 4 ? { x: 594 + i * 3, z: -384 } : { x: 890 + i * 2, z: -418 }, i < 4 ? 'Watching the gate' : 'On watch', 0]]);
 
 // travellers: a party walks one road all day
-function party(o) { const pts = []; for (let i = 1; i < o.via.length; i++) { const r = route({ x: o.via[i - 1][0], z: o.via[i - 1][1] }, { x: o.via[i][0], z: o.via[i][1] }); pts.push(...(i > 1 ? r.slice(1) : r)); } let len = 0; const cum = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); cum.push(len); } const g = { pace: 1, t0: 6, ...o, path: pts, cum, len }; g.members.forEach(m => { m.group = g; m.ph = R() * 6; }); groups.push(g); return g; }
+function party(o) { const pts = []; for (let i = 1; i < o.via.length; i++) { const r = route({ x: o.via[i - 1][0], z: o.via[i - 1][1] }, { x: o.via[i][0], z: o.via[i][1] }); pts.push(...(i > 1 ? r.slice(1) : r)); } let len = 0; const cum = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); cum.push(len); } const g = { pace: 1, t0: 6, ...o, path: pts, cum, len }; g.members.forEach(m => { m.group = g; m.ph = R() * 6; }); const load = g.members.find(m => m.kind === 'packs'); if (load) load.of = g.members.find(m => m.kind === 'horse'); groups.push(g); return g; }
 const M = (name, trade, back, lat, lk, x = {}) => ({ name, trade, back, lat, ...lk, sex: lk.kind === 'woman' ? 'f' : 'm', ...x }), beast = (kind, back, lat, a, b = [.08, .06, .05], c = [.7, .66, .55]) => ({ kind, back, lat, a, b, c, skin: 1, h: 1, animal: true }), cart = (back, load, lat = 0) => ({ kind: 'cart', back, lat, a: [.27, .19, .12], b: load, c: load, skin: 1, h: 1, animal: true, still: true });
 const sq = [600, -215], thorn = [-650, 150], cross = [100, 330], fold = [260, 1420], barrow = [1500, 890], ash = [-1330, -900], mere = [1430, -640], west = [-2790, 330], east = [2790, 1560], pri = [-330, -400], qy = [300, -960], mill = [-120, 112];
 export const YOU = party({ id: 'you', title: 'You and three friends', what: 'Taking wool to market', from: 'Thornhay', to: 'Stannerby', carry: '4 packs of wool', via: [thorn, sq], t0: 6.6, members: [
@@ -85,11 +85,23 @@ for (const [x, z] of [[420, 1330], [120, 1560], [430, 1560], [-20, 1330], [330, 
 [['Hawise Lark', 420, 1330], ['Martin Garth', 120, 1560], ['Edmund Garth', 430, 1560]].forEach(([n, x, z]) => solo(n, 'Shepherd', { ...look(n[0] === 'H' ? 'f' : 'm') }, { x: 260, z: 1420 }, [[5.4, { x: x + 5, z: z + 6, roam: 6 }, 'Watching the sheep', 0], [19, { x: 260, z: 1420 }, 'At home', 0, true]], { staff: true }));
 
 export function along(path, cum, s, lat, out) { let a = 0, b = cum.length - 1; s = Math.max(0, Math.min(cum[b], s)); while (b - a > 1) { const m = (a + b) >> 1; cum[m] <= s ? a = m : b = m; } const p = path[a], q = path[b], L = cum[b] - cum[a] || 1, t = (s - cum[a]) / L, dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L; out.x = p[0] + dx * L * t + dz * -lat; out.z = p[1] + dz * L * t + dx * lat; out.dir = Math.atan2(dx, dz); return out; }
+// At work: stand and work, now and then walk a few steps to the next spot. Still a function of the time alone.
+const STAY = .16, th = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+function settle(p, d, t, o) {
+  const roam = d.at.roam || 0, base = d.at.dir ?? p.ph; o.pose = d.pose || 0; o.hide = !!d.hide; o.act = d.act; o.going = null; o.walk = 0; o.dist = 0; o.x = d.at.x; o.z = d.at.z; o.dir = base; if (!roam || d.hide) return;
+  const since = t - (d.t + d.len / PACE), n = Math.floor(since / STAY), at = k => k < 0 ? [0, 0] : [(th(k + p.ph * 91) * 2 - 1) * roam, (th(k * 3 + p.ph * 57) * 2 - 1) * roam * .6], a = at(n - 1), b = at(n), dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), s = (since - n * STAY) * PACE * .7, f = L ? Math.min(1, s / L) : 1;
+  o.x += a[0] + dx * f; o.z += a[1] + dz * f; if (f < 1) { o.walk = 1; o.dist = s; o.dir = Math.atan2(dx, dz); } else o.dir = base + (th(n + p.ph * 33) - .5) * 1.6;
+}
+// a grazing beast: head down for a while, then a few slow steps to fresh grass
+export function wander(a, c) {
+  const T = 19, W = 5, u = c / T + a.ph * 3, n = Math.floor(u), s = (u - n) * T, at = k => [(th(k + a.ph * 17) * 2 - 1) * 1.5, (th(k * 3 + a.ph * 29) * 2 - 1) * 1.5], p = at(n - 1), q = at(n), dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), f = Math.min(1, s / W), e = th(n + a.ph * 7) > .22, was = at(n - 2), d0 = Math.atan2(p[0] - was[0], p[1] - was[1]), d1 = Math.atan2(dx, dz), t = Math.min(1, s / 2);
+  a.nx = a.x + p[0] + dx * f; a.nz = a.z + p[1] + dz * f; a.nd = d0 + Math.atan2(Math.sin(d1 - d0), Math.cos(d1 - d0)) * t * t * (3 - 2 * t); a.go = f < 1 ? len * f : null; a.eat = e;
+}
 // fills p.now = { x, z, dir, walk, dist, pose, hide, act, going }
 export function place(p, t) {
   const o = p.now ??= {}; let i = p.day.length - 1; while (i && p.day[i].t > t) i--; const d = p.day[i], s = (t - d.t) * PACE * (p.kid ? 1.1 : 1);
   if (d.path && s < d.len) { along(d.path, d.cum, s, (p.ph % 1.6) + .3, o); o.walk = 1; o.dist = s; o.pose = 0; o.hide = false; o.act = 'Walking'; o.going = d.act; }
-  else { const q = Math.sin(t * 5 + p.ph * 3) * (d.at.roam || 0), dir = d.at.dir ?? p.ph; o.x = d.at.x + Math.sin(dir) * q; o.z = d.at.z + Math.cos(dir) * q; o.dir = dir + (d.pose || !d.at.roam ? (d.at.roam ? 0 : Math.sin(t * 9 + p.ph) * .7) : (Math.cos(t * 5 + p.ph * 3) < 0 ? Math.PI : 0)); o.walk = !d.pose && d.at.roam ? .4 : 0; o.dist = q; o.pose = d.pose || 0; o.hide = !!d.hide; o.act = d.act; o.going = null; }
+  else settle(p, d, t, o);
   return o;
 }
 export function placeParty(g, t) { let s = (t - g.t0) * PACE * g.pace; g.s = s; g.state = s < 0 ? 'before' : s > g.len ? 'done' : 'going'; for (const m of g.members) { const o = m.now ??= {}, q = s - m.back; along(g.path, g.cum, q, m.lat, o); if (g.state === 'done') { o.x += Math.sin(m.ph * 7) * 3; o.z += Math.cos(m.ph * 7) * 3; } o.walk = m.still || g.state !== 'going' ? 0 : 1; o.dist = q; o.pose = 0; o.hide = g.state === 'before' && !g.id; } }
