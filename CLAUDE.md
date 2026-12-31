@@ -553,7 +553,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   if you die (small), battles watched on the map with a few big calls, money always has a use. What is not in yet is in the README.
 - **Zooming must stay smooth** (the owner found it choppy; they love the number of people, so never cut it). Nothing big in one
   frame: the close-up ground is painted a tile at a time (`paintSome`), grass a few rows at a time (`growSome`), shadows
-  are redrawn only when needed, and everything is drawn once behind the title. `tools/smoke.mjs` times a zoom.
+  are redrawn only when needed, and everything is drawn once behind the title. Never let the graphics card rebuild a big picture's smaller
+  copies (`generateMipmaps`) in play. `tools/smoke.mjs` times a zoom; `valley.yml` runs it on GitHub's slower machine for
+  every pull request, so wait for that before merging.
 - Rows in a list never change places while the player is tapping (`order` in `play.js`).
 - `npm run check` walks everyone through a day and checks each movement (loops, feet, hands). Run it, and the build,
   without piping to `tail`: a pipe hid a failure once and a broken page was merged.
