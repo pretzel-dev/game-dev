@@ -15,7 +15,7 @@ export function pack(game, ais, players) {
   for (const k of Object.keys(game)) if (!DERIVED.has(k)) g[k] = game[k];
   g.events = game.events.filter((e) => e.t > game.time - RECENT);
   const ai = ais.map((a) => { const { rand, d, known, ...rest } = a; void rand; void d; return { ...rest, known: [...known] }; });
-  return JSON.stringify({ v: SAVE_V, at: Date.now(), players, g, ai }, (k, v) => (k === 'st' ? undefined : v));
+  return JSON.stringify({ v: SAVE_V, at: Date.now(), players, g, ai }, (k, v) => (k === 'st' || k === 'was' ? undefined : v));
 }
 /** The game, its AIs and the players, ready to play on; null when the text is not a save this version can read. */
 export function unpack(text) {

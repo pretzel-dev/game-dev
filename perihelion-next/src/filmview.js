@@ -109,7 +109,7 @@ export function createPainter(game, { colors, names, dateOf }) {
       } else if (m.k === 'board') say(m, `${m.n} boarded`, m.o, 3);
       else if (m.k === 'mega') say(m, `${megaName(game, m.o, m.key)} built`, m.o, 4);
       else if (m.k === 'strike') say(m, `Strike sent to ${nameOf(m.b)}`, m.o, 4);
-      else if (m.k === 'hit') say(m, `Strike hits ${nameOf(m.b)}`, m.o, 5);
+      else if (m.k === 'hit') say(m, `${m.rock ? 'Rock' : 'Strike'} hits ${nameOf(m.b)}`, m.rock ? -1 : m.o, 5);
       else if (m.k === 'down') say(m, 'Strike shot down', -1, 4);
       else if (m.k === 'out') say(m, `${names[m.o]} is out`, m.by ?? -1, 6);
     }

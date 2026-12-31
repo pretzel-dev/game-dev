@@ -11,6 +11,8 @@ import { record, filmNote } from './film.js';
 import { layOut } from './layout.js';
 export { MAP_OPTS, SHAPES } from './layout.js';
 import { cometAt, cometPath } from './comet.js';
+import { SURPRISE, stepSurprises, reached, boardTime, bounty } from './surprises.js';
+export { SURPRISE, surpriseOf, surpriseAt, surpriseShip, forSale, cantTake, takeOffer, boardTime } from './surprises.js';
 
 export const NEUTRAL = -1;
 export const DT = 0.2; // the sim advances in fixed steps of this many seconds
@@ -147,9 +149,9 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2.2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
-  deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
-  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.25, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 1.9, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, vastIncome: 1.1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
+  vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.38, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
 export const POWERS = { new: ['mirror', 'deep', 'vigil'], old: ['concord', 'boreal', 'holds'] };
 export const artOf = (key) => (FACTIONS[key] && FACTIONS[key].art) || key;
@@ -631,7 +633,7 @@ export function incomeOf(b, game = null) {
   const o = b.owner, K = (k) => !!game && knows(game, o, k);
   const base = b.home ? RULES.homeIncome * (o >= 0 && game ? capitalRate(game, o) : 1) * (K('wareco') ? 2 : 1) : RULES.income[b.giant ? 'giant' : b.kind] + (b.trait === 'garden' ? 0.6 : 0);
   return base + levelOf(b, 'mine') * RULES.structures.mine.income * (b.trait === 'seam' ? 2 : 1) * (K('deepmine') ? 1.5 : 1)
-    + levelOf(b, 'refinery') * RULES.structures.refinery.income * (b.trait === 'deut' ? 1.5 : 1) + levelOf(b, 'exchange') * RULES.structures.exchange.income;
+    + levelOf(b, 'refinery') * RULES.structures.refinery.income * (b.trait === 'deut' ? 1.5 : 1) + levelOf(b, 'exchange') * RULES.structures.exchange.income + (game && b.rich > game.time ? SURPRISE.vein.income : 0);
 }
 /** Cargo is worth more the further it is carried: up to double from the far side of the system. */
 export function haulBonus(game, b) {
@@ -655,7 +657,7 @@ export const warshipsOf = (game, owner) => game.ships.filter((s) => s.owner === 
 export function fleetCap(game, owner) {
   const f = FACTIONS[game.factions[owner]];
   // Crews come from habitats: each level lets you field one more ship.
-  return Math.min(RULES.capMax, RULES.capBase + (f.cap || 0) + worldsOf(game, owner).reduce((n, b) => n + levelOf(b, 'habitat') * (b.trait === 'garden' ? 2 : 1) * (knows(game, owner, 'arcology') ? 2 : 1), 0)) + (megaOf(game, owner, 'spire') ? MEGA.spire.crew : 0) + extraOf(game, owner, 'ships');
+  return Math.min(RULES.capMax, RULES.capBase + (f.cap || 0) + worldsOf(game, owner).reduce((n, b) => n + levelOf(b, 'habitat') * (b.trait === 'garden' ? 2 : 1) * (knows(game, owner, 'arcology') ? 2 : 1), 0)) + (megaOf(game, owner, 'spire') ? MEGA.spire.crew : 0) + extraOf(game, owner, 'ships') + (game.crewUp ? game.crewUp[owner] : 0);
 }
 /** Places a ship of this class takes in the fleet. */
 export const placesOf = (cls) => (cls === 'decoy' ? 0 : TUNE.bigShips && cls === 'battleship' ? 2 : 1);
@@ -1151,7 +1153,7 @@ export const strength = (s) => (s.out.reactor > 0 ? 0 : s.st.power * (0.4 + 0.6 
 
 /** order: { type: 'orbit', body, profile, via?, side? } | { type: 'attack', ship, mode: 'pass'|'match', profile } |
  *  { type: 'strike', body, profile } | { type: 'burn', x, y, z, left } | null (cut the drive and coast). */
-function giveOrder(game, s, o, g) {
+export function giveOrder(game, s, o, g) {
   s.order = o;
   s.grp = g; s.tau = 0; s.coast = false; s.inSoi = false; s.term = false; s.av = 0;
   if (s.at !== null && o) { s.depart = planetOf(game, game.bodies[s.at]).id; s.at = null; }
@@ -1338,7 +1340,8 @@ export function push(game, s, G) {
  */
 const IN_STEP = 0.85;
 function gather(game, G) {
-  for (const s of game.ships) { s.tow = 0; s.was = null; }
+  const all = starOf(game).vast; // (there anything may be chased, and has to be aimed at where it is before anyone moves)
+  for (const s of game.ships) { s.tow = 0; s.was = all && s.at === null ? { t: game.time, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz } : null; }
   for (const s of game.ships) {
     const L = s.at === null && s.order && s.order.type === 'form' ? shipById(game, s.order.lead) : null;
     if (!L || L.at !== null || L.owner !== s.owner || s.out.drive > 0 || s.out.reactor > 0 || s.dv <= 0) continue;
@@ -1446,7 +1449,8 @@ function guide(game, s, t, G, lookup) {
     // Lost sight of it: hold course for a while in case it shows again.
     if (T.owner !== s.owner && !T.seen[s.owner]) { o.blind = (o.blind || 0) + 1; if (o.blind > 150) s.order = null; s.phase = 'coast'; return; }
     o.blind = 0;
-    { const q = T.fix ? plotted(T, s.owner, t) : T; P = { x: q.x, y: q.y, z: q.z }; V = { x: q.vx, y: q.vy, z: q.vz }; }
+    // (At true scale, where it was at this same moment: it may have been moved already in this step. A ship coming alongside stopped short by that much.)
+    { const q = T.fix ? plotted(T, s.owner, t) : VS && T.was && T.was.t === t ? T.was : T; P = { x: q.x, y: q.y, z: q.z }; V = { x: q.vx, y: q.vy, z: q.vz }; }
     if (o.mode === 'pass') { brake = false; if (cap === Infinity) cap = 1e9; } else { d0 = o.mode === 'board' ? 1.2 : o.d0 || 3; if (T.at === null) ff = T; }
   } else if (o.type === 'form') {
     const Lq = lookup(o.lead);
@@ -1504,7 +1508,10 @@ function guide(game, s, t, G, lookup) {
   // True scale: brake for what the drive will be able to do on the way in, not for what it can do here.
   const way = !VS ? dd : foe ? Math.min(dd, HELD + 4) + Math.max(0, dd - HELD - 4) * Math.min(boost, push(game, P, G)) : o.type === 'orbit' || o.type === 'strike' ? reachOf(VS, dd, planetOf(game, game.bodies[o.body]).size * VS.well) : dd * Math.min(boost, push(game, P, G));
   const Al = lift > 1 ? Ab / Math.max(1, lift / beam(game, { owner: s.owner, x: P.x, y: P.y, z: P.z }, G)) : Ab; // (brake for the push there is where it is going)
-  const sdes = brake && !climb ? Math.min(cap, VS ? Math.sqrt(1.4 * A0 * way) : Math.sqrt(2 * Al * dd)) : Math.min(cap, c + A * 4);
+  let sdes = brake && !climb ? Math.min(cap, VS ? Math.sqrt(1.4 * A0 * way) : Math.sqrt(2 * Al * dd)) : Math.min(cap, c + A * 4);
+  // Coming alongside at true scale: close the last few lengths, or it coasts just outside boarding range.
+  const last = VS && o.type === 'attack' && brake && !climb && d0 < 2 && dd > 0.4 && dd < 12;
+  if (last) sdes = Math.max(sdes, Math.min(0.4, dd * 0.4));
   const ex = ux * sdes - rvx, ey = uy * sdes - rvy, ez = uz * sdes - rvz;
   if (starOf(game).heat && shunStar(game, s, st.accel * st.flash)) return;
   const e = Math.hypot(ex, ey, ez);
@@ -1514,6 +1521,7 @@ function guide(game, s, t, G, lookup) {
     if (s.coast) { if (sdes - c > 0.3 * Math.min(sdes, 2) + 0.08 || lat > prof.lat) s.coast = false; }
     else if (sdes - c < 0.04 && lat < prof.lat * 0.3) s.coast = true;
   } else s.coast = false;
+  if (last) s.coast = false;
   s.tau = clamp(tgo(dd, c, A, Ab, cap, brake), 0.4, 900);
   if (s.coast && !(ff && ff.burn) && !dock) { s.phase = 'coast'; return; }
   const a = Math.min(A, e / 1.2);
@@ -1957,8 +1965,9 @@ function hurt(game, s, dmg, by, shooter = null, aim = 'hull') {
 }
 function destroy(game, s, by) {
   if (s.dead) return;
-  s.dead = true;
+  s.dead = true; bounty(game, s, by);
   fx(game, { type: 'boom', x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, size: s.st.size, owner: s.owner, id: s.id });
+  if (s.ev === 'rock') { note(game, { type: 'surpriseWon', kind: 'rock', owner: by }); return; }
   note(game, { type: s.st.civil ? 'raided' : 'lost', owner: s.owner, by, ship: s.id, name: s.name, cls: s.cls, x: s.x, y: s.y, z: s.z });
   if (s.st.civil) { tally(game, by, 'raided'); freeHauler(game, s); } else { tally(game, s.owner, 'lost'); tally(game, by, 'killed'); }
 }
@@ -2071,11 +2080,13 @@ function hitBattery(game, b, dmg, by) {
   b.bquiet = game.time + 20;
   if (b.bhp <= 0) { fx(game, { type: 'boom', x: game.bp[b.id].x, y: game.bp[b.id].y, z: game.bp[b.id].z, vx: 0, vy: 0, vz: 0, v: vel(game.bv[b.id]), size: 1.2, owner: b.owner }); note(game, { type: 'silenced', owner: b.owner, by, at: b.id }); }
 }
-const hostile = (a, b) => a !== b;
+/** Has this side seen that ship? Raiders belong to nobody and see whatever is in reach. */
+const sees = (T, owner) => owner < 0 || T.seen[owner];
 /** Would this world's battery fire on that ship? Independents only defend themselves. */
 function batteryHates(game, b, s) {
   if (s.owner === b.owner) return false;
   if (b.owner !== NEUTRAL) return true;
+  if (b.open) return false; // (it has asked to join)
   return !s.st.civil && (s.at === b.id || (s.order && s.order.body === b.id) || s.hitWorld === b.id);
 }
 /** One rail shot: the chance falls with range and crossing speed; the damage grows with closing speed. */
@@ -2118,7 +2129,7 @@ function combat(game, dt) {
       }
       if (guns > 0 && s.fireFree && weaponsUp && !s.flag) {
         for (const T of ships) {
-          if (T.dead || T.derelict || T.owner === s.owner || !T.seen[s.owner]) continue;
+          if (T.dead || T.derelict || T.owner === s.owner || !sees(T, s.owner)) continue;
           if (T.st.civil && !(s.order && s.order.ship === T.id && s.order.mode === 'pass')) continue;
           const d = Math.hypot(T.x - s.x, T.y - s.y, T.z - s.z);
           if (d > RULES.pdcRange * 0.6) continue;
@@ -2136,7 +2147,7 @@ function combat(game, dt) {
     // Pick the best target in rail range: the one most likely to be hurt.
     let best = null, bestV = 0, bat = null;
     for (const T of ships) {
-      if (T.dead || T.derelict || T.owner === s.owner || !T.seen[s.owner]) continue;
+      if (T.dead || T.derelict || T.owner === s.owner || !sees(T, s.owner)) continue;
       if (T.st.civil && !(s.order && s.order.type === 'attack' && s.order.ship === T.id && s.order.mode === 'pass')) continue;
       let d = Math.hypot(T.x - s.x, T.y - s.y, T.z - s.z);
       if (s.at !== null && T.at === s.at) d = Math.min(d, st.railRange * 0.8); // ships sharing an orbit can always engage
@@ -2147,7 +2158,7 @@ function combat(game, dt) {
     }
     // Or a hostile battery it has been sent against.
     const tb = s.at !== null ? game.bodies[s.at] : s.order && s.order.body != null ? game.bodies[s.order.body] : null;
-    if (tb && tb.owner !== s.owner && tb.bhp > 0) {
+    if (tb && tb.owner !== s.owner && tb.bhp > 0 && !tb.open) {
       const p = game.bp[tb.id];
       if (Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < st.railRange + tb.size) bat = tb;
     }
@@ -2162,7 +2173,7 @@ function combat(game, dt) {
           if (railShot(game, s, { x: s.vx, y: s.vy, z: s.vz }, best, st.rails[i], st.railHit * (1 + 0.08 * rankOf(s)) * (s.out.sensors > 0 ? 0.5 : 1), st.railRange, s.owner, s.evade, 0, s)) gainXp(game, s, best.st.civil ? 0.3 : 1);
         }
       }
-      if (s.torpsFree && !best.dead && best.st.power > 0 && best.seen[s.owner] === 2 && d < RULES.torpRange && st.tubes) launchTorps(game, s, { ship: best.id });
+      if (s.torpsFree && !best.dead && best.st.power > 0 && (s.owner < 0 || best.seen[s.owner] === 2) && d < RULES.torpRange && st.tubes) launchTorps(game, s, { ship: best.id });
       if (d >= st.railRange) best = null; // (out of rail reach: the rails go to the battery instead of sitting idle)
     }
     if (!best && bat) {
@@ -2293,6 +2304,7 @@ function stepWorlds(game, dt) {
     for (const s of game.ships) {
       if (s.at !== b.id || !armed(s)) continue;
       if (s.owner === b.owner) defended = true;
+      else if (s.owner < 0) enemyHere = contested = true; // raiders: they stop its trade and never take it
       else { enemyHere = true; occN++; if (occ === NEUTRAL) occ = s.owner; else if (occ !== s.owner) contested = true; }
     }
     b.blockaded = enemyHere;
@@ -2382,6 +2394,7 @@ function stepShips(game, dt) {
   gather(game, G);
   const lookup = (id) => shipById(game, id);
   for (const s of game.ships) {
+    if (s.off) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; continue; } // a falling rock keeps its own path (surprises.js), but has to be in step with whoever is beside it
     if (s.refit) stepRefit(game, s, dt);
     if (s.st.mend && s.hull < s.st.hull && game.time > (s.hurtT || 0) + 10) s.hull = Math.min(s.st.hull, s.hull + RULES.repair * 0.33 * dt);
     // Damage control.
@@ -2404,7 +2417,7 @@ function stepShips(game, dt) {
       s.arrived = false;
       const b = game.bodies[s.at];
       if (s.courier != null) { landAgent(game, s, b); s.dead = true; }
-      else if (s.owner < 0) s.dead = true; // an independent convoy reaches port
+      else if (s.owner < 0) { if (s.ev !== 'raider' || s.leaving) s.dead = true; } // an independent convoy reaches port, or raiders are home
       else if (s.st.civil && b.owner === s.owner) {
         game.credits[s.owner] += s.cargo * game.eco[s.owner];
         game.stats[s.owner].earned += s.cargo; tally(game, s.owner, 'hauled');
@@ -2454,16 +2467,17 @@ function stepShips(game, dt) {
     const near = game.ships.filter((T) => T.owner !== s.owner && T.owner >= 0 && armed(T) && !T.dead
       && Math.hypot(T.x - s.x, T.y - s.y, T.z - s.z) < B.range && Math.hypot(T.vx - s.vx, T.vy - s.vy, T.vz - s.vz) < B.speed
       && (takeable || (T.order && T.order.type === 'attack' && T.order.ship === s.id && T.order.mode === 'board')));
-    if (!near.length || s.derelict && !takeable) { s.board = Math.max(0, s.board - dt); continue; }
+    if (!near.length || s.derelict && !takeable || s.missed) { s.board = Math.max(0, s.board - dt); continue; }
     const by = near[0].owner;
     if (s.boardBy !== by) { s.boardBy = by; s.board = 0; }
     s.board += dt * Math.max(...near.map((T) => T.st.marines));
-    if (s.board < (s.st.civil ? B.freighter : B.warship)) continue;
+    if (s.board < boardTime(s)) continue;
     if (s.courier != null) {
       // The agent goes with its courier (stepAgents tells its side).
       note(game, { type: 'agentCaught', owner: s.owner, by, at: s.courier, ship: s.id }); game.agents = game.agents.filter((a) => a.ship !== s.id); s.dead = true;
       continue;
     }
+    if (s.ev && reached(game, s, by)) continue;
     if (s.st.civil) {
       game.credits[by] += s.cargo; tally(game, by, 'raided');
       note(game, { type: 'seized', owner: by, from: s.owner, n: Math.round(s.cargo), x: s.x, y: s.y, z: s.z });
@@ -2480,6 +2494,7 @@ function stepShips(game, dt) {
     note(game, { type: 'boarded', owner: by, from: s.owner, ship: s.id, name: s.name });
     tally(game, s.owner, 'lost');
     if (s.derelict) { s.derelict = false; s.beacon = false; s.xp = Math.max(s.xp || 0, 18); s.name = shipName(game, by); }
+    if (s.ev) { s.ev = null; s.beacon = false; if (s.name === 'Raider') s.name = shipName(game, by); }
     s.owner = by; s.perks = []; s.refit = null; s.aim = 'hull'; setStats(game, s); s.order = null; s.board = 0;
     for (const k in s.out) if (s.out[k] > 30) s.out[k] = 30;
     s.seen = s.seen.map(() => 0);
@@ -2551,7 +2566,7 @@ function tick(game) {
     if (game.series.length > 600) game.series.splice(0, 1);
     record(game);
   }
-  stepEvents(game);
+  stepSurprises(game);
   stepFlares(game);
   if (game.over) record(game, true);
 }
@@ -2672,35 +2687,7 @@ function stepMegas(game, dt) {
   game.strikes = game.strikes.filter((k) => !k.gone);
 }
 
-// ---- Things that turn up ---------------------------------------------------------------
-// Every several minutes: a derelict warship adrift (board her and she is yours, with a
-// veteran's rank), or an independent convoy crossing the system (board it for the cargo).
-// Everyone is told, and everyone can see them.
-function stepEvents(game) {
-  if (game.noEvents) return;
-  if (game.evT === undefined) game.evT = 260 + game.rand() * 120;
-  if (game.time < game.evT) return;
-  game.evT = game.time + 420 + game.rand() * 200;
-  game.evN = (game.evN || 0) + 1;
-  const rs = game.planets.map((p) => p.r), lo = Math.min(...rs), hi = Math.max(...rs);
-  if (game.evN % 2 && game.ships.filter((s) => s.derelict).length < 2) {
-    const r = lo + (hi - lo) * (0.15 + game.rand() * 0.6), a = game.rand() * Math.PI * 2, v = Math.sqrt(starOf(game).gm / r);
-    const s = spawnShip(game, NEUTRAL, game.rand() < 0.25 ? 'battleship' : game.rand() < 0.5 ? 'escort' : 'frigate', null);
-    Object.assign(s, { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, vx: -Math.sin(a) * v, vy: 0, vz: Math.cos(a) * v, derelict: true, beacon: true, torps: 0 });
-    s.hull = s.st.hull * 0.5; s.dv = s.st.dv * 0.3; s.out.reactor = 1e9;
-    note(game, { type: 'event', kind: 'derelict', ship: s.id });
-  } else {
-    const ports = game.bodies.filter((b) => b.owner === NEUTRAL && b.parent === null && b.kind !== 'comet');
-    if (ports.length < 2) return;
-    const from = ports[Math.floor(game.rand() * ports.length)];
-    const to = ports.filter((b) => b !== from).sort((x, y) => Math.abs(y.r - from.r) - Math.abs(x.r - from.r))[0];
-    const f = spawnShip(game, NEUTRAL, 'freighter', from, { cargo: 300 + Math.round(game.rand() * 20) * 10, src: null, beacon: true });
-    f.name = 'Convoy';
-    f.order = { type: 'orbit', body: to.id, profile: 'cruise', amax: f.st.accel };
-    f.depart = from.id; f.at = null;
-    note(game, { type: 'event', kind: 'convoy', ship: f.id });
-  }
-}
+// ---- Things that turn up: see surprises.js ----
 
 // ---- Multiplayer: what a guest is sent ------------------------------------------------------
 
@@ -2709,15 +2696,16 @@ export function snapshot(game, owner) {
   const r2 = (v) => Math.round(v * 100) / 100;
   return {
     time: game.time, over: game.over, credits: game.credits[owner], tech: game.tech[owner], megaDone: game.megaDone, strikes: game.strikes, blackout: game.blackout, strikeReady: game.strikeReady, flare: game.flare, score: game.score, spies: game.spies[owner], alive: game.alive, stats: game.stats, series: game.over ? game.series : undefined, agents: game.agents.filter((a) => a.owner === owner || (a.found && game.bodies[a.body].owner === owner)).map((a) => (a.owner === owner ? { ...a, fed: undefined, found: undefined, report: agentReport(game, owner, game.bodies[a.body]) } : { owner: a.owner, body: a.body, at: a.at, found: true, fed: a.fed })), embargo: game.embargo,
-    bodies: game.bodies.map((b) => ({ owner: b.owner, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, ice: b.kind === 'comet' ? r2(b.ice) : undefined, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
+    bodies: game.bodies.map((b) => ({ owner: b.owner, open: b.open, rich: b.rich, structures: b.structures, queue: b.owner === owner || watching(game, owner, b) ? b.queue : [], train: b.owner === owner ? b.train || null : null, watch: b.owner === owner ? b.watch || null : null, stock: b.owner === owner ? r2(b.stock) : 0, bhp: r2(b.bhp), yt: r2(b.yt), yo: b.yo, home: !!b.home, ice: b.kind === 'comet' ? r2(b.ice) : undefined, blockaded: !!b.blockaded, mega: b.mega || null, stun: b.stun || 0, search: b.owner === owner ? b.search || 0 : 0, hint: b.owner === owner && suspicious(game, b) })),
     ships: game.ships.filter((s) => s.seen[owner]).map((s) => {
       const mine = s.owner === owner, id2 = s.seen[owner] === 2, q = plotted(s, owner, game.time), old = s.fix && s.fix[owner] ? Math.round(game.time - s.fix[owner].t) : 0;
       return {
         id: s.id, owner: looksLike(s, owner), old, cls: id2 ? s.cls : null, name: id2 ? s.name : null, x: r2(q.x), y: r2(q.y), z: r2(q.z), vx: r2(q.vx), vy: r2(q.vy), vz: r2(q.vz),
-        tx: s.tx, ty: s.ty, tz: s.tz, burn: s.burn, at: s.at, ph: s.ph, hull: id2 ? r2(s.hull) : 0, derelict: !!s.derelict, cargo: s.owner < 0 ? s.cargo : undefined, xp: id2 ? s.xp || 0 : 0, mod: id2 ? s.mod || null : null, perks: id2 ? s.perks || [] : [], kills: id2 ? s.kills || 0 : 0, dest: id2 && !mine && (knows(game, owner, 'signals') || megaOf(game, owner, 'ansible')) ? shownDest(game, s) : null, out: id2 ? s.out : null, seen: s.seen[owner], phase: s.phase,
+        tx: s.tx, ty: s.ty, tz: s.tz, burn: s.burn, at: s.at, ph: s.ph, hull: id2 ? r2(s.hull) : 0, derelict: !!s.derelict, ev: s.ev || undefined, missed: s.missed, cargo: s.owner < 0 ? s.cargo : undefined, xp: id2 ? s.xp || 0 : 0, mod: id2 ? s.mod || null : null, perks: id2 ? s.perks || [] : [], kills: id2 ? s.kills || 0 : 0, dest: id2 && !mine && (knows(game, owner, 'signals') || megaOf(game, owner, 'ansible')) ? shownDest(game, s) : null, out: id2 ? s.out : null, seen: s.seen[owner], phase: s.phase,
         ...(mine ? { cargo: s.cargo, src: s.src, dv: r2(s.dv), torps: s.torps, stores: s.stores, order: s.order, ready: s.ready, pend: s.pending ? (s.pending.o.body ?? -1) : undefined, grp: s.grp, torpsFree: s.torpsFree, fireFree: s.fireFree, evade: s.evade, aim: s.aim, flag: s.flag, lie: s.lie, fake: s.fake, courier: s.courier, held: s.held, refit: s.refit || null, shape: s.shape, board: s.board, tau: s.tau } : {}),
       };
     }),
+    surprises: game.surprises, crewUp: game.crewUp,
     torps: game.torps.map((m) => ({ id: m.id, owner: m.owner, x: r2(m.x), y: r2(m.y), z: r2(m.z), vx: r2(m.vx), vy: r2(m.vy), vz: r2(m.vz), burn: m.burn, ship: m.ship, body: m.body })),
     events: game.events.filter((e) => e.t > game.time - 1.5), fx: game.fx.slice(),
   };
@@ -2738,7 +2726,7 @@ export function applySnapshot(game, snap, owner) {
     setStats(game, s);
     return s;
   });
-  game.torps = snap.torps;
+  game.torps = snap.torps; game.surprises = snap.surprises || []; game.crewUp = snap.crewUp;
   const seenT = game.lastEvT || -1;
   for (const e of snap.events) if (e.t > seenT) game.events.push(e);
   if (snap.events.length) game.lastEvT = Math.max(seenT, ...snap.events.map((e) => e.t));
