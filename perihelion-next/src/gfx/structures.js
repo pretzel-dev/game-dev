@@ -35,6 +35,13 @@ const MIN_PX = 1.6, FINE_PX = 30;
 /** Seconds out of sight before a world's works are freed. */
 const KEEP = 40;
 
+/**
+ * Worlds carry no buildings (December 2026, the owner: "if we can't make it super sexy then it needs to be removed").
+ * Beside a planet this good, a dockyard a third as wide read as a toy, and what stood on the ground was too small to
+ * find. How built-up a world is shows in its lights at night (gfx/living.js). Stations keep their modules. false: as before.
+ */
+export const BARE_WORLDS = true;
+
 export function createWorks(renderer, uT) {
   let made = false; // one building is made a frame, so coming in on a busy world does not stall
   let closest = null, closestAlt = Infinity;
@@ -53,10 +60,11 @@ export function createWorks(renderer, uT) {
   function wanted(v, b) {
     const out = new Map(), n = {};
     for (const t of (TRAIT_WORKS[b.trait] || [])) {
-      if (b.kind === 'station' ? !MODULES[t] && !ORBITS[t] : b.giant && SITES[t]) continue;
+      if (b.kind === 'station' ? !MODULES[t] && (BARE_WORLDS || !ORBITS[t]) : b.giant && SITES[t]) continue;
       out.set(t, { id: t, type: t, level: 1, slot: 50, old: true });
     }
     for (const x of b.structures) {
+      if (BARE_WORLDS && !MODULES[x.type]) continue;
       const dup = (n[x.type] = (n[x.type] || 0) + 1) - 1;
       const id = `${x.type}.${dup}`;
       out.set(`${id}:${x.level}`, { id, type: x.type, level: x.level, slot: TYPES.indexOf(x.type) + dup * TYPES.length });
@@ -98,6 +106,7 @@ export function createWorks(renderer, uT) {
      */
     update(v, ppu, o) {
       const b = v.b;
+      if (BARE_WORLDS && b.kind !== 'station') return;
       let w = v.works;
       if (!v.on || ppu * 0.12 < MIN_PX) {
         if (w && w.parts.size) {

@@ -43,6 +43,15 @@ never(all, /\b(Rocinante|Donnager|Epstein|Protogen|Protomolecule|Belter|Beltalow
   const plain = new Set(['slot', 'none']); // (open a list, or are not buttons)
   for (const [, a] of m.matchAll(/\btile\('(\w+)'/g)) if (!hints.has(a) && !plain.has(a) && !new RegExp(`a === '${a}'`).test(info)) { bad.push(`src/main.js: the button '${a}' has no line in HINT`); plain.add(a); }
 }
+// A planet's shaders measure from its own centre: in plain world places its thin air came out as grain at true scale.
+{
+  const planets = code.get('src/gfx/planets.js'), live = planets.slice(planets.indexOf('export function surfaceMaterial'));
+  if (/cameraPosition/.test(live) || /vWorld = wp/.test(live)) bad.push('src/gfx/planets.js: use uEye and places from the centre (vWorld), not cameraPosition or world places');
+  if (/pmrem\.fromCubemap\(cubeRT/.test(code.get('src/gfx/sky.js'))) bad.push('src/gfx/sky.js: make the sky light from the small copy (the big one takes 190 MB)');
+}
+// A rail shot's two ends each stay with their own ship (the owner saw them shoot off sideways).
+if (/fx\.beam\((?![^;]*\bown\))/.test(code.get('src/render.js'))) bad.push("src/render.js: fx.beam needs the shooter's speed as well (own)");
+for (const l of code.get('src/sim.js').split('\n')) if (/type: 'rail'/.test(l) && !/\bv: /.test(l)) bad.push("src/sim.js: a rail shot needs v, the speed of what it is fired at");
 // What a player downloads: each file and the lot. Raise a limit on purpose, not by accident.
 {
   const MB = 1048576, assets = walk(join(root, 'src/assets')).map((f) => [name(f), statSync(f).size]);

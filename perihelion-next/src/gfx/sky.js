@@ -103,7 +103,9 @@ export function createSky(renderer, quality) {
   const ext = renderer.extensions;
   const hdr = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const cubeRT = new THREE.WebGLCubeRenderTarget(res, { type: hdr, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
+  // The light the sky casts comes from a small copy: made from the big one it took 190 MB, more than all the worlds together.
+  const lightRT = new THREE.WebGLCubeRenderTarget(128, { type: hdr, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT), lightCam = new THREE.CubeCamera(0.1, 100, lightRT);
   const bakeScene = new THREE.Scene();
   const uniforms = {
     uPole: { value: new THREE.Vector3() },
@@ -189,8 +191,9 @@ export function createSky(renderer, quality) {
     }
     uniforms.uSeed.value = Math.floor(r() * 1000);
     cubeCam.update(renderer, bakeScene);
+    lightCam.update(renderer, bakeScene);
     if (envRT) envRT.dispose();
-    envRT = pmrem.fromCubemap(cubeRT.texture);
+    envRT = pmrem.fromCubemap(lightRT.texture);
     // Bright stars, crowded toward the Milky Way.
     const pole = uniforms.uPole.value;
     const v = new THREE.Vector3();

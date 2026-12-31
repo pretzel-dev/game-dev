@@ -522,6 +522,21 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   bare earth where a living world is dug, decks where there is no ground.
   Photograph any new one close up on a living world, a moon, an asteroid and a
   gas giant before merging.
+- **No buildings on or round worlds now** (December 2026, the owner: "if we can't make it super sexy then it needs to be
+  removed"). `BARE_WORLDS` in `gfx/structures.js` leaves out ground sites, works in orbit, capital landmarks and small craft;
+  city lights show how built-up a world is. Stations keep their modules, and megaprojects stay. The two notes below are for if they return.
+- Flying at true scale (December 2026, all from one round of the owner's testing; each has a check in `check-sim.mjs`):
+  a prize joins the fleet that took it and every attack order on it ends; a formation whose leader is lost goes to a new
+  one with the leader's order (`handOver`); ships turn away from ground (`keepOff`); Dark burns, coasts and burns
+  (`QUIET`); arrival times come from flying the rest of the trip (`flight`), never from `tau`; parked ships take at
+  least two minutes to go round (`parkRate`); a torpedo that has passed its target ends. Hulls in formation point as
+  their leader does: turning each to its own small corrections was the "judder" the owner saw.
+- A rail shot's ends each move with their own ship (`fx.beam(.., own)`): carried at the target's speed alone it slid off
+  the gun sideways. Planet shaders measure from the planet's centre (`uEye`, `vWorld`): world places gave a grainy edge.
+- A station capital stands for its planet from far out (`v.seat`, `v.apart` in `render.js`): its mark, name and taps; the
+  giant gets its own mark on coming in. Zooming heads for the world under the fingers and keeps the fleet picked (`zoomAt`).
+- Memory: the sky's light is baked from a small copy, `build()` frees the last system, and behind the end screen the
+  scene is drawn once a second. Phones closed the page for using too much.
 - Buildings (`gfx/structures.js`, ported from the first game; `render.js` only
   calls `createWorks`): a new structure type needs an entry in `SITES` (on the
   ground), `ORBITS` (round the world) or `MODULES` (on a truss off a station's

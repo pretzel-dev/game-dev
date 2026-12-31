@@ -1,3 +1,4 @@
+import { BARE_WORLDS } from './structures.js';
 import * as THREE from 'three';
 import { NOISE, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 
@@ -223,7 +224,7 @@ export function createLiving() {
     const b = v.b, look = v.look, u = v.body.material?.uniforms;
     // City lights follow what is built (a capital has its own millions).
     if (u?.uCity) {
-      const built = b.owner < 0 ? 0 : Math.min(1.25, (b.home ? 0.6 : 0.22) + b.structures.reduce((n, s) => n + (s.left > 0 ? 0 : s.level * (s.type === 'habitat' ? 0.2 : 0.09)), 0));
+      const built = b.owner < 0 ? 0 : Math.min(1.7, (b.home ? 0.6 : 0.14) + b.structures.reduce((n, s) => n + (s.left > 0 ? 0 : s.level * (s.type === 'habitat' ? 0.3 : 0.15)), 0));
       u.uCity.value = v.lights === undefined ? built : u.uCity.value + (built - u.uCity.value) * Math.min(1, c.dt * 0.5);
       v.lights = built;
     }
@@ -252,7 +253,8 @@ export function createLiving() {
     const v = near, sr = nearSr, r = craft;
     near = null; nearSr = 0;
     const least = v && v.b.kind === 'station' ? 40 : 95;
-    if (!v || sr < least) { r.root.visible = false; return; }
+    if (!v || sr < least || (BARE_WORLDS && v.b.kind !== 'station')) { // (between buildings that are not there, they were only specks)
+      r.root.visible = false; return; }
     if (r.root.parent !== v.g) v.g.add(r.root);
     r.root.visible = true;
     const b = v.b, R = b.size, P = bodyPos[b.id], ppu = sr / R, { hubs, rest } = stops(v, bodyPos, bodies);

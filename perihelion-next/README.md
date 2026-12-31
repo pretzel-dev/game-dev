@@ -81,7 +81,7 @@ timed events) are still there to lift back if testing asks for them.
   time and the fuel it costs:
   - *Hard burn*: fastest, seen across the system, thirsty.
   - *Cruise*: a measured burn and a coast.
-  - *Dark*: half thrust and a long cold coast. Always the slowest.
+  - *Dark*: half thrust, a burn at each end and a long cold coast with the drive off between. Always the slowest.
   - *Slingshot*: skim a heavy world and let it bend the path. Offered only when
     it saves fuel over cruising.
   - Or plot a burn by hand: drag from the ship; the dashed line is where she
@@ -403,6 +403,6 @@ points multiplayer at a local PeerJS server (`npx peerjs --port 9000 --host 127.
 - Weapons reach a few ship-lengths (rails 7, torpedoes 20, against worlds
   hundreds apart); ships sharing an orbit can always engage each other.
 - AI-only matches run long (median about 60 minutes of game time).
-- Buildings on the ground are near real scale, so from the usual distance only yards and refineries show; come in close to see the rest.
+- Worlds show what is built on them by their lights at night, not by models. Stations show their modules.
 - AI admirals do not use firing passes on batteries or run dark.
 - The recordings and the music were chosen by measurement, not by ear.

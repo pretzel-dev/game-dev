@@ -135,7 +135,9 @@ export function deviceScale() {
 export function createView(canvas, plot, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   let quality = opts.quality || 'high';
-  const maxPR = () => Math.min(deviceScale(), quality === 'high' ? 2.5 : 1.5);
+  // Never more dots than the graphics memory can take: each costs about 50 bytes with its smoothing. A phone gets 1.9 million, a computer 6.
+  const MOST = matchMedia('(pointer: coarse)').matches ? 1.9e6 : 6e6;
+  const maxPR = () => Math.min(deviceScale(), quality === 'high' ? 2.5 : 1.5, Math.max(1, Math.sqrt(MOST / Math.max(1, window.innerWidth * window.innerHeight))));
   let pixelRatio = maxPR();
   renderer.setPixelRatio(1);
   const scene = new THREE.Scene();
@@ -221,6 +223,9 @@ export function createView(canvas, plot, opts = {}) {
     for (const rt of baked) rt.dispose();
     baked.length = 0;
     works.reset(); living.reset();
+    // Give back what the last system was made of. Without this every new match left its worlds in the graphics card's memory, until a phone gave up.
+    world.traverse((o) => { if (!o.geometry) return; o.geometry.dispose(); o.userData.ring?.tex.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); });
+    sphereGeos.clear();
     world.clear();
     heads.clear(); ghosts.clear(); trails.clear(); dmg.clear(); fights.clear(); watch = null;
     views = game.bodies.map((b) => {
@@ -492,6 +497,7 @@ export function createView(canvas, plot, opts = {}) {
   let tNow = 0, unit = 1, starR = 6, auR = 278, sysR = 500, far = false;
   const report = { battle: 0, burn: 0, zoom: 0 };
 
+  const along = { id: null, x: 0, y: 0, z: 0 };
   const smooth = new Map(); // ship id -> its last step and the offset being blended out
   function render(game, ui, dt, t) {
     const realDt = Math.min(0.1, Math.max(0, t - tNow));
@@ -568,6 +574,13 @@ export function createView(canvas, plot, opts = {}) {
       }
     }
     if (orbit.ship == null) hold.id = null;
+    // A free view near a planet goes along with it: at true scale it moves 40 units a second, and left the view behind within moments.
+    if (unit > 1 && orbit.follow === null && orbit.ship == null && !orbit.comet && !watch) {
+      let id = null, m = Math.max(500, orbit.dist * 1.2);
+      if (orbit.dist < 4000) for (const v of views) if (v.b.parent === null && v.b.kind !== 'comet') { const q = bodyPos[v.b.id], d = Math.hypot(q.x - orbit.target.x, q.y - orbit.target.y, q.z - orbit.target.z); if (d < m) { m = d; id = v.b.id; } }
+      if (id !== null) { const q = bodyPos[id]; if (along.id === id) orbit.target.add(tmp.set(q.x - along.x, q.y - along.y, q.z - along.z)); along.x = q.x; along.y = q.y; along.z = q.z; }
+      along.id = id;
+    } else along.id = null;
     if (orbit.follow === null) keep.id = null;
     if (orbit.follow !== null || orbit.ship != null || watch) orbit.comet = false;
     if (orbit.comet) { const c = cometAt(game, now); orbit.target.set(c.x, c.y, c.z); }
@@ -628,6 +641,7 @@ export function createView(canvas, plot, opts = {}) {
     }
     orbit.pol = THREE.MathUtils.clamp(orbit.pol, 0.12, Math.PI - 0.12);
     const minGoal = orbit.comet ? 0.9 : orbit.follow !== null ? game.bodies[orbit.follow].size * 1.3 + 0.3 : watch ? 0.16 : orbit.ship != null ? 0.5 : 0.8;
+    if (orbit.minDist < minGoal * 0.99 || orbit.dist > orbit.minDist * 1.5) orbit.minDist = minGoal; // (nothing to ease from here: a big world's limit used to hang on after the view had left it)
     orbit.minDist += (minGoal - orbit.minDist) * Math.min(1, realDt * 3);
     orbit.dist = THREE.MathUtils.clamp(orbit.dist, orbit.minDist, orbit.maxDist);
     camera.position.setFromSphericalCoords(orbit.dist, orbit.pol, orbit.az).add(orbit.target);
@@ -657,6 +671,9 @@ export function createView(canvas, plot, opts = {}) {
     // ---- Worlds ----
     comet.update(game, now, camera, t, H);
     works.begin();
+    // A capital on a station is the main place of its planet: from afar it stands for all of them, and the planet itself
+    // gets its own mark and name as you come in.
+    const seats = [];
     const onWorld = { camera, me, dt: realDt, color: null, sunlit };
     const alive = { camera, t, dt: realDt, high: quality === 'high', flare: !!game.flare && now >= game.flare.t0 && now < game.flare.t1, px: 0 };
     for (const v of views) {
@@ -681,16 +698,17 @@ export function createView(canvas, plot, opts = {}) {
         if (u) {
           u.uT.value = t;
           if (cl) u.uCloudShift.value = -cl.rotation.y / (Math.PI * 2);
-          u.uCenter.value.set(p.x, p.y, p.z);
-          v.occ.forEach((id, k) => { const q = bodyPos[id]; u.uOcc.value[k].set(q.x, q.y, q.z, game.bodies[id].size); });
-          if (cl) cl.material.uniforms.uOcc.value = u.uOcc.value;
-          if (v.atmo) { v.atmo.material.uniforms.uCenter.value.set(p.x, p.y, p.z); v.atmo.material.uniforms.uOcc.value = u.uOcc.value; }
+          const from = (x) => { x.uCenter.value.set(p.x, p.y, p.z); x.uEye.value.copy(camera.position).sub(p); };
+          from(u);
+          v.occ.forEach((id, k) => { const q = bodyPos[id]; u.uOcc.value[k].set(q.x - p.x, q.y - p.y, q.z - p.z, game.bodies[id].size); });
+          if (cl) { from(cl.material.uniforms); cl.material.uniforms.uOcc.value = u.uOcc.value; }
+          if (v.atmo) { from(v.atmo.material.uniforms); v.atmo.material.uniforms.uOcc.value = u.uOcc.value; }
           if (v.ring) {
             v.ring.updateMatrixWorld(true);
             u.uRingN.value.set(0, 0, 1).transformDirection(v.ring.matrixWorld);
             u.uRingIn.value = v.ring.userData.ring.inner;
             u.uRingOut.value = v.ring.userData.ring.outer;
-            v.ring.material.uniforms.uCenter.value.set(p.x, p.y, p.z);
+            from(v.ring.material.uniforms);
           }
         }
       }
@@ -723,9 +741,11 @@ export function createView(canvas, plot, opts = {}) {
         const pp = bodyPos[b.parent];
         const span = b.r * ppuAt(tmp2.set(pp.x, pp.y, pp.z));
         v.show = (game.beacons && game.beacons.includes(b.id)) || ui.selBody === b.id || ui.target === b.id || orbit.follow === b.id ? 1 : THREE.MathUtils.smoothstep(span, 16, 34);
-        v.lineHolder.visible = v.show > 0.05;
-        v.line.material.uniforms.uOpacity.value = 0.55 * v.show;
-      } else v.show = 1;
+        v.apart = THREE.MathUtils.smoothstep(span, 16, 34);
+        if (b.home) { v.show = 1; seats.push(v); }
+        v.lineHolder.visible = (b.home ? v.apart : v.show) > 0.05;
+        v.line.material.uniforms.uOpacity.value = 0.55 * (b.home ? v.apart : v.show);
+      } else { v.show = 1; v.seat = null; }
       const q = proj(p.x, p.y, p.z);
       v.on = q.ok; v.sx = q.x; v.sy = q.y; v.sr = b.size * ppuAt(tmp2.set(p.x, p.y, p.z));
       onWorld.color = colorOf(b.owner);
@@ -773,11 +793,13 @@ export function createView(canvas, plot, opts = {}) {
         if (G) b.copy(G.p).add(dG);
         const back = a.clone().sub(b).normalize();
         if (e.hit && G) { dmg.onHull(G, b, tmp2); b.add(dG).addScaledVector(back, G.len * 0.04); }
-        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((G ? G.len : 0.5) * (0.7 + Math.random()))).lerp(a, -0.2); // (a near miss, a little way past)
-        fx.beam(a, b, '#dfeaff', 0.4, FXK);
+        if (!e.hit) b.add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((G ? G.len : 0.5) * (0.7 + Math.random()))).addScaledVector(back, -(G ? G.len : 0.5) * 2); // (a near miss, a little way past)
+        // The gun's end stays with the gun, the other with what it was fired at: ships pass each other at many lengths a second.
+        const S = e.f != null ? game.ships.find((q) => q.id === e.f) : null, own = S ? tmp3.set(S.vx, S.vy, S.vz) : e.f != null ? tmp3.copy(fx.drift) : tmp3.set(...(e.u || [vx, vy, vz]));
+        fx.beam(a, b, '#dfeaff', 0.3, FXK, own);
         fx.bolt(a, b, '#ffffff', 0.12, 1.2, 0.05 * FXK);
         const w = (F ? F.len : 0.5) * 0.35;
-        fx.muzzle(a, back.clone().negate(), w);
+        fx.drift.copy(own); fx.muzzle(a, back.clone().negate(), w); fx.drift.set(vx, vy, vz);
         dmg.light(a, '#cfe0ff', 5 * hard, 0.16);
         if (e.hit) { fx.strike(b, back, (G ? G.len : 0.6) * 0.22 * hard); dmg.light(b.addScaledVector(back, 0.15), '#ffc890', 9 * hard, 0.3); }
         sound('rail', e.x, e.y, e.z); if (e.hit) sound('railHit', e.tx, e.ty, e.tz, 0.8);
@@ -846,7 +868,12 @@ export function createView(canvas, plot, opts = {}) {
       }
     }
     // Courses of selected ships.
-    if (ui.paths) for (const [id, pts] of ui.paths) if (sel.has(id)) pathOn(pts, colorOf(me), 0.55, [6, 4], 1.1);
+    if (ui.paths) for (const [id, pts] of ui.paths) if (sel.has(id) || ui.targetShip === id || game.ships.some((s) => sel.has(s.id) && s.order?.type === 'form' && s.order.lead === id)) pathOn(pts, colorOf(me), 0.55, [6, 4], 1.1);
+    for (const v of seats) {
+      const host = views[v.b.parent], id = host.b.id;
+      host.seat = v;
+      host.show = ui.selBody === id || ui.target === id || orbit.follow === id || (game.beacons && game.beacons.includes(id)) ? 1 : v.apart;
+    }
 
     kind.plot(game, orbit.dist, { ringOn, proj, label, hot: HOSTILE });
     // Worlds: a ring in the holder's colour; arcs for the battery, a yield in progress, the yard.
@@ -858,12 +885,12 @@ export function createView(canvas, plot, opts = {}) {
         if (b.owner !== NEUTRAL) { ctx.fillStyle = colorOf(b.owner); ctx.fillRect(v.sx - 1.5, v.sy - 1.5, 3, 3); }
         continue;
       }
-      const R = Math.max(v.sr * 1.25 + 4, b.kind === 'planet' ? 9 : 6);
+      const R = Math.max(v.sr * 1.25 + 4, b.kind === 'planet' || b.home ? 9 : 6);
       // From afar a planet carries a dot for each world of its family, in the holder's colour.
-      if (b.kind === 'planet') {
-        const fam = views.filter((x) => x.b.parent === b.id);
-        if (fam.length && fam[0].show < 0.5) {
-          fam.forEach((x, i) => { ctx.fillStyle = colorOf(x.b.owner); ctx.globalAlpha = 0.9 * (1 - fam[0].show * 2); ctx.fillRect(v.sx - (fam.length * 6 - 2) / 2 + i * 6, v.sy + R + 19, 4, 4); });
+      if (b.kind === 'planet' || (b.home && b.parent !== null)) {
+        const at = b.kind === 'planet' ? b.id : b.parent, fam = views.filter((x) => x !== v && (x.b.parent === at || x.b.id === at)), shown = fam.find((x) => x.b.parent === at)?.show ?? 1;
+        if (fam.length && shown < 0.5 && !(v.seat && v.seat !== v)) {
+          fam.forEach((x, i) => { ctx.fillStyle = colorOf(x.b.owner); ctx.globalAlpha = 0.9 * (1 - shown * 2); ctx.fillRect(v.sx - (fam.length * 6 - 2) / 2 + i * 6, v.sy + R + 19, 4, 4); });
           ctx.globalAlpha = 1;
         }
       }
@@ -970,8 +997,11 @@ export function createView(canvas, plot, opts = {}) {
       let h = heads.get(s.id);
       if (!h) { h = new THREE.Vector3(s.vx, s.vy, s.vz); if (h.lengthSq() < 1e-6) h.set(1, 0, 0); h.normalize(); heads.set(s.id, h); }
       const thrust = Math.hypot(s.tx, s.ty, s.tz);
-      if (s.burn && thrust > 1e-4) {
-        tmp2.set(s.tx, s.ty, s.tz).divideScalar(thrust);
+      // Ships in formation point the way their leader does, and small corrections are the jets' work: turning the hull for each one made it shake.
+      const L = s.at === null && s.order?.type === 'form' ? game.ships.find((x) => x.id === s.order.lead) : null, beside = L && L.at === null && Math.hypot(L.x - s.x, L.y - s.y, L.z - s.z) < 12;
+      const D = beside ? L : s, push = beside ? Math.hypot(L.tx, L.ty, L.tz) : thrust;
+      if (D.burn && push > 1e-4 && push > D.st.accel * 0.12) {
+        tmp2.set(D.tx, D.ty, D.tz).divideScalar(push);
         h.lerp(tmp2, Math.min(1, realDt * 1.6 * Math.max(1, (ui.warp || 1)))).normalize();
       } else if (s.at !== null) {
         const bp = bodyPos[s.at];
@@ -1001,7 +1031,7 @@ export function createView(canvas, plot, opts = {}) {
       if (!q.ok) continue;
       const sx = q.x, sy = q.y;
       let b = s.at !== null ? views[s.at] : null;
-      if (b && b.show < 0.5) b = views[b.b.parent]; // her moon isn't drawn from this far out: list her at the planet
+      if (b && b.show < 0.5) b = b.b.parent === null ? b.seat : views[b.b.parent].seat || views[b.b.parent]; // her moon isn't drawn from this far out: list her at the planet
       if (b && b.on && (b.b.id !== s.at || parkRadius(b.b) * ppu < 22)) {
         const key = b.b.id;
         if (!rows.has(key)) rows.set(key, []);
@@ -1016,7 +1046,7 @@ export function createView(canvas, plot, opts = {}) {
       const v = views[bid];
       // Just outside whatever is drawn round the world at this zoom, so the marks never drift away from it.
       const rock = far && v.b.kind === 'asteroid' && ui.selBody !== v.b.id && ui.target !== v.b.id;
-      const ring = rock ? 1 : Math.max(v.sr * 1.25 + 4, v.b.kind === 'planet' ? 9 : 6) + (v.b.home ? 3 : 0);
+      const ring = rock ? 1 : Math.max(v.sr * 1.25 + 4, v.b.kind === 'planet' || v.b.home ? 9 : 6) + (v.b.home ? 3 : 0);
       const up = ring + (batteryMax(v.b) && !far ? (v.b.home ? 7 : 4) + 2 : 0) + 6;
       list.sort((a, b) => a.s.owner - b.s.owner || a.s.id - b.s.id);
       const step = far ? 10 : 15, x0 = v.sx - ((list.length - 1) * step) / 2;
@@ -1536,8 +1566,36 @@ export function createView(canvas, plot, opts = {}) {
     intro = null;
   }
   const release = () => { goalAz = null; orbit.comet = false; orbit.follow = null; orbit.ship = null; watch = null; };
-  function zoomAt(x, y, factor) {
+  /** The world nearest to a place on the screen, if there is one about there (a pinch is not as exact as a tap). */
+  function worldBy(x, y, reach = 110) {
+    let best = null, m = reach;
+    for (const v of views) { if (!v.on || v.show < 0.5) continue; const d = Math.max(0, Math.hypot(v.sx - x, v.sy - y) - v.sr); if (d < m) { m = d; best = v; } }
+    return best;
+  }
+  /**
+   * A pinch while the view holds on to something, but with the fingers on another world: go to that one instead. What is
+   * picked stays picked. (It used to come in on the held one, reach its limit there, and seem stuck.)
+   */
+  function zoomHeld(x, y, factor) {
+    if (factor < 1 && !watch) {
+      const v = worldBy(x, y), at = orbit.follow !== null ? views[orbit.follow] : null, q = orbit.ship != null ? shipScreen.get(orbit.ship) : at ? { x: at.sx, y: at.sy } : null;
+      const off = q ? Math.hypot(q.x - x, q.y - y) - (at ? at.sr : 0) : Infinity;
+      if (v && v !== at && off > 90 && Math.hypot(v.sx - x, v.sy - y) - v.sr < off * 0.6) { release(); orbit.follow = v.b.id; wide1 = null; }
+    }
+    zoomBy(factor);
+  }
+  function zoomAt(x, y, factor, hold = true) {
     if (watch) { zoomBy(factor); return; }
+    const near = factor < 1 ? worldBy(x, y) : null;
+    if (near) {
+      // Toward the world itself: the plane of the orbits can pass well above or below it, and the view stopped short there.
+      release(); orbit.goalDist = null; wide1 = null; byHand(true);
+      const next = THREE.MathUtils.clamp(orbit.dist * factor, near.b.size * 1.3 + 0.3, orbit.maxDist);
+      orbit.target.lerp(near.g.position, 1 - Math.min(1, next / orbit.dist));
+      orbit.dist = next;
+      if (hold && orbit.dist < near.b.size * 40 + 20) orbit.follow = near.b.id; // (they move: hold on to it)
+      return;
+    }
     release(); orbit.goalDist = null; wide1 = null; byHand(true);
     const before = groundAt(x, y);
     const next = THREE.MathUtils.clamp(orbit.dist * factor, orbit.minDist, orbit.maxDist);
@@ -1649,5 +1707,5 @@ export function createView(canvas, plot, opts = {}) {
     else if (avg < 1 / 57 && pixelRatio < max && t > holdUntil) { pixelRatio = Math.min(max, pixelRatio + 0.25); resize(); }
   }
 
-  return { _debug: { intro: (s) => { if (intro) intro.t = s; }, fx, scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, pickAll, orbit, open, followComet, cometPos: comet.pos, zoomAt, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
+  return { _debug: { intro: (s) => { if (intro) intro.t = s; }, fx, scene, renderer, camera, smooth, views: () => views, px: () => ({ dpr: window.devicePixelRatio, scale: dpr, plotW: plot.width, cssW: W, screenW: screen.width, innerW: window.innerWidth, vv: window.visualViewport ? window.visualViewport.scale : 1, gl: pixelRatio }) }, build, render, resize, setQuality, pick, pickAll, orbit, open, followComet, cometPos: comet.pos, zoomAt, zoomHeld, zoomBy, pan, focus, followShip, following, zoomToward, screenOf, screenOfShip, worldAt, pivotAt, turn, rotateAround, watchFight, endWatch, fighting, watchShip, get viewing() { return !!(watch && watch.view); }, get watching() { return watch ? watch.id : null; }, damage: dmg };
 }

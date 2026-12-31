@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { singleHull, bakedHullMaterial } from './ships.js';
 import { whenModel, sized } from './models.js';
 import { stationMesh } from './stations.js';
+import { BARE_WORLDS } from './structures.js';
 import { NOISE, LD_VERT_PARS, LD_VERT, LD_FRAG_PARS, LD_FRAG } from './glsl.js';
 
 /**
@@ -184,7 +185,7 @@ const LANDMARKS = { mirror: mirrorField, vigil: listeningTower };
 
 /** The landmark at a capital, or null. It stays with the world it was made for, and goes dark if that is lost. */
 export function landmark(game, b, uT) {
-  const make = b.home && b.owner >= 0 && b.kind === 'planet' && LANDMARKS[game.factions[b.owner]];
+  const make = !BARE_WORLDS && b.home && b.owner >= 0 && b.kind === 'planet' && LANDMARKS[game.factions[b.owner]];
   if (!make) return null;
   const g = make(b, uT), owner = b.owner;
   g.visible = false;

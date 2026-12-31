@@ -339,7 +339,8 @@ export function velAt(game, b, t) {
 export const starPos = () => ({ x: 0, y: 0, z: 0 });
 /** Where ships hold station around a body. */
 export const parkRadius = (b) => b.size * 1.8 + 0.5;
-const parkRate = (b) => (b.gm ? Math.sqrt(b.gm / parkRadius(b)) / parkRadius(b) : 0.1);
+// (At true scale never faster than once round in two minutes: a fleet whipping round in half a minute made a planet look small.)
+const parkRate = (b, game) => { const w = b.gm ? Math.sqrt(b.gm / parkRadius(b)) / parkRadius(b) : 0.1; return starOf(game).vast ? Math.min(w, (2 * Math.PI) / 120) : w; };
 
 // ---- A new system ---------------------------------------------------------------
 
@@ -1128,7 +1129,7 @@ function parkOf(s) {
 export function parkedAt(game, s, t) {
   const b = game.bodies[s.at];
   const { k, ux, uz, vx, vy, vz } = parkOf(s);
-  const p = posAt(game, b, t), R = parkRadius(b) * k, ph = s.ph + parkRate(b) * (t - game.time);
+  const p = posAt(game, b, t), R = parkRadius(b) * k, ph = s.ph + parkRate(b, game) * (t - game.time);
   const c = Math.cos(ph), sn = Math.sin(ph);
   return { x: p.x + (c * ux + sn * vx) * R, y: p.y + sn * vy * R, z: p.z + (c * uz + sn * vz) * R };
 }
@@ -1136,7 +1137,7 @@ function ride(game, s, t) {
   const b = game.bodies[s.at];
   // Each ship keeps its own orbit (a little higher or lower, tilted its own way), so ships over a world are spread round it.
   const { k, ux, uz, vx, vy, vz } = parkOf(s);
-  const p = posAt(game, b, t), v = velAt(game, b, t), R = parkRadius(b) * k, w = parkRate(b) / k ** 1.5;
+  const p = posAt(game, b, t), v = velAt(game, b, t), R = parkRadius(b) * k, w = parkRate(b, game) / k ** 1.5;
   const c = Math.cos(s.ph), sn = Math.sin(s.ph);
   s.x = p.x + (c * ux + sn * vx) * R; s.y = p.y + sn * vy * R; s.z = p.z + (c * uz + sn * vz) * R;
   s.vx = v.x + (-sn * ux + c * vx) * R * w; s.vy = v.y + c * vy * R * w; s.vz = v.z + (-sn * uz + c * vz) * R * w;
@@ -1339,6 +1340,41 @@ export function push(game, s, G) {
  * of them could make, so the rest can keep up; not close to a planet, where a weak drive needs everything to climb out.
  */
 const IN_STEP = 0.85;
+/** A formation whose leader is lost, or can no longer steer, goes on under another: it used to follow the wreck off into space. */
+function handOver(game) {
+  let gone = null;
+  for (const s of game.ships) {
+    if (s.dead || !s.order || s.order.type !== 'form') continue;
+    const L = shipById(game, s.order.lead);
+    if (L && !L.dead && L.owner === s.owner && (L.at !== null || !L.order || !(L.out.drive > 0 || L.out.reactor > 0 || L.dv <= 0))) continue;
+    (gone ||= new Map()).set(s.order.lead, [...(gone.get(s.order.lead) || []), s]);
+  }
+  if (!gone) return;
+  for (const [id, list] of gone) {
+    const L = shipById(game, id), ours = L && !L.dead && L.owner === list[0].owner, fit = list.filter((s) => s.out.drive <= 0 && s.out.reactor <= 0 && s.dv > 0);
+    if (!fit.length) continue; // (nobody can steer: they drift together until something is mended)
+    const heir = fit.reduce((a, b) => (b.st.accel < a.st.accel ? b : a)), place = heir.order;
+    heir.order = ours && L.order.type !== 'form' ? { ...L.order } : place.then ? { ...place.then } : null;
+    heir.tau = 0; heir.coast = false; heir.term = false;
+    for (const x of list) if (x !== heir) x.order.lead = heir.id;
+    if (ours) { L.order = { ...place, lead: heir.id }; L.tau = 0; L.coast = false; L.term = false; } // (mended, it catches up)
+  }
+}
+/** True scale: a ship about to fly into the ground turns away from it on full drive, whatever its orders. */
+function keepOff(game, s, t, G) {
+  if (s.out.drive > 0 || s.out.reactor > 0 || s.dv <= 0) return;
+  for (const w of G) {
+    if (w.id < 0 || w.soft === 1) continue;
+    const x = s.x - w.x, y = s.y - w.y, z = s.z - w.z, r = Math.hypot(x, y, z) || 1e-6, floor = w.size * 1.25;
+    if (r > w.size * 8) continue;
+    const v = velAt(game, game.bodies[w.id], t), vx = s.vx - v.x, vy = s.vy - v.y, vz = s.vz - v.z, sink = -(vx * x + vy * y + vz * z) / r;
+    const vv = vx * vx + vy * vy + vz * vz, miss = Math.sqrt(Math.max(0, r * r - (sink * r) ** 2 / (vv || 1e-9))), A = s.st.accel * s.st.flash, alt = r - floor;
+    if (alt > 0 && (sink <= 0 || miss > floor || sink * sink < 1.2 * A * alt)) continue;
+    if (alt <= 0 && sink < -0.25) continue; // (already on its way up)
+    s.tx = (x / r) * A; s.ty = (y / r) * A; s.tz = (z / r) * A; s.coast = false; s.phase = 'burn';
+    return;
+  }
+}
 function gather(game, G) {
   const all = starOf(game).vast; // (there anything may be chased, and has to be aimed at where it is before anyone moves)
   for (const s of game.ships) { s.tow = 0; s.was = all && s.at === null ? { t: game.time, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz } : null; }
@@ -1359,6 +1395,7 @@ export function beam(game, s, G) {
   return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 215 : starOf(game).spread)));
 }
 /** The same distance in plain drive: what the drive can do between here and a world `dd` away, added up along the way. */
+const QUIET = 0.4; // how fast a Dark run coasts, against the most it could reach
 function reachOf(V, dd, well) {
   if (dd <= well) return dd;
   const x = dd - well, X = V.k * (V.top - 1);
@@ -1394,6 +1431,7 @@ function guide(game, s, t, G, lookup) {
   A *= boost;
   const Ab = 0.7 * A;
   let cap = prof.cap * (o.profile === 'cruise' ? st.cruise || 1 : o.profile === 'dark' ? st.hush || 1 : 1) * (1 + 2.5 * (boost - 1)), brake = true, d0 = 0, skip = -2, tau = s.tau > 0 ? s.tau : 0;
+  const quiet = VS && o.profile === 'dark' && (o.type === 'orbit' || o.type === 'attack' && o.mode !== 'pass');
   let foe = false;
   let P, V, ff = null; // ff: the thrust of a ship being matched, added to our own so we keep up with it
   // Everything is flown relative to the target as it is now: both ship and target
@@ -1461,6 +1499,8 @@ function guide(game, s, t, G, lookup) {
     const fx = Ld.vx / sp, fz = Ld.vz / sp;
     P = { x: Ld.x - fz * o.side - fx * o.back, y: Ld.y, z: Ld.z + fx * o.side - fz * o.back };
     V = { x: Ld.vx, y: Ld.vy, z: Ld.vz };
+    // A place in the formation that would be inside a planet is moved out over it.
+    if (VS) for (const w of G) if (w.id >= 0) { const x = P.x - w.x, y = P.y - w.y, z = P.z - w.z, m = Math.hypot(x, y, z) || 1e-6, up = w.size * 1.6 + 0.4; if (m < up) P = { x: w.x + (x / m) * up, y: w.y + (y / m) * up, z: w.z + (z / m) * up }; }
     if (Ld.at === null) ff = Ld;
     if (cap === Infinity) cap = 1e9;
   } else { s.order = null; return; }
@@ -1478,6 +1518,11 @@ function guide(game, s, t, G, lookup) {
   const rvx = s.vx - V.x, rvy = s.vy - V.y, rvz = s.vz - V.z;
   const d = Math.hypot(rx, ry, rz) || 1e-6;
   const dd = Math.max(0, d - d0);
+  // Dark at true scale: a burn, a long coast with the drive off, and a burn to stop. (The speed is set by the length of the trip, once.)
+  if (quiet) {
+    if (o.top === undefined) o.top = dd > 500 ? QUIET * (st.hush ? 1.15 : 1) * Math.sqrt(1.4 * A0 * reachOf(VS, dd / 2, 20)) : 0;
+    if (o.top) cap = o.top;
+  }
   // Steer round the sun and any planet in the way (whichever comes first along the line).
   let hit = null, hitT = 2, hitClear = 0, hx = 0, hz = 0;
   for (const w of G) {
@@ -1522,6 +1567,8 @@ function guide(game, s, t, G, lookup) {
     else if (sdes - c < 0.04 && lat < prof.lat * 0.3) s.coast = true;
   } else s.coast = false;
   if (last) s.coast = false;
+  // (On the long coast the drive stays off until it is well off its line, then puts that right in one short burn.)
+  if (quiet && o.top && sdes >= cap) s.coast = s.coast ? e < cap * 0.05 : e < cap * 0.008;
   s.tau = clamp(tgo(dd, c, A, Ab, cap, brake), 0.4, 900);
   if (s.coast && !(ff && ff.burn) && !dock) { s.phase = 'coast'; return; }
   const a = Math.min(A, e / 1.2);
@@ -1539,6 +1586,7 @@ function guide(game, s, t, G, lookup) {
   }
   s.phase = over > 0.02 ? 'brake' : 'burn';
 }
+
 
 /**
  * Keep an ordinary course clear of a white dwarf. A ship falling on a path that comes too close burns sideways until it
@@ -1650,6 +1698,32 @@ function starPasses(game, ship, target, A) {
   return out;
 }
 
+/** Where another ship will be at time t if it carries on as it is: what a plan chases. (Chasing where it is now drew circles all over the map.) */
+function aheadOf(game, owner) {
+  const t0 = game.time, seen = new Map();
+  return (id, t) => {
+    let m = seen.get(id);
+    if (m === undefined) { const T = shipById(game, id); m = T ? { ...T, ...(T.fix ? (({ x, y, z, vx, vy, vz }) => ({ x, y, z, vx, vy, vz }))(plotted(T, owner, t0)) : {}), fix: null, was: null } : null; if (m) m.from = { x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz }; seen.set(id, m); }
+    if (!m) return null;
+    const q = m.from, dt = t - t0;
+    if (m.at !== null) { const b = game.bodies[m.at], p = posAt(game, b, t), p0 = game.bp[m.at], v = velAt(game, b, t); m.x = q.x - p0.x + p.x; m.y = q.y - p0.y + p.y; m.z = q.z - p0.z + p.z; m.vx = v.x; m.vy = v.y; m.vz = v.z; } // (in port: it goes round with its world)
+    else { m.x = q.x + q.vx * dt; m.y = q.y + q.vy * dt; m.z = q.z + q.vz * dt; }
+    return m;
+  };
+}
+/** The rest of a ship's flight as ordered: its course, and when it gets there (null when it is bound nowhere). A ship in formation has its leader's. */
+export function flight(game, s) {
+  if (s.at !== null) return null;
+  if (s.order && s.order.type === 'form') { const L = shipById(game, s.order.lead); if (!L || L.at !== null || L.order?.type === 'form') return null; s = L; }
+  const o = s.order;
+  if (!o || o.type === 'burn') { const r = dryRun(game, s, o || { type: 'burn', x: 1, y: 0, z: 0, left: 0 }, { maxT: 700, h: 3, every: 2, coast: 600 }); return { path: r.path, time: null }; }
+  const ahead = aheadOf(game, s.owner), T = o.type === 'attack' ? o.ship : null;
+  if (T !== null && !ahead(T, game.time)) return null;
+  const until = T === null ? null : (q, t) => { const g = ahead(T, t); return Math.hypot(g.x - q.x, g.y - q.y, g.z - q.z) < 6 && (o.mode === 'pass' || Math.hypot(g.vx - q.vx, g.vy - q.vy, g.vz - q.vz) < 0.6); };
+  const r = dryRun(game, s, o, { maxT: 3000, h: 2, every: 3, lookupAt: ahead, until });
+  return { path: r.path, time: r.ok ? r.time : null };
+}
+
 /** Move one ship on by h seconds: autopilot, thrust, gravity, arrival. */
 export function advance(game, s, t, h, G, lookup) {
   const star = starOf(game);
@@ -1668,6 +1742,7 @@ export function advance(game, s, t, h, G, lookup) {
 }
 function fly(game, s, t, h, G, lookup) {
   guide(game, s, t, G, lookup);
+  if (starOf(game).vast && !(s.order && (s.order.type === 'strike' || s.order.type === 'burn' || (s.order.via != null && !s.order.done)))) keepOff(game, s, t, G);
   let a = Math.hypot(s.tx, s.ty, s.tz);
   if (s.order && s.order.type === 'burn') s.order.left -= h;
   const V = starOf(game).vast, use = a > 0 ? (V ? V.fuel / push(game, s, G) : 1) / beam(game, s, G) : 1; // (the main drive is as thrifty as it is strong)
@@ -1695,9 +1770,11 @@ function fly(game, s, t, h, G, lookup) {
   s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h;
   for (const w of G) {
     if (w.id < 0 || !w.size) continue;
-    const dx = s.x - w.x, dy = s.y - w.y, dz = s.z - w.z, dr = Math.hypot(dx, dy, dz);
+    // (At true scale a planet moves several of its own widths in a second: where it is now, not where it was before this step.)
+    const go = V && Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) < 60 ? velAt(game, game.bodies[w.id], t) : null, X = w.x + (go ? go.x * h : 0), Y = w.y + (go ? go.y * h : 0), Z = w.z + (go ? go.z * h : 0);
+    const dx = s.x - X, dy = s.y - Y, dz = s.z - Z, dr = Math.hypot(dx, dy, dz);
     if (dr < w.size * 1.05) {
-      const k = (w.size * 1.05) / (dr || 1); s.x = w.x + dx * k; s.y = w.y + dy * k; s.z = w.z + dz * k;
+      const k = (w.size * 1.05) / (dr || 1); s.x = X + dx * k; s.y = Y + dy * k; s.z = Z + dz * k;
       // It skims past: lose the speed that carries it into the world (measured against the world's own motion),
       // keep the rest. Without this a ship with its drive out kept its inward speed and jittered on the surface.
       const wv = velAt(game, game.bodies[w.id], t), nx = dx / (dr || 1), ny = dy / (dr || 1), nz = dz / (dr || 1);
@@ -1739,7 +1816,7 @@ function fly(game, s, t, h, G, lookup) {
 export function dryRun(game, s0, order, { maxT = 2400, h = 1.5, every = 4, coast = 0, lookupAt = null, until = null } = {}) {
   const s = {
     id: s0.id, owner: s0.owner, x: s0.x, y: s0.y, z: s0.z, vx: s0.vx, vy: s0.vy, vz: s0.vz, tx: 0, ty: 0, tz: 0,
-    st: s0.st, out: { drive: 0, reactor: 0 }, dv: 1e9, order: { ...order }, at: null, tau: 0, scorch: 0, coast: false, inSoi: false, term: false, av: 0,
+    st: s0.st, out: { drive: 0, reactor: 0 }, dv: 1e9, order: { ...order }, at: null, tau: 0, scorch: 0, coast: false, inSoi: false, term: s0.at === null && !!s0.term && s0.order === order, av: 0,
     depart: s0.at !== null ? planetOf(game, game.bodies[s0.at]).id : s0.depart,
   };
   let t = game.time, used = 0, k = 0;
@@ -1770,15 +1847,7 @@ export function intercepts(game, ids, shipId) {
   if (!list.length || !T) return [];
   const lead = list.reduce((a, b) => (b.st.accel < a.st.accel ? b : a));
   const tank = Math.min(...list.map((s) => s.dv));
-  const t0 = game.time;
-  const ghost = { ...T, ...(T.fix ? (({ x, y, z, vx, vy, vz }) => ({ x, y, z, vx, vy, vz }))(plotted(T, list[0].owner, t0)) : {}), fix: null }, G0 = { ...ghost };
-  const lookupAt = (id, t) => {
-    if (id !== T.id) return shipById(game, id);
-    const dt = t - t0;
-    if (T.at !== null) { const b = game.bodies[T.at], p = posAt(game, b, t), p0 = game.bp[T.at], v = velAt(game, b, t); ghost.x = T.x - p0.x + p.x; ghost.y = T.y - p0.y + p.y; ghost.z = T.z - p0.z + p.z; ghost.vx = v.x; ghost.vy = v.y; ghost.vz = v.z; } // (in orbit: it moves with its world)
-    else { ghost.x = G0.x + G0.vx * dt; ghost.y = G0.y + G0.vy * dt; ghost.z = G0.z + G0.vz * dt; }
-    return ghost;
-  };
+  const lookupAt = aheadOf(game, list[0].owner);
   const until = (s, t) => { const g = lookupAt(T.id, t); return Math.hypot(g.x - s.x, g.y - s.y, g.z - s.z) < 6 && Math.hypot(g.vx - s.vx, g.vy - s.vy, g.vz - s.vz) < 0.6; };
   return ['hard', 'cruise', 'dark'].map((profile) => {
     const amax = Math.min(...list.map((s) => s.st.accel * PROFILES[profile].a * (profile === 'hard' ? s.st.flash : 1)));
@@ -2013,6 +2082,11 @@ function stepTorps(game, dt) {
     let T = null, tx, ty, tz, tvx, tvy, tvz, hitR = 0.6;
     if (m.ship != null) {
       T = shipById(game, m.ship);
+      if ((!T || T.dead) && starOf(game).vast) {
+        // Its target is gone: on to the nearest other enemy it could still reach.
+        T = game.ships.reduce((a, q) => { if (q.dead || q.owner === m.owner || q.owner < 0 || q.st.civil || q.derelict || q.seen[m.owner] !== 2) return a; const l = Math.hypot(q.x - m.x, q.y - m.y, q.z - m.z); return l < a.l ? { l, q } : a; }, { l: 15, q: null }).q;
+        if (T) { m.ship = T.id; m.near = undefined; }
+      }
       if (!T || T.dead) { m.dead = true; continue; }
       tx = T.x; ty = T.y; tz = T.z; tvx = T.vx; tvy = T.vy; tvz = T.vz;
     } else {
@@ -2037,6 +2111,8 @@ function stepTorps(game, dt) {
       continue;
     }
     if (game.time - m.born > R.life) { m.dead = true; continue; }
+    // At true scale one that has gone by is finished: left to turn round, it ran off into space with its drive lit.
+    if (starOf(game).vast) { m.near = Math.min(m.near ?? d, d); if (d > m.near + 3 && m.near < 10) { m.dead = true; continue; } }
     // Out of fuel and no longer closing (a miss, or one that never found its lock): it is finished. Before, these
     // coasted on for minutes, right across the system.
     const lost = T && unguided(game, T, m.owner); // (in a flare it flies straight on)
@@ -2100,7 +2176,7 @@ function railShot(game, from, fromV, T, dmg, hitMul, range, owner, evade, fixed 
   if (T.evade && !crippled(T)) p *= 0.5;
   if (evade) p *= 0.7;
   const hit = game.rand() < clamp(p, 0.03, 0.95);
-  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner, f: shooter ? shooter.id : undefined, g: T.id, d: Math.round(dmg), v: vel(T) });
+  fx(game, { type: 'rail', x: from.x, y: from.y, z: from.z, tx: T.x, ty: T.y, tz: T.z, hit, owner, f: shooter ? shooter.id : undefined, g: T.id, d: Math.round(dmg), v: vel(T), u: shooter ? undefined : vel({ vx: fromV.x, vy: fromV.y, vz: fromV.z }) });
   if (hit) hurt(game, T, dmg * (fixed || clamp(0.5 + (Math.max(0, -rate) / 1.6) ** 2, 0.5, 5)), owner, shooter, aim);
   return hit;
 }
@@ -2184,7 +2260,7 @@ function combat(game, dt) {
         if (s.cd[i] > t) continue;
         s.cd[i] = t + RULES.railCool * st.cool * (0.9 + game.rand() * 0.2);
         s.lit = t + 3; s.hitWorld = bat.id;
-        fx(game, { type: 'rail', x: s.x, y: s.y, z: s.z, tx: p.x, ty: p.y, tz: p.z, hit: true, owner: s.owner, f: s.id, d: Math.round(st.rails[i]) });
+        fx(game, { type: 'rail', x: s.x, y: s.y, z: s.z, tx: p.x, ty: p.y, tz: p.z, hit: true, owner: s.owner, f: s.id, d: Math.round(st.rails[i]), v: vel(v) });
         hitBattery(game, bat, st.rails[i] * clamp(1 + (Math.max(0, -rate) / 1.6) ** 2, 1, 5), s.owner); // a battery can't dodge
       }
       if (s.torpsFree && st.tubes && bat.bhp > 60) launchTorps(game, s, { body: bat.id });
@@ -2391,6 +2467,7 @@ export function capture(game, b, to) {
 
 function stepShips(game, dt) {
   const G = wells(game, game.time);
+  handOver(game);
   gather(game, G);
   const lookup = (id) => shipById(game, id);
   for (const s of game.ships) {
@@ -2400,7 +2477,7 @@ function stepShips(game, dt) {
     // Damage control.
     for (const k in s.out) if (s.out[k] > 0 && s.out[k] < 1e8) { s.out[k] -= dt * (s.st.mend ? 2 : 1); if (s.out[k] <= 0) { s.out[k] = 0; note(game, { type: 'repaired', owner: s.owner, ship: s.id, sys: k }); } }
     if (s.at !== null) {
-      s.ph += parkRate(game.bodies[s.at]) * dt;
+      s.ph += parkRate(game.bodies[s.at], game) * dt;
       ride(game, s, game.time + dt);
       s.burn = 0; s.tx = s.ty = s.tz = 0; s.phase = 'orbit';
       continue;
@@ -2448,7 +2525,7 @@ function stepShips(game, dt) {
     }
   }
   // Tenders top up anything flying alongside; boarders take crippled ships and freighters.
-  const B = RULES.board;
+  const B = RULES.board, taken = [];
   for (const s of game.ships) {
     if (s.dead) continue;
     if (s.st.stores && s.out.reactor <= 0) {
@@ -2493,11 +2570,21 @@ function stepShips(game, dt) {
     }
     note(game, { type: 'boarded', owner: by, from: s.owner, ship: s.id, name: s.name });
     tally(game, s.owner, 'lost');
+    const found = !!s.derelict;
     if (s.derelict) { s.derelict = false; s.beacon = false; s.xp = Math.max(s.xp || 0, 18); s.name = shipName(game, by); }
     if (s.ev) { s.ev = null; s.beacon = false; if (s.name === 'Raider') s.name = shipName(game, by); }
     s.owner = by; s.perks = []; s.refit = null; s.aim = 'hull'; setStats(game, s); s.order = null; s.board = 0;
+    if (found) s.dv = Math.max(s.dv, s.st.dv * 0.7); // (given fuel by those that found it: on its own tank it ran dry halfway home)
+    taken.push([s, near.filter((T) => T.owner === by)]);
     for (const k in s.out) if (s.out[k] > 30) s.out[k] = 30;
     s.seen = s.seen.map(() => 0);
+  }
+  // A ship that is taken joins those that took it, and nobody goes on chasing it.
+  for (const [s, near] of taken) {
+    for (const x of game.ships) if (x.owner === s.owner && x.order && x.order.type === 'attack' && x.order.ship === s.id) { x.order = null; x.tau = 0; x.coast = false; }
+    if (s.at !== null || !near.length) continue;
+    const by = near[0], L = by.order && by.order.type === 'form' && shipById(game, by.order.lead) || by;
+    if (L.at === null) setOrder(game, s.owner, [s.id], { type: 'form', lead: L.id });
   }
   if (game.ships.some((s) => s.dead)) game.ships = game.ships.filter((s) => !s.dead);
 }
