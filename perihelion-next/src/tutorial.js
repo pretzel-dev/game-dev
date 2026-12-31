@@ -10,7 +10,7 @@ export function firstTarget(game, me) {
   if (!home) return null;
   const hp = posAt(game, home, game.time);
   const d = (b) => { const p = posAt(game, b, game.time); return Math.hypot(p.x - hp.x, p.y - hp.y, p.z - hp.z); };
-  const open = game.bodies.filter((b) => b.owner === NEUTRAL && !batteryMax(b) && b.kind !== 'asteroid');
+  const open = game.bodies.filter((b) => b.owner === NEUTRAL && !batteryMax(b) && b.kind !== 'asteroid' && b.kind !== 'comet');
   return open.sort((a, b) => d(a) - d(b))[0] || null;
 }
 

@@ -5,7 +5,7 @@
 // Difficulty is how often it thinks, how reliably it follows through (skill),
 // and how well its economy runs (eco).
 import {
-  isBeacon, NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
+  cometOf, cometPays, isBeacon, NEUTRAL, RULES, CLASSES, FACTIONS, statsFor, TECH, TECH_COST, knows, agentAt, cantSendAgent, sendAgent, setAgentOp, reportOn, scan, cantTrain, trainAgent, cantWatch, watchWorld, freeAgents, cantGuard, guardWorld, cantSabotage, sabotage, cantBuyWorld, buyWorld, worldPrice, rng, posAt, setOrder, setStance, cunning, intercepts, placesOf, perkChoice, choosePerk, cantRefit, refit, refitCost, cantMega, startMega, MEGA, cantStrike, fireStrike, cantBlackout, startBlackout, routes, strength, armed, crippled, shipsAt, has, structure, working,
   cantBuild, buildStructure, cantUpgrade, upgrade, upgradeCost, cantOrderShip, orderShip, shipCost, cantResearch, research,
   tiersOf, fleetCap, fleetSize, flareWithin, inDust, starOf, incomeOf, batteryMax, batteryGuns, unitOf, facOf, looksLike, plotted, shownDest, agentReport, readiness, suspicious, startSearch, foundAgent, arrestAgent, feedAgent, setEmbargo, warshipsOf, worldsOf,
 } from './sim.js';
@@ -189,6 +189,9 @@ function think(game, ai) {
   const mustering = t > 900 && !!foeHome && (arkThreat || mine.length >= 2 * worldsOf(game, foeHome.owner).length || (fleetSize(game, o) >= fleetCap(game, o) - 1 && game.credits[o] > 3000));
   const raiders = mustering || ai.siege != null ? [] : free.filter((s) => s.cls === 'corvette');
   const line = free.filter((s) => !raiders.includes(s) || raiders.length === free.length);
+  // The comet: ships there come home when it is spent, or when the fleet is called together.
+  const comet = cometOf(game);
+  if (comet) for (const s of free) if (s.at === comet.id && (!raiders.includes(s) || !cometPays(game, comet))) setOrder(game, o, [s.id], { type: 'orbit', body: home.id, profile: 'cruise' });
   if (will()) {
     for (const s of raiders) {
       if (s.order && s.order.type === 'attack') continue;
@@ -204,12 +207,18 @@ function think(game, ai) {
         const r = intercepts(game, [s.id], wreck.id).filter((x) => x.reach && x.dv < s.dv * 0.6).sort((x, y) => x.time - y.time)[0];
         if (r && r.time < 900) { setOrder(game, o, [s.id], { type: 'attack', ship: wreck.id, mode: 'match', d0: 1.2, profile: r.profile }); continue; }
       }
+      // The comet, while it pays: one or two ships load ice there.
+      if (comet && s.at === comet.id) continue;
+      if (comet && !s.order && cometPays(game, comet, t + 200) && game.ships.filter((x) => x.owner === o && (x.at === comet.id || x.order?.body === comet.id)).length < (d.smart ? 2 : 1)) {
+        const r = routes(game, [s.id], comet.id).filter((x) => x.ok && x.dv < s.dv * 0.55).sort((a, c) => a.time - c.time)[0];
+        if (r && r.time < 600) { setOrder(game, o, [s.id], { type: 'orbit', body: comet.id, profile: r.profile, via: r.via, side: r.side }); continue; }
+      }
       if (prey && t > d.calm) { setOrder(game, o, [s.id], { type: 'attack', ship: prey.id, mode: 'match', d0: 1.2, profile: 'hard' }); continue; }
       // Nothing to chase: go and take an independent world that has no guns and nobody over it.
       if (AITUNE.claim && !s.order && (s.at === null || game.bodies[s.at].owner === o)) {
         let w = null, wd = 1e9;
         for (const b of game.bodies) {
-          if (b.owner !== NEUTRAL || batteryMax(b) > 0 || game.ships.some((x) => x.owner === o && (x.at === b.id || (x.order && x.order.body === b.id)))) continue;
+          if (b.owner !== NEUTRAL || b.kind === 'comet' || batteryMax(b) > 0 || game.ships.some((x) => x.owner === o && (x.at === b.id || (x.order && x.order.body === b.id)))) continue;
           const dd = dist2(game.bp[b.id], s);
           if (dd < wd) { wd = dd; w = b; }
         }
@@ -319,7 +328,7 @@ function think(game, ai) {
   let best = null, bestV = 0;
   const here = game.bp[at.id];
   for (const b of game.bodies) {
-    if (b.owner === o) continue;
+    if (b.owner === o || b.kind === 'comet') continue;
     const enemy = b.owner !== NEUTRAL;
     if (enemy && t < d.calm) continue;
     const p = game.bp[b.id];

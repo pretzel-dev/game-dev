@@ -33,7 +33,7 @@ Live site: https://pretzel-dev.github.io/game-dev/ (each game in its own path).
   (CC0) models, sounds or animations exist, then compare with the plan below. Say in the pull request what was found.
 - **A fix brings its guard.** When a mistake could come back, add a rule to `perihelion-next/tools/check-rules.mjs`
   (reads the code, a second), a check to `check-sim.mjs`, or a browser test. The deploy plays the built game by
-  touch (`smoke`, `pinch-check`, `recover-check`) and stops if a test fails twice.
+  touch (`smoke`, `tap-check`, `pinch-check`, `recover-check`) and stops if a test fails twice.
 
 ## Perihelion
 
@@ -136,6 +136,9 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Touch and mouse handling in `main.js` is a port of the first game's; keep
   the two in step. A pinch must never lose what is picked (the owner saw it fly off): only two fingers
   travelling together let go (`draggedAway`). Check with `node tools/pinch-check.mjs`.
+- What a tap picks (December 2026, the owner kept hitting freighters): `view.pickAll` lists everything under the finger,
+  worlds, then warships, then freighters, and `choose` in `main.js` takes the first; tapping the same place again takes
+  the next. A double tap stays with the first. What is not drawn cannot be tapped. Check: `tools/tap-check.mjs`.
 - Desktop (`@media (min-width: 900px)`, at the end of `style.css`): one centred
   column (menus too), smaller text than the phone scale. Mouse follows RTS
   basics (the owner asked): left-click only ever selects (`clickSelect`),
@@ -245,7 +248,7 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   spread, voice limits, hull filter), `src/sounds.js` finds files by name in
   `src/assets/sound`, `src/score.js` is the music: menu, calm, tense (75 s after
   a sighting or alarm), battle (while the fight is hot, and 14 s after), with
-  long fades and silence after each track. A missing file is silence, never an
+  long fades and silence after each track. A mood can have several tracks (`music-calm-2.m4a`); all are heard before one repeats. A missing file is silence, never an
   error. Interface sounds are switches and relays, never beeps. Sound and Music
   are separate switches (`prefs.sound`, `prefs.music`). Levels, prompts and how
   to add a take: `tools/sound/README.md`; check with `tools/sound/check.mjs`.
@@ -350,9 +353,13 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   (`MODULES` in `gfx/structures.js`; the old `setStationModules` is not used). The owner wants ships and
   stations to look as good as the planets; a dark unlit side is fine, with
   small lights showing.
-- True scale (`SYSTEMS.vast`) is **the main map** (December 2026, the owner: "the
-  correct way to play"): the default, the daily match and the deploy's AI matches. Keep
-  the other systems on the menu. Judge balance and new features here first. Capital
+- True scale (`SYSTEMS.vast`) is **the only map on the menus** (December 2026, the owner: "the
+  correct way to play", then "only one type of map for now" with far more variety). The other systems are in cold
+  storage: keep them working (saves, tests), unlisted. Its layouts are `src/layout.js`: seven shapes (`SHAPES`), and two
+  menu settings (`MAP_OPTS`, passed as `map` to `createGame`, to guests in `start` and `rejoin`, and saved). Homes keep
+  their order from the star (League, Union, Vigil). On the first new layouts the League won 2 to 4 of
+  18 and more income did not help: rivals were further out than its lasers reach, and its ships hung over home. With both
+  put right 24 matches gave League 5, Union 7, Vigil 11 of 18 each, and the Vigil's `vastIncome` was then cut to 1.25. A change there changes every seed, so measure balance again. Judge balance and new features here first. Capital
   income there is `vastIncome`. How it works: distances times 220 (`unitOf(game)`; scale any fixed distance by
   it), worlds the same size. `push(game, s, G)` multiplies the main drive by how
   far the ship is from any planet, so near a planet everything plays as usual.
@@ -465,8 +472,15 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
   The first time ships are picked the view draws back once (`wide1`) to show where they could go.
 - The camera sits exactly on the world or ship it follows, plus an offset that fades (`keep`, `hold`). Never ease
   `orbit.target` toward something that moves: at true scale it trails by more than a planet's width.
-- The comet (`src/comet.js`, `gfx/comet.js`): one per match, on a true parabola, from the seed and clock alone. The
-  rules never look at it, and it is not saved or sent. Tapping it shows a readout, and again flies in on it.
+- The comet (`src/comet.js`, `gfx/comet.js`): one per match, on a true parabola, from the seed and clock alone. At true
+  scale it is also the last body in the list (`kind: 'comet'`, `cometOf`): ships there load ice (`COMET`, `stepComet`),
+  nobody owns it, and anything that goes through all worlds must leave it out. Only `b.ice` is saved and sent. Up close
+  it is two dark lumps joined at a neck, with ice in the pits, jets on the warm side and drifting grains.
+- Formations close up at once and stay together (the owner found them slow): the main drive builds up with distance from
+  a planet, so ships in a formation use their leader's (`tow`), the leader flies at 85% of what all could do except close to a planet (`IN_STEP`, and plans count on it),
+  and they steer by where it was at the start of the step (`was`: at speed, half a step is 200 units). `check-sim.mjs` times it.
+  A ship going round its own planet used to stop at the turning point and hang there for minutes (`on` in `guide`).
+  Docking at a moon or station uses full drive and turns with it, or a gentle course circled it until the fuel ran out.
 - Explosions (`gfx/fx.js`) are what a vacuum allows: a short white flash, a thin hollow shell of gas, fine sparks. No
   orange fireballs, no shock rings, no fat streaks: they looked like a cartoon beside these ships.
 - `gfx/living.js`: aurora, lightning, city lights (from `b.structures`) and small craft near worlds. Scenery worked

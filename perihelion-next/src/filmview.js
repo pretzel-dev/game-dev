@@ -142,9 +142,10 @@ export function createPainter(game, { colors, names, dateOf }) {
       for (const [r, back2] of [[l.r1, false], [l.r0, true]]) for (let i = 0; i <= 96; i++) { const a = ((back2 ? 96 - i : i) / 96) * TAU, p = flat(Math.cos(a) * r, Math.sin(a) * r); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }
       g.fill('evenodd');
     }
-    if (game.belt && game.belt.w) {
+    for (const belt of game.belts || [game.belt]) {
+      if (!belt || !belt.w) continue;
       g.fillStyle = '#b9ae98';
-      for (let i = 0; i < 700; i++) { const a = hash(i + 0.2) * TAU, r = game.belt.r + (hash(i + 0.5) + hash(i + 0.8)) * 0.5 * game.belt.w, p = flat(Math.cos(a) * r, Math.sin(a) * r); g.globalAlpha = 0.08 + hash(i + 0.6) * 0.24; const s = k * (0.4 + hash(i + 0.3) * 0.5); g.fillRect(p.x, p.y, s, s); }
+      for (let i = 0; i < 700; i++) { const a = hash(i + 0.2) * TAU, r = belt.r + (hash(i + 0.5) + hash(i + 0.8)) * 0.5 * belt.w, p = flat(Math.cos(a) * r, Math.sin(a) * r); g.globalAlpha = 0.08 + hash(i + 0.6) * 0.24; const s = k * (0.4 + hash(i + 0.3) * 0.5); g.fillRect(p.x, p.y, s, s); }
     }
     return back;
   }
@@ -180,7 +181,7 @@ export function createPainter(game, { colors, names, dateOf }) {
 
     // Orbits: a line behind each world that fades round the turn.
     for (const b of game.bodies) {
-      if (b.parent !== null) continue;
+      if (b.parent !== null || b.kind === 'comet') continue;
       const rock = b.kind === 'asteroid', th = b.phase + (TAU * t) / b.period, span = rock ? 0.5 : 4.6, N = rock ? 8 : 90;
       g.strokeStyle = own[b.id] >= 0 ? color(own[b.id]) : '#aab3b8'; g.lineWidth = rock ? 0.6 : 0.9;
       let p = null;
@@ -364,7 +365,7 @@ export function createPainter(game, { colors, names, dateOf }) {
     const [tt, b, o] = film.own.slice(j, j + 3), was = steps[steps.length - 1];
     if (was[0] === tt) was[1][b] = o; else { const next = was[1].slice(); next[b] = o; steps.push([tt, next]); }
   }
-  const total = game.bodies.length;
+  const total = game.bodies.filter((b) => b.kind !== 'comet').length;
   function band(g, x, y, w, h, f) {
     g.globalAlpha = 1; g.fillStyle = '#15181a'; g.fillRect(x, y, w, h);
     // The first side grows from the bottom, the others from the top; what nobody holds is the dark between.

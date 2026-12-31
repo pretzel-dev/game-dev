@@ -8,10 +8,20 @@ const BATTLE_ON = 0.3;  // how hot a fight has to be
 const BATTLE_FOR = 14;  // seconds a battle track holds on after the shooting stops
 
 /**
+ * tracks: a list for each mood; each is played before any comes round again.
  * load(url) gives a decoded buffer; out is the node to play into. Time is the audio clock.
  * Call tick() a few times a second.
  */
 export function createScore(ctx, out, tracks, load) {
+  const left = {}, before = {}; // what is still to play of each mood, and what it played last
+  function next(key) {
+    if (!left[key] || !left[key].length) left[key] = [...tracks[key]];
+    let from = left[key].filter((u) => u !== before[key]);
+    if (!from.length) from = left[key];
+    const u = from[Math.floor(Math.random() * from.length)];
+    left[key].splice(left[key].indexOf(u), 1);
+    return (before[key] = u);
+  }
   let cur = null, loading = null, restUntil = 0, tenseUntil = -1, battleUntil = -1, on = true;
 
   function mood(now, s) {
@@ -54,9 +64,9 @@ export function createScore(ctx, out, tracks, load) {
       const now = ctx.currentTime, want = mood(now, s);
       if (cur && cur.key !== want) { stop(); restUntil = 0; }
       if (this.want !== want) { this.want = want; restUntil = 0; }
-      if (cur || loading || now < restUntil || !tracks[want]) return;
+      if (cur || loading || now < restUntil || !(tracks[want] || []).length) return;
       loading = want;
-      load(tracks[want]).then((b) => { loading = null; if (on && !cur && this.want === want) start(want, b); })
+      load(next(want)).then((b) => { loading = null; if (on && !cur && this.want === want) start(want, b); })
         .catch(() => { // no network: try again in a while
           loading = null; restUntil = ctx.currentTime + 60; });
     },

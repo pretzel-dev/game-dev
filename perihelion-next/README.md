@@ -14,9 +14,12 @@ timed events) are still there to lift back if testing asks for them.
   cold world beyond. Each orbit is roughly half as far out again as the last,
   and none is a perfect circle. Space is mostly empty: a hop to a moon takes
   about a minute, crossing the system many. Solo games have time speeds to 8x.
-- **Five kinds of system**, picked when you set up a match. *True scale* is the main map and the one
-  picked from the start; the daily match uses it too (Random picks yellow, red or young). Each
-  has its own star and one rule:
+- **True scale is the map.** Every system has a layout of its own (`src/layout.js`): one of seven shapes (ordered,
+  crowded, giants, broken, hot giant, scattered, twin worlds), from about 12 to 50 worlds, one or two belts or none, and
+  orbits near or far, round or stretched. New game has two settings, Worlds (any, few, many) and Distances (any, near,
+  far), and draws the map it has rolled; tap it for another.
+- **Other kinds of system** are in the code but off the menu (`SYSTEMS` in `sim.js`). Saves and campaigns begun in one
+  still play. Each has its own star and one rule:
   - *Yellow star*: no special rule. The tutorial and older
     saves always use it.
   - *Red dwarf*: worlds lie closer in, and the star flares every 45 to 75 days
@@ -283,8 +286,9 @@ timed events) are still there to lift back if testing asks for them.
 - **Campaign.** Five wars in a row. Before each, pick one of two systems; the map shows the rival, its fleet, how to
   win and the prize. Up to four ships that lived come along with their crews and modules, and every prize lasts for the
   rest of the campaign. Rivals start with more ships as it goes on. One lost war can be tried again.
-- **The comet.** One crosses every system, round the star and out again. It is only there to look at: tap it for
-  its speed and distance, and again to fly to it.
+- **The comet.** One crosses every system, round the star and out again. While it is near enough to the star, warships
+  parked at it load ice: credits and a little fuel for each ship, three ships at most, until the ice is gone. Nobody
+  loads while two powers are there. Nobody can own it.
 - **Scenarios** are off the menu for now (the code is kept in `src/scenarios.js`).
 - **Daily.** Everyone gets the same system that day.
 - **Multiplayer.** Host in the browser, up to three powers, AI seats. Guests
