@@ -147,7 +147,7 @@ export const FACTIONS = {
 //   tap: earns this much for each unit of fuel another power takes on, and may hold it back (`setEmbargo`).
 //   skim: its ships refuel at any gas giant without a battery against them. hush: Dark runs show no plume, and are this much faster.
 Object.assign(FACTIONS, {
-  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2.4, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
+  mirror: { name: 'Mirror League', short: 'League', art: 'concord', text: 'Lives close to the star. Lasers at the capital push its ships: very fast near home, slower far away.', accel: 0.9, hull: 1.1, armour: 1, cost: 1, income: 1.5, vastIncome: 2.2, home: 'inner', push: { most: 1.8, reach: 420 }, start: ['frigate', 'escort', 'corvette'] },
   deep: { name: 'Deepwell Union', short: 'Union', art: 'holds', text: 'Lives at a gas giant. Earns when others refuel, and can slow their refuelling.', accel: 1, dv: 1.25, hull: 1, armour: 1, cost: 0.95, cap: 1, income: 1, home: 'giant', tap: 6, skim: true, start: ['frigate', 'frigate', 'corvette'] },
   vigil: { name: 'Far Vigil', short: 'Vigil', art: 'boreal', text: 'Lives far out in the cold. Slow ships that are very hard to see. Starts with one agent.', accel: 0.95, dv: 1.3, hull: 1.25, armour: 2, rail: 1.2, sig: 0.5, income: 2.2, vastIncome: 1.4, home: 'far', hush: 1.5, agents: 1, start: ['frigate', 'frigate', 'corvette'] },
 });
@@ -1354,7 +1354,7 @@ export function beam(game, s, G) {
   const L = s.owner >= 0 && facOf(game, s.owner).push, h = L && game.homes[s.owner];
   if (!h || (h.stun || 0) > game.time || h.blockaded) return 1;
   const w = (G && G.find((g) => g.id === h.id)) || game.bp[h.id];
-  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 150 : starOf(game).spread)));
+  return 1 + (L.most - 1) * Math.max(0, 1 - Math.hypot(w.x - s.x, w.y - s.y, w.z - s.z) / (L.reach * (starOf(game).vast ? 215 : starOf(game).spread)));
 }
 /** The same distance in plain drive: what the drive can do between here and a world `dd` away, added up along the way. */
 function reachOf(V, dd, well) {

@@ -43,7 +43,7 @@ export function layOut(rand, homes, U, base, { worlds = 'any', spread = 'any' } 
     const owner = place.get(i) ?? -1, home = owner >= 0;
     const size = home ? between(1.7, 2.6) : S.small ? between(0.9, 1.9) : i === 0 ? between(1, 1.8) : between(1.2, 2.9);
     const twin = S.twin && !home && rand() < 0.75 ? size * between(0.55, 0.8) : 0;
-    put({ owner, size, moons: moonsOf(size, home ? whole(1, 2) : twin ? 1 : some(0, S.small ? 1 : 2), twin), ...(home ? { e: between(0.02, 0.09), incl: (rand() - 0.5) * 0.05 } : {}) });
+    put({ owner, size, moons: moonsOf(size, home ? 2 : twin ? 1 : some(0, S.small ? 1 : 2), twin), ...(home ? { e: between(0.02, 0.09), incl: (rand() - 0.5) * 0.05 } : {}) });
   }
   // (the power on a giant takes the first or the second)
   const seats = homes.giant.map((o, k) => [Math.min(nGiant - homes.giant.length + k, k + (rand() < 0.5 ? 1 : 0)), o]), great = rand() < 0.45 || S.moons ? whole(0, nGiant - 1) : -1;
