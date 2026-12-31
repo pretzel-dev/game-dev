@@ -34,9 +34,7 @@ export function guard(canvas, save, ask) {
     e.preventDefault();
     note('Graphics lost', document.hidden ? 'in the background' : 'in view');
     const slot = save();
-    let last = 0;
-    try { last = +sessionStorage.getItem(`${BACK}-t`) || 0; } catch { /* private mode */ }
-    if (!slot || Date.now() - last < 60000) { ask(); return; }
+    if (!slot || came && (!up || performance.now() - up < 60000)) { ask(); return; }
     const go = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', go); reload(slot); };
     document.addEventListener('visibilitychange', go);
     go();
@@ -46,7 +44,16 @@ export function reload(slot) {
   try { if (slot) sessionStorage.setItem(BACK, slot); sessionStorage.setItem(`${BACK}-t`, Date.now()); } catch { /* it opens on the title instead */ }
   location.reload();
 }
+// Whether this page is such a reload, and since when it has been drawing. The minute runs from there, not from the loss:
+// a slow phone can take longer than that to load, and would go round in circles.
+let came = false, up = 0;
 /** The slot to carry on from after such a reload ('solo' or 'war'), once. */
 export function comeBack() {
-  try { const s = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK); return s; } catch { return null; }
+  try {
+    const s = sessionStorage.getItem(BACK);
+    came = !!sessionStorage.getItem(`${BACK}-t`);
+    sessionStorage.removeItem(BACK); sessionStorage.removeItem(`${BACK}-t`);
+    if (came) requestAnimationFrame(() => requestAnimationFrame(() => { up = performance.now(); }));
+    return s;
+  } catch { return null; }
 }
