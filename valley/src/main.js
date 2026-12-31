@@ -2,6 +2,7 @@ import * as T from 'three';
 import * as L from './land.js';
 import * as Mo from './models.js';
 import * as F from './folk.js';
+import * as Pe from './people.js';
 const $ = s => document.querySelector(s), { clamp, lerp, smooth, ground, walkY, rng, SPECIAL: S } = L, pause = t => { $('#step').textContent = t; return new Promise(r => setTimeout(r, 20)); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
 const canvas = $('#c'), gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -93,18 +94,18 @@ function grow(x, z) { tx = x; tz = z; const st = .62, R = Math.sqrt(TUFT / Math.
 
 // --- people ---------------------------------------------------------------------------
 await pause('Waking everyone up');
-const figMat = Mo.figureMaterial(), bucket = {}; { const cap = { man: 400, hat: 300, woman: 400, horse: 20, ox: 90, sheep: 700, dog: 12, cart: 20, packs: 3, staff: 60 }; for (const k in cap) { const n = cap[k], g = Mo.FIG[k](), at = {}; for (const [a, s] of [['cA', 3], ['cB', 3], ['cC', 3], ['anim', 4]]) { at[a] = new T.InstancedBufferAttribute(new Float32Array(n * s), s); at[a].setUsage(T.DynamicDrawUsage); g.setAttribute(a, at[a]); } bucket[k] = { m: inst(g, figMat, n), at, n: 0, cap: n }; } }
+const figMat = Mo.figureMaterial(), bucket = {}; { await Pe.load(scene, 420); const cap = { cart: 20 }; for (const k in cap) { const n = cap[k], g = Mo.FIG[k](), at = {}; for (const [a, s] of [['cA', 3], ['cB', 3], ['cC', 3], ['anim', 4]]) { at[a] = new T.InstancedBufferAttribute(new Float32Array(n * s), s); at[a].setUsage(T.DynamicDrawUsage); g.setAttribute(a, at[a]); } bucket[k] = { m: inst(g, figMat, n), at, n: 0, cap: n }; } }
 function draw(kind, q, x, y, z, a, s, ph, amp, pose) { const b = bucket[kind]; if (b.n >= b.cap) return; const i = b.n++; b.m.setMatrixAt(i, mat(x, y, z, a, s)); b.at.cA.setXYZ(i, ...q.a); if (q.b) b.at.cB.setXYZ(i, ...q.b); if (q.c) b.at.cC.setXYZ(i, ...q.c); b.at.anim.setXYZW(i, ph, amp, pose, q.skin || 1); }
 const shown = []; // what can be tapped this frame
 function drawPeople(t, clock) {
   for (const k in bucket) bucket[k].n = 0; shown.length = 0; const far = clamp(view.d / 240, 1, 2.3), R = view.d * 2.2 + 120, seen = (x, z) => Math.abs(x - view.x) < R && Math.abs(z - view.z) < R;
-  if (view.d > 2600) { flush(); return; }
-  const fig = (p, o) => { if (o.hide || !seen(o.x, o.z)) return; const y = walkY(o.x, o.z), s = (p.h || 1) * far, ph = o.walk ? o.dist * 2.2 / (p.h || 1) + p.ph : o.pose ? clock * 2.6 + p.ph : 0; draw(p.kind, p, o.x, y, o.z, o.dir, s, ph, p.still ? 0 : o.walk ? .55 : o.pose ? .35 : .04, o.pose); if (p.staff) draw('staff', p, o.x, y, o.z, o.dir, s, ph, o.walk ? .5 : 0, 0); if (!p.still) shown.push({ x: o.x, y: y + s, z: o.z, p }); };
+  Pe.begin(eye); if (view.d > 2600) { flush(); return; }
+  const fig = (p, o) => { if (o.hide || !seen(o.x, o.z)) return; const y = walkY(o.x, o.z), s = (p.h || 1) * far, ph = o.walk ? o.dist * 2.2 / (p.h || 1) + p.ph : 0; if (!p.animal) { Pe.draw(p, o.x, y, o.z, o.dir, far, o.walk ? o.dist : null, o.act, clock, speed > 4); shown.push({ x: o.x, y: y + s, z: o.z, p }); return; } if (p.kind !== 'cart') { Pe.beast(p.kind, p, o.x, y, o.z, o.dir, 1, far, o.walk ? (speed > 4 ? clock * 2.2 : o.dist) : null, false, clock, (p.kind === 'packs' ? p.of || p : p).ph); if (!p.still) shown.push({ x: o.x, y: y + s, z: o.z, p }); return; } draw(p.kind, p, o.x, y, o.z, o.dir, s, ph, p.still ? 0 : o.walk ? .55 : o.pose ? .35 : .04, o.pose); if (!p.still) shown.push({ x: o.x, y: y + s, z: o.z, p }); };
   for (const p of F.people) fig(p, F.place(p, t)); for (const g of F.groups) { F.placeParty(g, t); for (const m of g.members) fig(m, m.now); }
-  for (const h of F.herds) { if (!seen(h.x, h.z)) continue; const k = far * 1; for (const a of h.list) { const w = Math.sin(clock * .13 + a.ph * 5), x = a.x + Math.sin(a.dir) * w * 1.6, z = a.z + Math.cos(a.dir) * w * 1.6; draw(h.kind, h.kind === 'sheep' ? { a: a.a, b: [.09, .08, .07] } : { a: a.a, b: [.08, .06, .05], c: [.7, .66, .55] }, x, ground(x, z), z, a.dir + w * .4, a.s * k, w * 9, .3, 0); } shown.push({ x: h.x, y: ground(h.x, h.z) + 1, z: h.z, h }); }
+  for (const h of F.herds) { if (!seen(h.x, h.z)) continue; const k = far * 1; for (const a of h.list) { F.wander(a, clock); a.b ??= h.kind === 'sheep' ? [.09, .08, .07] : [.08, .06, .05]; Pe.beast(h.kind, a, a.nx, ground(a.nx, a.nz), a.nz, a.nd, a.s, k, a.go, a.eat, clock, a.ph); } shown.push({ x: h.x, y: ground(h.x, h.z) + 1, z: h.z, h }); }
   flush();
 }
-function flush() { for (const k in bucket) { const b = bucket[k]; b.m.count = b.n; b.m.visible = b.n > 0; if (!b.n) continue; b.m.instanceMatrix.needsUpdate = true; for (const a in b.at) b.at[a].needsUpdate = true; } }
+function flush() { Pe.end(); for (const k in bucket) { const b = bucket[k]; b.m.count = b.n; b.m.visible = b.n > 0; if (!b.n) continue; b.m.instanceMatrix.needsUpdate = true; for (const a in b.at) b.at[a].needsUpdate = true; } }
 
 // --- smoke and birds --------------------------------------------------------------------
 { const p = [], a = [], r = rng(6), add = (x, y, z, s) => { for (let i = 0; i < 9; i++) { p.push(x, y, z); a.push(i / 9, r(), s); } }; L.houses.forEach((h, i) => { if (h.kind !== 'barn' && i % 3 === 0) add(h.x, ground(h.x, h.z) + (h.v === L.TOWN ? 13 : 6.8), h.z, .8); }); add(S.burners[0], ground(...S.burners) + 2.6, S.burners[1], 3); add(S.burners[0] + 1, ground(...S.burners) + 2.6, S.burners[1], 3); add(S.inn[0] - 4, ground(...S.inn) + 12.5, S.inn[1], 1.1); add(S.alehouse[0] + 3, ground(...S.alehouse) + 8, S.alehouse[1], 1);

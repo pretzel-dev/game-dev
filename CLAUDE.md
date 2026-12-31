@@ -509,6 +509,19 @@ after testing: agents, crews and upkeep, megaprojects, timed events, fixed maps.
 - Win option `winBy: 'ark'`: the Ark is built at any capital (not only gas
   giants: that would favour the Holds), held for a count everyone sees.
 
+## The valley: `valley/`
+
+- Built like the other games: Three.js and Vite, played from a link. Models are made here with Blender's Python module
+  (`pip install bpy`), so no desktop engine is needed.
+- The owner found the first people "stick figures looking very stiff". **People and animals must move from real recordings or
+  worked-out gaits, never hinged boxes.** Bodies are MakeHuman (CC0), movement is Carnegie Mellon motion capture, and
+  `src/people.js` draws them as instances from one texture of bones. How to rebuild or add a movement: `tools/people/README.md`.
+- A place is a function of the time alone (`place`, `placeParty`, `settle`, `wander` in `src/folk.js`). Steps are matched to
+  the distance walked, so feet do not slide: always pass metres walked to `draw` and `beast`.
+- `npm run check` walks everyone through a day and checks each movement (loops, feet, hands). Run it, and the build,
+  without piping to `tail`: a pipe hid a failure once and a broken page was merged.
+- Look at new people or animals from 5 metres in the running page before merging.
+
 ## Owner's preferences
 
 - Hard sci-fi feel, in the spirit of The Expanse, but **no names from The
