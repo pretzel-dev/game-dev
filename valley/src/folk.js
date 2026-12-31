@@ -11,8 +11,8 @@ function look(sex, rich) { const kind = sex === 'f' ? 'woman' : R() < .45 ? 'hat
 const spot = (x, z, r = 0) => ({ x: x + rand(-r, r), z: z + rand(-r, r) });
 const inField = f => { const u = rand(-.42, .42) * f.w, v = rand(-.42, .42) * f.d, c = Math.cos(f.a), s = Math.sin(f.a); return { x: f.x + u * c - v * s, z: f.z + u * s + v * c, dir: f.a + (R() < .5 ? 0 : Math.PI), roam: 5 }; };
 function plan(p, home, list) { // list: [time, place, words, pose, hidden]
-  let at = home; p.day = [{ t: 0, at: home, path: null, len: 0, act: 'At home', hide: true }];
-  for (let [t, to, act, pose, hide] of list) { const was = p.day[p.day.length - 1]; t = Math.max(t, was.t + was.len / PACE); // finish one walk before the next const path = to === at ? null : route(at, to); let len = 0, cum = [0]; if (path) for (let i = 1; i < path.length; i++) { len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); cum.push(len); } p.day.push({ t, at: to, path, cum, len, act, pose, hide }); at = to; }
+  let from = home; p.day = [{ t: 0, at: home, path: null, len: 0, act: 'At home', hide: true }];
+  for (let [t, to, act, pose, hide] of list) { const was = p.day[p.day.length - 1]; t = Math.max(t, was.t + was.len / PACE); const path = to === from ? null : route(from, to); let len = 0, cum = [0]; if (path) for (let i = 1; i < path.length; i++) { len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); cum.push(len); } p.day.push({ t, at: to, path, cum, len, act, pose, hide }); from = to; }
 }
 const WORK = { wheat: [['Cutting wheat', 1.0, 'm'], ['Binding sheaves', 1.15, 'f'], ['Gathering sheaves', 1.1]], stubble: [['Stacking sheaves', .5], ['Gleaning fallen grain', 1.2, 'f']], barley: [['Weeding the barley', 1.1], ['Checking the barley', 0]], fallow: [['Spreading dung', .5], ['Breaking clods', .6, 'm']] };
 const houseOf = new Map();
